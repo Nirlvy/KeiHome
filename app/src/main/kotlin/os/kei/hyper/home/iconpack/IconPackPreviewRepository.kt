@@ -468,9 +468,14 @@ internal class IconPackRenderer(
       else record.read(path, maxBytes, check)
 
     private val nativeMask by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { NativeAdaptiveIconMask.load() }
-    private val previewMask by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-      previewMask(pack, maskPolicy ?: IconMaskPolicy.snapshot(context))
+    private val destinationPolicy by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+      maskPolicy ?: IconMaskPolicy.snapshot(context)
     }
+    private val previewMask by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+      previewMask(pack, destinationPolicy)
+    }
+    private val explicitDestinationShape: Boolean
+      get() = destinationPolicy.overrideMaskPath != null && previewMask != null
     private val originals by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
       pack.colorOsProfile?.let {
         ColorOsFallbackRenderer(
@@ -478,6 +483,7 @@ internal class IconPackRenderer(
           style = it.style,
           sources = colorOsSources ?: ColorOsFallbackRenderer.Sources(context),
           useStyleGeometry = previewMask == null,
+          forceLegacyGlyphPlate = explicitDestinationShape,
         )
       }
     }
@@ -655,8 +661,10 @@ internal class IconPackRenderer(
       check: () -> Unit,
     ): RenderOutcome? {
       if (target != null && target.packageName in preservedPackages) {
-        val raw = OriginalAppIcons.render(context, target, sizePx, dark, check) ?: return null
-        return RenderOutcome(raw, usedOriginalAppIcon = true)
+        val raw = if (explicitDestinationShape) {
+          OriginalAppIcons.render(context, target, sizePx, dark, mask = previewMask, check = check)
+        } else OriginalAppIcons.render(context, target, sizePx, dark, check)
+        return RenderOutcome(raw ?: return null, usedOriginalAppIcon = true)
       }
       val outcome = renderTargetOutcome(resolution, explicitEntry, useExplicitEntry, target, sizePx, check, null)
         ?: return null
@@ -868,7 +876,9 @@ internal class IconPackRenderer(
       drawable.setBounds(0, 0, sizePx, sizePx)
       val background = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
       try {
-        Canvas(background).drawPath((previewMask ?: nativeMask)?.pathFor(drawable) ?: drawable.iconMask,
+        val shape = if (explicitDestinationShape) previewMask?.pathForBounds(drawable.bounds)
+          else (previewMask ?: nativeMask)?.pathFor(drawable)
+        Canvas(background).drawPath(shape ?: drawable.iconMask,
           Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         val foreground = ColorOsFallbackRenderer(context).rasterize(drawable, false, sizePx,
           mask = background, monochrome = true, check = check)
@@ -910,7 +920,10 @@ internal class IconPackRenderer(
             check()
             val drawable = session.resources.getDrawable(id, null).mutate()
             (drawable as? Animatable)?.stop()
-            draw(drawable, sizePx, if (drawable is AdaptiveIconDrawable) adaptiveMask else null, check)
+            if (drawable is AdaptiveIconDrawable && explicitDestinationShape) {
+              // Export must retain the full layer geometry until final clipping.
+              TargetShapeArtwork.unmaskedAdaptive(drawable, sizePx)
+            } else draw(drawable, sizePx, if (drawable is AdaptiveIconDrawable) adaptiveMask else null, check)
           }
         }
         is IconPackArtwork.Archive -> {

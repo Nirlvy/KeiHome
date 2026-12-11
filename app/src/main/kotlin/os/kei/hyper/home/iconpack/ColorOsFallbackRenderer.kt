@@ -61,6 +61,7 @@ internal class ColorOsFallbackRenderer(
   private val style: String = "classic",
   private val sources: Sources = Sources(context),
   private val useStyleGeometry: Boolean = false,
+  private val forceLegacyGlyphPlate: Boolean = false,
   private val onSkip: (IconPackComponent, SkipReason) -> Unit = { _, _ -> },
 ) {
   internal class Sources(private val context: Context) {
@@ -366,8 +367,12 @@ internal class ColorOsFallbackRenderer(
         when (flat.kind) {
           ColorOsFlatArtworkGeometry.FlatKind.PRESHAPED_PLATE ->
             drawCroppedPlate(canvas, drawable, requireNotNull(flat.plateBounds), Rect(0, 0, sizePx, sizePx), dark, check)
-          ColorOsFlatArtworkGeometry.FlatKind.TRANSPARENT_GLYPH ->
+          ColorOsFlatArtworkGeometry.FlatKind.TRANSPARENT_GLYPH -> {
+            if (forceLegacyGlyphPlate && !useStyleGeometry) {
+              canvas.drawColor(if (dark) 0xffd3d3d3.toInt() else TargetShapeArtwork.legacyPlate)
+            }
             drawLayer(canvas, drawable, Rect(0, 0, sizePx, sizePx), dark, check, fitAspectRatio = true)
+          }
           ColorOsFlatArtworkGeometry.FlatKind.OPAQUE_FULL ->
             drawLayer(canvas, drawable, Rect(0, 0, sizePx, sizePx), dark, check)
         }

@@ -67,7 +67,8 @@ internal class CurrentIconPreviewRepository(
     originals: IconPreviewRepository): AppIconPreviews {
     val epoch = synchronized(lock) { generation }
     return withContext(worker) {
-      if (source == null || app.packageName in source.generation?.preservedIconPackages.orEmpty()) return@withContext originals.load(app)
+      if (source == null || (app.packageName in source.generation?.preservedIconPackages.orEmpty() &&
+          source.generation?.appliesMaskToOriginals != true)) return@withContext originals.load(app)
       val file = (source.pack.source as? IconPackSource.Imported)?.record?.originalFile ?: return@withContext originals.load(app)
       if (!file.isFile) return@withContext originals.load(app)
       val maskKey = MaskKey(source.revision, file.absolutePath, file.length(), file.lastModified(), epoch)

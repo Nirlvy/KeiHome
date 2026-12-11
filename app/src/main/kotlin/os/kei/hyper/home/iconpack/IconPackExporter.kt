@@ -383,6 +383,7 @@ internal class IconPackExporter(private val context: Context, private val limits
               style = it.style,
               sources = colorOsSources ?: ColorOsFallbackRenderer.Sources(context),
               useStyleGeometry = (maskShape == null),
+              forceLegacyGlyphPlate = effectiveMaskPolicy.overrideMaskPath != null && maskShape != null,
             )
           }
         } else null

@@ -630,6 +630,22 @@ class SurfaceIconSnapshotRendererDeviceTest {
     }
   }
 
+  @Test fun preservedPackageUsesItsPublishedMaskedOriginalInSchema35() {
+    val manifest = os.kei.hyper.home.iconpack.IconGenerationManifest(
+      schemaVersion = os.kei.hyper.home.iconpack.IconGenerationManifest.CURRENT_SCHEMA,
+      completeSystemIconConfig = true, iconMaskIdentity = "custom-" + "a".repeat(64),
+      preservedIconPackages = setOf(name),
+    )
+    archive(configured(mapOf(
+      os.kei.hyper.home.iconpack.IconGenerationManifest.PATH to manifest.encode(),
+      "res/drawable-xxhdpi/$name.png" to png(Color.BLUE),
+    ))) { zip ->
+      val image = requireNotNull(SurfaceIconSnapshotRenderer.render(zip, name, false, Locale.US, 0,
+        packageName = name, originalIcon = { error("Generated original must win") }))
+      try { assertDiamond(image, Color.BLUE) } finally { image.recycle() }
+    }
+  }
+
   @Test fun inlineQuietSelectorLayerAnimatingIconSelectsDayAndNightSnapshots() {
     val config = """
       <Config><Variables>

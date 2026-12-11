@@ -30,6 +30,10 @@ internal data class IconGenerationManifest(
   val darkIconDimmingScope: DarkIconDimmingScope = DarkIconDimmingScope.UNADAPTED_ONLY,
   val dynamicIconIdleRate: Boolean = false,
 ) {
+  val appliesMaskToOriginals: Boolean
+    get() = schemaVersion >= ORIGINAL_TARGET_MASK_SCHEMA &&
+      (iconMaskIdentity == IconMaskPolicy.FORCE_HYPER_OS4_IDENTITY || iconMaskIdentity.startsWith("custom-"))
+
   fun encode(): ByteArray {
     require(schemaVersion in 1..CURRENT_SCHEMA && (schemaVersion != 1 || !installedOnly) &&
       (schemaVersion >= 3 || !completeSystemIconConfig))
@@ -81,7 +85,8 @@ internal data class IconGenerationManifest(
   }
 
   companion object {
-    const val CURRENT_SCHEMA = 34
+    const val CURRENT_SCHEMA = 35
+    const val ORIGINAL_TARGET_MASK_SCHEMA = 35
     const val COLOR_OS_TINTED_FALLBACK_SCHEMA = 34
     const val UNIFIED_MASK_POLICY_SCHEMA = 33
     const val COLOR_OS_NATIVE_DARK_SCHEMA = 32
@@ -136,6 +141,7 @@ internal data class IconGenerationManifest(
         "KeiHomeIconGeneration32" -> 32
         "KeiHomeIconGeneration33" -> 33
         "KeiHomeIconGeneration34" -> 34
+        "KeiHomeIconGeneration35" -> 35
         else -> error("Unknown generation schema")
       }
       require(lines.last().isEmpty() && lines.size <= maxLines(schema))

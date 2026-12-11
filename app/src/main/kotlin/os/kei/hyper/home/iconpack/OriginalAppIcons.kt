@@ -32,6 +32,9 @@ internal object OriginalAppIcons {
       val drawable = loadDrawable(context, target, dark) ?: return null
       if (drawable is Animatable) return null
       check()
+      if (mask != null && mask !== OriginalIconShape.mask) {
+        return TargetShapeArtwork.original(drawable, sizePx, mask, check)
+      }
       val bitmap = rasterize(drawable, sizePx)
       try {
         IconMaskPolicy.clipIfExceeds(bitmap, mask, check)
@@ -247,6 +250,9 @@ internal object OriginalAppIcons {
     sizePx: Int,
     mask: NativeAdaptiveIconMask?,
   ): Bitmap {
+    if (mask != null && mask !== OriginalIconShape.mask) {
+      return TargetShapeArtwork.original(drawable, sizePx, mask)
+    }
     val bitmap = rasterize(drawable, sizePx)
     return try {
       IconMaskPolicy.clipIfExceeds(bitmap, mask)

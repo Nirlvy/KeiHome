@@ -25,8 +25,13 @@ For a preserved package:
   when a new published snapshot preserves its package.
 
 Original artwork is read directly from installed resources. It is not read back
-from the currently applied theme, and it does not receive the pending icon-pack
-mask. Native Android adaptive-icon clipping is retained.
+from the currently applied theme. In AUTO/OFF, the legacy stock-shape behavior
+is retained. With an explicit Custom or unified HyperOS 4 mask, generation
+keeps the original APK artwork and composes its adaptive layers before applying
+the destination mask. For genuinely uncovered third-party apps the same final
+fallback is used after all authored resources and completion stages. Transparent
+legacy APK glyphs receive a neutral plate; transparent pack-authored PNGs do not.
+Generation schema 35 records this contract; old archives remain readable.
 
 ## Telegram completion
 

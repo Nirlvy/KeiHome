@@ -46,7 +46,8 @@ internal object SurfaceIconSnapshotRenderer {
   private const val IMAGE_LIMIT = 4 * 1024 * 1024
   private val DRAWABLE_BUCKETS = listOf("drawable-xxhdpi", "drawable-xxxhdpi", "drawable-xhdpi", "drawable")
   private val masks = WeakHashMap<ZipFile, NativeAdaptiveIconMask?>()
-  private val preserved = WeakHashMap<ZipFile, Set<String>>()
+  private data class PreservedPolicy(val packages: Set<String>, val masked: Boolean)
+  private val preserved = WeakHashMap<ZipFile, PreservedPolicy>()
 
   fun render(
     zip: ZipFile, name: String, dark: Boolean, locale: Locale, now: Long,
@@ -63,21 +64,23 @@ internal object SurfaceIconSnapshotRenderer {
         val values = zip.getEntry(IconGenerationManifest.PATH)?.let { entry ->
           try { IconGenerationManifest.decode(zip.getInputStream(entry).use {
             it.readNBytes(IconGenerationManifest.MAX_BYTES + 1)
-          }).preservedIconPackages } catch (_: IllegalArgumentException) { emptySet() }
-        }.orEmpty()
+          }).let { PreservedPolicy(it.preservedIconPackages, it.appliesMaskToOriginals) }
+          } catch (_: IllegalArgumentException) { null }
+        } ?: PreservedPolicy(emptySet(), false)
         if (preserved.size >= 8) preserved.clear()
         preserved[zip] = values
         values
       }
     }
-    if ((packageName ?: name.substringBefore('#')) in skipped) return originalIcon?.invoke()
+    val isPreserved = (packageName ?: name.substringBefore('#')) in skipped.packages
+    if (isPreserved && (!skipped.masked || resolvedMask == null)) return originalIcon?.invoke()
     val fallback = packageName?.takeIf { it != name && it.length <= 240 && validDottedName(it) }
     val weather = (packageName ?: name) == WeatherIconTemperature.PACKAGE
     val bitmap = renderArtwork(zip, name, dark, locale, now, palette, check, weather,
       weatherTemperature, onDynamic)
       ?: fallback?.let { renderArtwork(zip, it, dark, locale, now, palette, check, weather,
         weatherTemperature, onDynamic) }
-      ?: return null
+      ?: return if (isPreserved) originalIcon?.invoke() else null
     return try {
       IconMaskPolicy.clipIfExceeds(bitmap, resolvedMask, check)
     } catch (failure: Throwable) { bitmap.recycle(); throw failure }

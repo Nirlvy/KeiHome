@@ -31,6 +31,7 @@ import os.kei.hyper.home.xposed.StableIconResourceGraph
 import os.kei.hyper.home.iconpack.NativeAdaptiveIconMask
 import os.kei.hyper.home.iconpack.OriginalIconShape
 import os.kei.hyper.home.iconpack.IconMaskPolicy
+import os.kei.hyper.home.iconpack.TargetShapeArtwork
 
 /** Shared snapshots: callers must not mutate or recycle them; eviction and clear only drop references. */
 internal data class AppIconPreviews(
@@ -313,6 +314,11 @@ internal fun renderIconPreview(
 }
 
 private fun drawIconBitmap(drawable: Drawable, size: Int, mask: NativeAdaptiveIconMask? = null): Bitmap {
+  if (mask != null && mask !== OriginalIconShape.mask) {
+    // Keep adaptive child bounds available for the separate monochrome probe.
+    drawable.setBounds(0, 0, size, size)
+    return TargetShapeArtwork.original(drawable, size, mask)
+  }
   val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
   try {
     drawable.setBounds(0, 0, size, size)

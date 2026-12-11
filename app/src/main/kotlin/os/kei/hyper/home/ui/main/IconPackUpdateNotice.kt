@@ -99,6 +99,12 @@ internal fun iconPackNeedsUpdate(pack: IconPackDescriptor, source: IconBrowserSo
   if (source.generation?.schemaVersion?.let { it < IconGenerationManifest.UNIFIED_MASK_POLICY_SCHEMA } == true &&
     (pack.colorOsProfile != null || source.systemFallback?.colorOsFallback == true ||
       iconMaskIdentity.startsWith("custom-"))) return true
+  if ((iconMaskIdentity == os.kei.hyper.home.iconpack.IconMaskPolicy.FORCE_HYPER_OS4_IDENTITY ||
+      iconMaskIdentity.startsWith("custom-")) &&
+    (source.generation?.schemaVersion ?: 0) < IconGenerationManifest.ORIGINAL_TARGET_MASK_SCHEMA) return true
+  if (source.generation?.appliesMaskToOriginals == true && targets.any {
+      it.className != null && it.flattened !in source.generation?.activeLauncherTargets.orEmpty()
+    }) return true
   val effectivePreserved = preservedPackages - customizedPackages
   val effectiveExtra = extraIconPackages - effectivePreserved - customizedPackages
   if (effectiveExtra.isNotEmpty() && source.generation?.extraIconStyle != extraIconStyle &&

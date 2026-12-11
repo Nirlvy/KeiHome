@@ -131,7 +131,7 @@ internal object IconPackHandoffs {
       exportTargets.any { profile.source(it)?.requiresLiveIcon == true }
     } == true
     val allowEmptyBase = custom.resources.isNotEmpty() || effectiveExtraIcons.isNotEmpty() ||
-      hasColorOsLive || effectiveDimming.enabled
+      hasColorOsLive || effectiveDimming.enabled || iconMask.overrideMaskPath != null
     val token = UUID.randomUUID().toString()
     val target = file(context, token)
     var lightResult: IconPackExportResult? = null
@@ -790,6 +790,23 @@ internal object IconPackHandoffs {
                 overlay.exclude(PublishedGenericMonet.PROVENANCE_MANIFEST_PATH)
               }
               monetMs = (System.nanoTime() - monetStartNs) / 1_000_000L
+
+              // Preserve APK artwork, not its already-baked framework outline. Fill truly
+              // uncovered third-party targets only after all authored/completion/Monet stages.
+              if (iconMask.overrideMaskPath != null && shieldMask != null) {
+                val liveDirectivePackages = pack.directives.filter {
+                  it.tag == "calendar" || it.tag == "dynamic-clock"
+                }.mapNotNull { it.attributes["component"]?.let(IconPackComponent::parse)?.packageName }.toSet()
+                val liveColorOsPackages = targets.filter {
+                  pack.colorOsProfile?.source(it)?.requiresLiveIcon == true
+                }.mapTo(hashSetOf()) { it.packageName }
+                PublishedOriginalShapeFallbacks.publish(
+                  context, overlay, targets, preserved,
+                  custom.packages + liveDirectivePackages + liveColorOsPackages,
+                  shieldMask, sourceDark = { dark -> if (isNative) dark else sourceAppearance.sourceDarkMode(dark) },
+                  check = { caller.ensureActive() },
+                )
+              }
 
               val mappingSnapshot = mappingProvenance.snapshot().let { raw ->
                 if (customExclusions == null) raw
