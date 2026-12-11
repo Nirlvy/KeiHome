@@ -898,6 +898,30 @@ class IconPackUpdateNoticeTest {
     ))
   }
 
+  @Test fun explicitOriginalMaskMigrationAndNewLauncherTargetsConvergeAfterRegeneration() {
+    val identity = "custom-" + "a".repeat(64)
+    val fresh = IconGenerationManifest(
+      schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+      completeSystemIconConfig = true,
+      iconMaskIdentity = identity,
+      considered = setOf(target.flattened),
+      activeLauncherTargets = setOf(target.flattened),
+    )
+    val newlyInstalled = IconPackComponent("com.uncovered.generic", "com.uncovered.generic.Main")
+    fun needs(manifest: IconGenerationManifest, targets: List<IconPackComponent>) =
+      iconPackNeedsUpdate(pack, source.copy(generation = manifest), targets,
+        SystemIconFallback.DEFAULT, emptySet(),
+        completeSystemIconConfig = true, iconMaskIdentity = identity)
+    assertTrue(needs(fresh.copy(schemaVersion = 34), listOf(target)))
+    assertFalse(needs(fresh, listOf(target)))
+    assertTrue(needs(fresh, listOf(target, newlyInstalled)))
+    assertFalse(needs(fresh.copy(
+      considered = fresh.considered + newlyInstalled.flattened,
+      activeLauncherTargets = fresh.activeLauncherTargets + newlyInstalled.flattened,
+    ), listOf(target, newlyInstalled)))
+    assertFalse(fresh.copy(completeSystemIconConfig = false).appliesMaskToOriginals)
+  }
+
   @Test fun schema32ColorOsFallbackAndCustomMaskTriggerUpdateWhileNonColorOsUncoveredTargetDoesNotLoop() {
     val fallbackSource = source.copy(
       generation = IconGenerationManifest(

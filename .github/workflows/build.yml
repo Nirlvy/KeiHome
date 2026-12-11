@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/unified-icon-mask
   workflow_dispatch:
 
 permissions:
@@ -83,7 +84,7 @@ jobs:
           java-version: '17'
           install-android: 'false'
       - name: Test and validate build-logic
-        run: ./gradlew :build-logic:check --no-daemon --stacktrace
+        run: bash scripts/ci-gradle.sh :build-logic:check --no-daemon --stacktrace
 
   jvm:
     name: Run JVM tests
@@ -98,7 +99,7 @@ jobs:
       - name: Set up Android build
         uses: ./.github/actions/setup-android
       - name: Run app JVM tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: bash scripts/ci-gradle.sh :app:testDebugUnitTest --no-daemon --stacktrace
 
   debug:
     name: Lint and build Debug
@@ -114,7 +115,7 @@ jobs:
         uses: ./.github/actions/setup-android
       - name: Run Debug lint and build
         run: >
-          ./gradlew
+          bash scripts/ci-gradle.sh
           :app:lintDebug
           :app:assembleDebug
           :app:assembleDebugAndroidTest
@@ -146,7 +147,7 @@ jobs:
       - name: Set up Android build
         uses: ./.github/actions/setup-android
       - name: Build Release APK
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: bash scripts/ci-gradle.sh :app:assembleRelease --no-daemon --stacktrace
       - name: Upload Release APK
         uses: actions/upload-artifact@v7
         with:

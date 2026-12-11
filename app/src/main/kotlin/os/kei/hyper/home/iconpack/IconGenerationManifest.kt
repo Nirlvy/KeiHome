@@ -31,7 +31,7 @@ internal data class IconGenerationManifest(
   val dynamicIconIdleRate: Boolean = false,
 ) {
   val appliesMaskToOriginals: Boolean
-    get() = schemaVersion >= ORIGINAL_TARGET_MASK_SCHEMA &&
+    get() = schemaVersion >= ORIGINAL_TARGET_MASK_SCHEMA && completeSystemIconConfig &&
       (iconMaskIdentity == IconMaskPolicy.FORCE_HYPER_OS4_IDENTITY || iconMaskIdentity.startsWith("custom-"))
 
   fun encode(): ByteArray {
