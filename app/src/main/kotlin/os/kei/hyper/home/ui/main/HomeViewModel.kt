@@ -167,12 +167,19 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     field = MutableStateFlow(false)
   val deviceEnvironment: StateFlow<AboutDeviceDetails?>
     field = MutableStateFlow(null)
+  val deviceEnvironmentRefreshing: StateFlow<Boolean>
+    field = MutableStateFlow(false)
   private var deviceEnvironmentRead: Job? = null
 
-  private fun refreshDeviceEnvironment() {
+  internal fun refreshDeviceEnvironment() {
     deviceEnvironmentRead?.cancel()
     deviceEnvironmentRead = viewModelScope.launch {
-      deviceEnvironment.value = withContext(Dispatchers.IO) { loadAboutDeviceDetails(getApplication()) }
+      deviceEnvironmentRefreshing.value = true
+      try {
+        deviceEnvironment.value = withContext(Dispatchers.IO) { loadAboutDeviceDetails(getApplication()) }
+      } finally {
+        deviceEnvironmentRefreshing.value = false
+      }
     }
   }
 

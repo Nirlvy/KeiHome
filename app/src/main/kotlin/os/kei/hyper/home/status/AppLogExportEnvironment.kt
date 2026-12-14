@@ -26,6 +26,14 @@ internal data class AppLogExportEnvironment(
   val launcherRevision: String? = null,
   val uiRevision: String? = null,
   val rustMamlSdk: String? = null,
+  val launcherCompileSdk: Int? = null,
+  val systemFlutterVersion: String? = null,
+  val systemDartVersion: String? = null,
+  val hyperOsRustSdk: String? = null,
+  val engineRustSdk: String? = null,
+  val widgetRustSdk: String? = null,
+  val resourcesRustSdk: String? = null,
+  val flutterRustBridge: String? = null,
 ) {
   fun render(collectedAt: Long, timeZone: TimeZone = TimeZone.getDefault()): String = buildString {
     appendLine("KeiHome export-time environment; may differ from the incident-time environment.")
@@ -53,9 +61,17 @@ internal data class AppLogExportEnvironment(
     field("module.versionName", moduleVersionName)
     field("module.versionCode", moduleVersionCode.toString())
     rustVersion?.takeIf(String::isNotBlank)?.let { field("launcher.runtime.rust", it) }
+    systemFlutterVersion?.takeIf(String::isNotBlank)?.let { field("system.runtime.flutter", it) }
+    systemDartVersion?.takeIf(String::isNotBlank)?.let { field("system.runtime.dart", it) }
+    launcherCompileSdk?.takeIf { it > 0 }?.let { field("launcher.compileSdk", it.toString()) }
     flutterVersion?.takeIf(String::isNotBlank)?.let { field("launcher.runtime.flutter", it) }
     launcherRevision?.takeIf(String::isNotBlank)?.let { field("launcher.revision", it) }
     uiRevision?.takeIf(String::isNotBlank)?.let { field("launcher.uiRevision", it) }
+    hyperOsRustSdk?.takeIf(String::isNotBlank)?.let { field("launcher.rust.hyperos_sdk", it) }
+    engineRustSdk?.takeIf(String::isNotBlank)?.let { field("launcher.rust.engine_sdk", it) }
+    widgetRustSdk?.takeIf(String::isNotBlank)?.let { field("launcher.rust.widget_sdk", it) }
+    resourcesRustSdk?.takeIf(String::isNotBlank)?.let { field("launcher.rust.resources_sdk", it) }
+    flutterRustBridge?.takeIf(String::isNotBlank)?.let { field("launcher.package.flutter_rust_bridge", it) }
     hyperTheme?.takeIf(String::isNotBlank)?.let { field("launcher.package.hyper_theme", it) }
     hyperOs?.takeIf(String::isNotBlank)?.let { field("launcher.package.hyperos", it) }
     rustMamlSdk?.takeIf(String::isNotBlank)?.let { field("launcher.package.rust_maml_sdk", it) }

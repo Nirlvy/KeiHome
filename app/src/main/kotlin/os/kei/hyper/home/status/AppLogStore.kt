@@ -115,6 +115,14 @@ object AppLogStore {
       hyperTheme = details?.launcherBuild?.hyperTheme,
       hyperOs = details?.launcherBuild?.hyperOs,
       rustMamlSdk = details?.launcherBuild?.rustMamlSdk,
+      launcherCompileSdk = details?.launcherCompileSdk,
+      systemFlutterVersion = details?.systemRuntime?.flutterEngine,
+      systemDartVersion = details?.systemRuntime?.dartSdk,
+      hyperOsRustSdk = details?.launcherBuild?.hyperOsRustSdk,
+      engineRustSdk = details?.launcherBuild?.engineRustSdk,
+      widgetRustSdk = details?.launcherBuild?.widgetRustSdk,
+      resourcesRustSdk = details?.launcherBuild?.resourcesRustSdk,
+      flutterRustBridge = details?.launcherBuild?.flutterRustBridge,
     ).render(collectedAt, timeZone)
   }
 }

@@ -99,6 +99,16 @@ internal fun SettingsRootPage(model: HomeViewModel, onNavigate: (String) -> Unit
           ).joinToString(" "))
           val logs = settingsQueryMatches(query, listOf(stringResource(R.string.settings_log_section),
             stringResource(R.string.settings_log_summary)).joinToString(" "))
+          val environment = settingsQueryMatches(query, listOf(
+            stringResource(R.string.environment_details_title),
+            stringResource(R.string.environment_details_search_keywords),
+            stringResource(R.string.polish_about_device),
+            stringResource(R.string.polish_about_system),
+            stringResource(R.string.polish_about_launcher),
+            stringResource(R.string.polish_about_rust),
+            stringResource(R.string.polish_about_flutter),
+            stringResource(R.string.environment_hyperos_rust_sdk),
+          ).joinToString(" "))
           if (releaseNotes) {
             val press = rememberOs4PressSource()
             Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
@@ -120,8 +130,21 @@ internal fun SettingsRootPage(model: HomeViewModel, onNavigate: (String) -> Unit
                 endActions = { Os4TrailingChevron() })
             }
           }
+          if (environment) {
+            val press = rememberOs4PressSource()
+            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+              BasicComponent(
+                title = stringResource(R.string.environment_details_title),
+                summary = stringResource(R.string.environment_details_entry_fallback),
+                interactionSource = press,
+                modifier = Modifier.testTag("settings.entry.environment").glassPress(press),
+                onClick = { onNavigate("about/environment") },
+                endActions = { Os4TrailingChevron() },
+              )
+            }
+          }
           SettingsSectionContent(model, section = null, query = query, onNavigate = onNavigate,
-            onOpenPerfectIcons = onOpenPerfectIcons, showEmptySearch = !releaseNotes && !logs)
+            onOpenPerfectIcons = onOpenPerfectIcons, showEmptySearch = !releaseNotes && !logs && !environment)
         }
       }
     }
