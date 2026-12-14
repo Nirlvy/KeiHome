@@ -339,10 +339,33 @@ class AppLogExportCacheTest {
   }
 
   @Test fun launcherDependenciesStaySeparateFromRuntimeVersions() {
-    val text = environment().copy(hyperTheme = "1.42.0", hyperOs = "4.1.38", rustMamlSdk = "0.2.42")
-      .render(0, TimeZone.getTimeZone("UTC"))
-    for (line in listOf("launcher.package.hyper_theme=1.42.0", "launcher.package.hyperos=4.1.38",
-      "launcher.package.rust_maml_sdk=0.2.42", "launcher.runtime.flutter=3.35.0")) {
+    val text = environment().copy(
+      hyperTheme = "1.42.0",
+      hyperOs = "4.1.38",
+      rustMamlSdk = "0.2.42",
+      launcherCompileSdk = 36,
+      systemFlutterVersion = "3.38.3-mi-1.17.30",
+      systemDartVersion = "3.10.1",
+      hyperOsRustSdk = "1.7.20261116",
+      engineRustSdk = "1.7.20261116",
+      widgetRustSdk = "3.9.20261102",
+      resourcesRustSdk = "1.7.20260709",
+      flutterRustBridge = "2.7.0",
+    ).render(0, TimeZone.getTimeZone("UTC"))
+    for (line in listOf(
+      "system.runtime.flutter=3.38.3-mi-1.17.30",
+      "system.runtime.dart=3.10.1",
+      "launcher.compileSdk=36",
+      "launcher.rust.hyperos_sdk=1.7.20261116",
+      "launcher.rust.engine_sdk=1.7.20261116",
+      "launcher.rust.widget_sdk=3.9.20261102",
+      "launcher.rust.resources_sdk=1.7.20260709",
+      "launcher.package.flutter_rust_bridge=2.7.0",
+      "launcher.package.hyper_theme=1.42.0",
+      "launcher.package.hyperos=4.1.38",
+      "launcher.package.rust_maml_sdk=0.2.42",
+      "launcher.runtime.flutter=3.35.0",
+    )) {
       assertEquals(1, text.lineSequence().count { it == line })
     }
   }
