@@ -21,7 +21,7 @@ namespace {
 constexpr char kLogTag[] = "KeiHomeLspMadvise";
 constexpr char kHyperRuntimeName[] = "libhyper_os_flutter.so";
 constexpr size_t kMaxSegments = 16u;
-constexpr size_t kMaxProtectedPages = 128u;
+constexpr size_t kMaxProtectedPages = 256u;
 constexpr size_t kMaxPltSlots = 16u;
 constexpr size_t kMaxMadviseSlots = 8u;
 constexpr size_t kMaxSymbols = 1u << 24;
@@ -110,6 +110,9 @@ bool AddProtectedPage(uintptr_t address) {
     if (count >= kMaxProtectedPages) {
         __atomic_store_n(&g_protected_page_lock, uint32_t{0},
                          __ATOMIC_RELEASE);
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                            "protected page table full (%zu/%zu); refusing patch at %p",
+                            count, kMaxProtectedPages, reinterpret_cast<void*>(page));
         return false;
     }
     g_protected_pages[count] = page;

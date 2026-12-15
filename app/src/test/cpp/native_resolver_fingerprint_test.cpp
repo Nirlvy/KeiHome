@@ -196,6 +196,13 @@ void PrintTiming(const char* name, double ms) {
     fprintf(stderr, "timing.%s=%.3f\n", name, ms);
 }
 
+bool g_dump_patches = false;
+
+void EmitPatch(const char* lib, const char* name, uint64_t rva, size_t size) {
+    if (!g_dump_patches || rva == 0u || size == 0u) return;
+    printf("patch.%s.%s=0x%llx:%zu\n", lib, name, static_cast<unsigned long long>(rva), size);
+}
+
 void RunDart(const char* path) {
     MappedElf elf;
     if (!LoadMappedElf(path, &elf)) {
@@ -219,6 +226,10 @@ void RunDart(const char* path) {
     dt = ElapsedMs(t); total_ms += dt; PrintTiming("small_folder", dt);
     printf("dart.small_folder.ok=%d\n", folder_ok ? 1 : 0);
     PrintHex("dart.small_folder.hash", Fnv1a(&folder, sizeof(folder)));
+    if (folder_ok) {
+        EmitPatch("dart", "small_folder.build", folder.build, 4u);
+        EmitPatch("dart", "small_folder.background", folder.background, 4u);
+    }
 
     // 2. TransitionBlur
     t = std::chrono::steady_clock::now();
@@ -227,6 +238,9 @@ void RunDart(const char* path) {
     PrintHex("dart.transition_blur.folder", blur.folder);
     PrintHex("dart.transition_blur.drawer", blur.drawer);
     PrintHex("dart.transition_blur.drawer_idle", blur.drawerIdle);
+    EmitPatch("dart", "transition_blur.folder", blur.folder, 4u);
+    EmitPatch("dart", "transition_blur.drawer", blur.drawer, 4u);
+    EmitPatch("dart", "transition_blur.drawer_idle", blur.drawerIdle, 4u);
 
     // 3. CarouselIdle
     t = std::chrono::steady_clock::now();
@@ -238,6 +252,12 @@ void RunDart(const char* path) {
     PrintHex("dart.carousel_idle.visible", carousel.visible);
     PrintHex("dart.carousel_idle.drag", carousel.drag);
     printf("dart.carousel_idle.host=%d\n", static_cast<int>(carousel.host));
+    if (static_cast<bool>(carousel)) {
+        EmitPatch("dart", "carousel_idle.prepare", carousel.prepare, 4u);
+        EmitPatch("dart", "carousel_idle.eager", carousel.eager, 4u);
+        EmitPatch("dart", "carousel_idle.visible", carousel.visible, 4u);
+        EmitPatch("dart", "carousel_idle.drag", carousel.drag, 4u);
+    }
 
     // 4. MamlIconUpdate
     t = std::chrono::steady_clock::now();
@@ -250,6 +270,11 @@ void RunDart(const char* path) {
     printf("dart.maml_icon.words=%08x/%08x/%08x/%08x/%d\n",
            maml_icon.proxyBranch, maml_icon.clockBranch, maml_icon.timerLoad,
            maml_icon.replacement, maml_icon.copiesWidgetFields ? 1 : 0);
+    if (static_cast<bool>(maml_icon)) {
+        EmitPatch("dart", "maml_icon.proxy_call", maml_icon.proxyCall, 4u);
+        EmitPatch("dart", "maml_icon.clock_call", maml_icon.clockCall, 4u);
+        EmitPatch("dart", "maml_icon.cover", maml_icon.cover, 4u);
+    }
 
     // 5. LauncherLabelState + LauncherLabels (incl. 6 appearance gates)
     const char* why = nullptr;
@@ -274,6 +299,23 @@ void RunDart(const char* path) {
     PrintHex("dart.labels.app_shadow", labels.app_shadow_gate);
     PrintHex("dart.labels.folder_shadow", labels.folder_shadow_gate);
     PrintHex("dart.labels.hash", Fnv1a(&labels, sizeof(labels)));
+    if (labels_ok) {
+        EmitPatch("dart", "labels.allocation_call", labels.allocation_call, 4u);
+        EmitPatch("dart", "labels.allocation_post16", labels.allocation_call + 4u, 16u);
+        EmitPatch("dart", "labels.lines_tail16", labels.lines_tail, 16u);
+        EmitPatch("dart", "labels.refresh_call", labels.refresh_call, 4u);
+        EmitPatch("dart", "labels.cell_post", labels.cell_call + 4u, 4u);
+        EmitPatch("dart", "labels.fade_call", labels.fade_call, 4u);
+        EmitPatch("dart", "labels.cache_post", labels.cache_post, 4u);
+        EmitPatch("dart", "labels.factory_post0", labels.factory_post[0], 4u);
+        EmitPatch("dart", "labels.factory_post1", labels.factory_post[1], 4u);
+        EmitPatch("dart", "labels.title_color_gate", labels.title_color_gate, 4u);
+        EmitPatch("dart", "labels.adaptive_mask_gate", labels.adaptive_mask_gate, 4u);
+        EmitPatch("dart", "labels.big_clip_gate", labels.big_clip_gate, 4u);
+        EmitPatch("dart", "labels.folder_color_gate", labels.folder_color_gate, 4u);
+        EmitPatch("dart", "labels.app_shadow_gate", labels.app_shadow_gate, 4u);
+        EmitPatch("dart", "labels.folder_shadow_gate", labels.folder_shadow_gate, 4u);
+    }
 
     // 6. DockGlassRefresh
     DockGlassRefreshProfile refresh{};
@@ -296,6 +338,11 @@ void RunDart(const char* path) {
     PrintHex("dart.glass_material.closure", material.closure);
     PrintHex("dart.glass_material.setter", material.wallpaperSetter);
     PrintHex("dart.glass_material.hash", Fnv1a(&material, sizeof(material)));
+    if (material_ok) {
+        EmitPatch("dart", "glass_material.branch", material.branch, 4u);
+        EmitPatch("dart", "glass_material.shared_branch", material.sharedBranch, 4u);
+        EmitPatch("dart", "glass_material.return_pc", material.returnPc, 4u);
+    }
 
     LauncherGlassMaterialChooseSites capsule{};
     bool capsule_ok = false;
@@ -305,6 +352,13 @@ void RunDart(const char* path) {
     printf("dart.glass_capsule.ok=%d\n", capsule_ok ? 1 : 0);
     printf("dart.glass_capsule.admitted=0x%x\n", capsule.admittedMask);
     PrintHex("dart.glass_capsule.hash", Fnv1a(&capsule, sizeof(capsule)));
+    if (capsule_ok) {
+        for (uint32_t i = 0u; i < capsule.count && i < kLauncherGlassMaterialExtraChooseCapacity; ++i) {
+            char label[48];
+            snprintf(label, sizeof(label), "glass_capsule.site%u", i);
+            EmitPatch("dart", label, capsule.sites[i].branch, 4u);
+        }
+    }
 
     LauncherGlassMaterialFolderRefreshProfile folder_ref{};
     bool folder_ref_ok = false;
@@ -328,6 +382,23 @@ void RunDart(const char* path) {
     PrintHex("dart.dock_glass.phone", dock.phone);
     PrintHex("dart.dock_glass.outer", dock.outer_call);
     PrintHex("dart.dock_glass.hash", Fnv1a(&dock, sizeof(dock)));
+    if (dock_ok) {
+        EmitPatch("dart", "dock_glass.bottom_margin_return", dock.bottom_margin_return, 4u);
+        EmitPatch("dart", "dock_glass.recents_flight_radius", dock.recents_flight_radius, 4u);
+        EmitPatch("dart", "dock_glass.recents_task_radius0", dock.recents_task_radius_returns[0], 4u);
+        EmitPatch("dart", "dock_glass.recents_task_radius1", dock.recents_task_radius_returns[1], 4u);
+        EmitPatch("dart", "dock_glass.glass_scope_store", dock.glass_scope_store, 4u);
+        EmitPatch("dart", "dock_glass.glass_child_scope_store", dock.glass_child_scope_store, 4u);
+        EmitPatch("dart", "dock_glass.glass_clip_alloc_call", dock.glass_clip_alloc_call, 4u);
+        EmitPatch("dart", "dock_glass.parent_clip_store", dock.parent_clip_store, 4u);
+        EmitPatch("dart", "dock_glass.gate", dock.gate, 4u);
+        EmitPatch("dart", "dock_glass.background_call", dock.background_call, 4u);
+        if (refresh_ok) {
+            EmitPatch("dart", "dock_refresh.second_event_call", refresh.second_event_call, 4u);
+            EmitPatch("dart", "dock_refresh.getter_value_call", refresh.getter_value_call, 4u);
+        }
+        EmitPatch("dart", "dock_glass.mode_post", dock.mode_post, 4u);
+    }
 
     // 9. IconDimming
     IconDimmingProfile dimming{};
@@ -336,6 +407,16 @@ void RunDart(const char* path) {
     dt = ElapsedMs(t); total_ms += dt; PrintTiming("icon_dimming", dt);
     printf("dart.icon_dimming.ok=%d\n", dimming_ok ? 1 : 0);
     PrintHex("dart.icon_dimming.hash", Fnv1a(&dimming, sizeof(dimming)));
+    if (dimming_ok) {
+        EmitPatch("dart", "icon_dimming.shortcut", dimming.shortcut_branch_at, 4u);
+        EmitPatch("dart", "icon_dimming.big", dimming.big_return_at, 4u);
+        EmitPatch("dart", "icon_dimming.folder", dimming.folder_load_at, 4u);
+        EmitPatch("dart", "icon_dimming.refresh_loop1", dimming.refresh_loop1_at, 4u);
+        EmitPatch("dart", "icon_dimming.refresh_loop2", dimming.refresh_loop2_at, 4u);
+        EmitPatch("dart", "icon_dimming.label_color", dimming.label_color_store, 4u);
+        EmitPatch("dart", "icon_dimming.badge_text", dimming.badge_text_store, 4u);
+        EmitPatch("dart", "icon_dimming.badge_bg", dimming.badge_background_store, 4u);
+    }
 
     // 10. RecentsWhiteBacking
     RecentsWhiteBackingProfile recents{};
@@ -347,6 +428,7 @@ void RunDart(const char* path) {
     PrintHex("dart.recents_wb.patch", Rel(base, recents.patch));
     printf("dart.recents_wb.slot=%d\n", recents.white_backing_slot);
     PrintHex("dart.recents_wb.expected", Fnv1a(recents.expected, sizeof(recents.expected)));
+    if (recents_ok) EmitPatch("dart", "recents_wb.patch16", Rel(base, recents.patch), 16u);
 
     // 11. IconHighlight
     IconHighlightProfile highlight{};
@@ -362,6 +444,7 @@ void RunDart(const char* path) {
            highlight.theme_field, highlight.device_slot, highlight.support_slot,
            highlight.style_slot, highlight.os_field);
     PrintHex("dart.icon_highlight.expected", Fnv1a(highlight.expected, sizeof(highlight.expected)));
+    if (highlight_ok) EmitPatch("dart", "icon_highlight.patch16", Rel(base, highlight.patch), 16u);
 
     // 12. MonochromeGate
     MonochromeGatePatch gate{};
@@ -373,6 +456,7 @@ void RunDart(const char* path) {
     PrintHex("dart.monochrome_gate.addr", RelPtr(base, gate.address));
     PrintHex("dart.monochrome_gate.expected", gate.expected_instruction);
     PrintHex("dart.monochrome_gate.replacement", gate.replacement_instruction);
+    if (gate_ok) EmitPatch("dart", "monochrome_gate.addr", RelPtr(base, gate.address), 4u);
 
     // 13. MonetTint
     uint8_t dummy_sha[32]{};
@@ -394,6 +478,11 @@ void RunDart(const char* path) {
     PrintHex("dart.monet_tint.tint_caller", Rel(base, tint.tint_caller));
     printf("dart.monet_tint.cids=%u/%u/%u\n",
            tint.controller_cid, tint.rx_int_cid, tint.rx_bool_cid);
+    if (tint_ok) {
+        EmitPatch("dart", "monet_tint.entry", RelPtr(base, tint.tint_entry), 16u);
+        EmitPatch("dart", "monet_tint.filter_eq", RelPtr(base, tint.filter_equals_entry), 16u);
+        EmitPatch("dart", "monet_tint.enabled_eq", RelPtr(base, tint.enabled_equals_entry), 16u);
+    }
 
     // 14. MonetSelection
     MonetSelectionProfile selection{};
@@ -409,6 +498,7 @@ void RunDart(const char* path) {
              (uint64_t{selection.factory_pool_offset} << 32) ^
              (uint64_t{selection.update_callback_pool_offset} << 16) ^
              uint64_t{selection.controller_type_pool_offset});
+    if (sel_ok) EmitPatch("dart", "monet_selection.entry", RelPtr(base, selection.entry), 16u);
 
     // 15. MonetImageRecovery
     MonetImageRecoveryProfile recovery{};
@@ -423,6 +513,7 @@ void RunDart(const char* path) {
            recovery.config.image_cid, recovery.config.render_cid,
            recovery.config.receiver_spill, recovery.config.render_image,
            recovery.config.disposed, recovery.config.backing, recovery.config.frame_size);
+    if (rec_ok) EmitPatch("dart", "monet_image_recovery.clone", Rel(base, recovery.clone), 16u);
 
     PrintTiming("dart_total", total_ms);
 }
@@ -446,6 +537,10 @@ void RunLauncher(const char* path) {
     PrintHex("launcher.wallpaper_reconnect.get_service", Rel(base, wp.get_service));
     printf("launcher.wallpaper_reconnect.offsets=%zu/%zu/%zu/%zu\n",
            wp.arc_header_size, wp.destroyed_offset, wp.is_reconnecting_offset, wp.is_bound_offset);
+    if (ok) {
+        EmitPatch("launcher", "wallpaper_reconnect.do_bind", Rel(base, wp.do_bind_service), 16u);
+        EmitPatch("launcher", "wallpaper_reconnect.get_service", Rel(base, wp.get_service), 16u);
+    }
 }
 
 void RunMaml(const char* path) {
@@ -478,7 +573,16 @@ void RunMaml(const char* path) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    for (int i = 1; i + 1 < argc; i += 2) {
+    for (int i = 1; i < argc;) {
+        if (strcmp(argv[i], "--dump-patches") == 0) {
+            g_dump_patches = true;
+            ++i;
+            continue;
+        }
+        if (i + 1 >= argc) {
+            fprintf(stderr, "missing value for flag: %s\n", argv[i]);
+            return 2;
+        }
         if (strcmp(argv[i], "--dart") == 0) {
             RunDart(argv[i + 1]);
         } else if (strcmp(argv[i], "--launcher") == 0) {
@@ -489,6 +593,7 @@ int main(int argc, char** argv) {
             fprintf(stderr, "unknown flag: %s\n", argv[i]);
             return 2;
         }
+        i += 2;
     }
     return 0;
 }
