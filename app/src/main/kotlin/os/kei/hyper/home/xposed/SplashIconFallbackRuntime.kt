@@ -104,7 +104,9 @@ internal class SplashIconFallbackRuntime(
       val create = builder.getDeclaredMethod("createIconDrawable", Drawable::class.java,
         Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
       require(create.returnType == Void.TYPE)
-      xposed.deoptimize(build)
+      check(xposed.deoptimize(build)) {
+        "Failed to deoptimize ${build.declaringClass.simpleName}.${build.name}"
+      }
       replace(create, "$PREFIX.completedIcon", XposedInterface.Hooker { chain ->
         val request = current.get()
         // This synchronous call is already covered by the enclosing build's lifecycle lease.

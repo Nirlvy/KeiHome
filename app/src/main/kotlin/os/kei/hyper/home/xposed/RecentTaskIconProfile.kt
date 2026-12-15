@@ -115,6 +115,7 @@ internal class RecentTaskIconProfile private constructor(
   val create: Method,
   val notify: Method,
   val remove: Method,
+  val updateTaskDescription: Method,
   private val controllerClass: Class<*>,
   private val recentClass: Class<*>,
   private val recentCopy: Constructor<*>,
@@ -241,7 +242,7 @@ internal class RecentTaskIconProfile private constructor(
         dex.required(c.FILL)
         dex.required(c.FILL_BODY)
         dex.required(c.GET_DESCRIPTION)
-        dex.required(c.UPDATE)
+        val update = dex.required(c.UPDATE).getMethodInstance(loader)
         // A typed field alone is insufficient: constructors must bind the native controller.
         val controllerField = dex.findMethod { matcher { declaredClass = create.declaringClass.name; name = "<init>" } }
           .filter { ctor -> ctor.invokes.any {
@@ -252,7 +253,7 @@ internal class RecentTaskIconProfile private constructor(
             it.field.className == create.declaringClass.name &&
             it.field.typeName == notify.declaringClass.name }
           .map { it.field.getFieldInstance(loader) }.distinct().single()
-        listOf(create, notify, remove) to controllerField
+        listOf(create, notify, remove, update) to controllerField
       }
       SystemUiMaterialDexKit.open("/system/framework/framework.jar", directory).use { dex ->
         dex.setThreadNum(1)
@@ -273,6 +274,7 @@ internal class RecentTaskIconProfile private constructor(
         methods.first[0].apply { isAccessible = true },
         methods.first[1].apply { isAccessible = true },
         methods.first[2].apply { isAccessible = true },
+        methods.first[3].apply { isAccessible = true },
         controller, recent, recent.copy(), info.copy(), desc.copy(),
         info.field("taskDescription"), info.field("taskId"), info.field("userId"), info.field("displayId"),
         info.field("token"),

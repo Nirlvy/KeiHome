@@ -34,7 +34,7 @@ internal class SystemUiAppIconRuntime(
   private val loader: ClassLoader,
   private val lifecycle: ThemeCompatibilityLifecycle,
   private val replace: (Method, String, XposedInterface.Hooker) -> Unit,
-  private val deoptimize: (Method) -> Unit,
+  private val deoptimize: (Method) -> Boolean,
   private val reportFailure: (String, Throwable) -> Unit,
   private val sharedStore: ProcessThemeIconStore? = null,
   private val report: (Int, String, String) -> Unit = { priority, tag, message ->
@@ -201,7 +201,16 @@ internal class SystemUiAppIconRuntime(
         SystemUiNotificationAppIconProfile.resolve(context, loader)
       }
     if (cachedProfile != null) {
-      cachedProfile.callers.forEach(deoptimize)
+      val failedCallers = cachedProfile.callers.filterNot(deoptimize)
+      val deoptimizedCount = cachedProfile.callers.size - failedCallers.size
+      if (failedCallers.isNotEmpty()) {
+        report(
+          Log.WARN,
+          TAG,
+          "Cached notification app-icon caller deoptimization incomplete ($deoptimizedCount/${cachedProfile.callers.size}): " +
+            failedCallers.joinToString { "${it.declaringClass.simpleName}.${it.name}" },
+        )
+      }
       notificationRows = rowGuard.run<SystemUiNotificationRowReplay?>(null) {
         val row = Class.forName(
           "com.android.systemui.statusbar.notification.row.ExpandableNotificationRow", false,
@@ -229,7 +238,11 @@ internal class SystemUiAppIconRuntime(
       replace(cachedProfile.method, "$HOOK_ID.native-cached-header.v1") {
         bindNative(it, cachedProfile)
       }
-      report(Log.INFO, TAG, "Cached notification app-icon boundary enabled")
+      report(
+        Log.INFO,
+        TAG,
+        "Cached notification app-icon boundary enabled (callersDeoptimized=$deoptimizedCount/${cachedProfile.callers.size})",
+      )
     }
     try {
       val statusLoader = requireNotNull(profile.bitmap.declaringClass.classLoader)

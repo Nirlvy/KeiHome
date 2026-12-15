@@ -92,7 +92,8 @@ internal class RecentTaskAppIconRuntime(
             }
             candidate.start()
             if (!stopped) {
-              install(profile)
+              val deoptimized = install(profile)
+              if (stopped) return@post
               // Older launcher task-ID images may predate this generation.
               // This single worker query uses the same root/user checks as later
               // native requests; it launches no app and introduces no polling.
@@ -106,7 +107,8 @@ internal class RecentTaskAppIconRuntime(
                   "Existing recent-task reconciliation unavailable; native requests remain active", failure)
               }
               xposed.log(Log.INFO, TAG,
-                "Recent-task icon bridge enabled for user=$userId uiMode=${context.resources.configuration.uiMode}")
+                "Recent-task icon bridge enabled for user=$userId uiMode=${context.resources.configuration.uiMode} " +
+                  "deoptimized=$deoptimized")
             }
           } catch (failure: Throwable) {
             recoverableSystemUiFailure(failure)
@@ -207,8 +209,18 @@ internal class RecentTaskAppIconRuntime(
     }
   }
 
-  private fun install(profile: RecentTaskIconProfile) {
+  private fun install(profile: RecentTaskIconProfile): String {
+    var deoptTotal = 0
+    var deoptOk = 0
+    val deoptFailed = ArrayList<String>()
+    fun deoptimizeIfActive(method: java.lang.reflect.Method) {
+      if (stopped) return
+      deoptTotal += 1
+      if (xposed.deoptimize(method)) deoptOk += 1
+      else deoptFailed += "${method.declaringClass.simpleName}.${method.name}"
+    }
     fun hook(method: java.lang.reflect.Method, id: String, body: (XposedInterface.Chain) -> Any?) {
+      if (stopped) return
       val handle = xposed.hook(method).setId(id).intercept { chain ->
         synchronized(lock) { activeHooks += 1 }
         try {
@@ -220,14 +232,16 @@ internal class RecentTaskAppIconRuntime(
           }
         }
       }
-      synchronized(lock) {
-        hooks += handle
+      val installed = synchronized(lock) {
         if (stopped) {
           handle.unhook()
-          hooks.remove(handle)
+          false
+        } else {
+          hooks += handle
+          true
         }
       }
-      xposed.deoptimize(method)
+      if (installed) deoptimizeIfActive(method)
     }
     hook(profile.create, "keihome_recent_task_icon") { chain ->
       val original = chain.proceed() ?: return@hook null
@@ -277,6 +291,12 @@ internal class RecentTaskAppIconRuntime(
       synchronized(lock) { entries.entries.removeAll { it.key.taskId == id } }
       chain.proceed()
     }
+    deoptimizeIfActive(profile.updateTaskDescription)
+    if (deoptFailed.isNotEmpty()) {
+      xposed.log(Log.WARN, TAG,
+        "Recent-task deoptimization incomplete ($deoptOk/$deoptTotal): failed=${deoptFailed.joinToString()}")
+    }
+    return "$deoptOk/$deoptTotal"
   }
 
   private fun remember(
