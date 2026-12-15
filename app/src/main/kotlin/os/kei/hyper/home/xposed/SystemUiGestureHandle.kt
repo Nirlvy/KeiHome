@@ -35,6 +35,14 @@ internal const val SYSTEM_LAUNCHER_PACKAGE = "com.miui.home"
 internal const val SYSTEM_LAUNCHER_HOME_ACTIVITY = "com.miui.home.launcher.Launcher"
 
 /**
+ * Matches primary-display `onSystemBarAttributesChanged` callbacks, including HyperOS 4's
+ * multi-statusbar encoding (`BarFollowAnimationImpl.getDisplayIdWithStatusIdBit`) where bit 24
+ * (`1 << 24`) identifies the app-owned status bar window on `Display.DEFAULT_DISPLAY`.
+ */
+internal fun isPrimaryDisplaySystemBarId(rawDisplayId: Int): Boolean =
+  (rawDisplayId and 0x00FFFFFF) == Display.DEFAULT_DISPLAY && (rawDisplayId ushr 24) in 0..1
+
+/**
  * Pure visibility predicate deciding whether SystemUI's gesture handle should be hidden on the
  * system launcher Home screen. Keeps the handle visible for all other apps, launcher settings /
  * sub-activities, IME sessions, and whenever the user preference is off.
@@ -159,7 +167,8 @@ internal class SystemUiGestureHandleController(
         it.parameterTypes[6] == String::class.java
     }
     replace(attrs, "keihome.systemui.gesture.owner", XposedInterface.Hooker { chain ->
-      if (!closed && chain.getArg(0) == Display.DEFAULT_DISPLAY) {
+      val rawDisplayId = chain.getArg(0) as? Int
+      if (!closed && rawDisplayId != null && isPrimaryDisplaySystemBarId(rawDisplayId)) {
         val imeManaged = chain.getArg(3) == true
         val pkg = (chain.getArg(6) as? String)?.takeIf { !imeManaged }
         if (foregroundBarPackage != pkg) trackPlainHandle(null)

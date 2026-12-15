@@ -79,6 +79,10 @@ class HyperOsGlassProfileTest {
         isEmulator = false,
       ),
     )
+    assertTrue(isTransientSoftwareCapture(canvasHardwareAccelerated = false, viewHardwareAccelerated = true))
+    assertFalse(isTransientSoftwareCapture(canvasHardwareAccelerated = false, viewHardwareAccelerated = false))
+    assertFalse(isTransientSoftwareCapture(canvasHardwareAccelerated = true, viewHardwareAccelerated = true))
+    assertFalse(isTransientSoftwareCapture(canvasHardwareAccelerated = true, viewHardwareAccelerated = false))
   }
 
   @Test fun profileProduces42FiniteHyperOsGlassParameters() {
