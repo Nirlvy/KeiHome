@@ -117,7 +117,7 @@ across the Icon Packs status card, Release Notes, Onboarding Guide, Open-source
 Notices, and Contributors screens. Chinese, English and Japanese use matching
 version entries and feature groupings.
 
-The untagged 1.23.0 entry covers Home 1029 and 1036 (plus 0339/0343), six appearance
+The 1.23.0 entry covers Home 1029 and 1036 (plus 0339/0343), six appearance
 controls, per-app adaptive icon editing with incremental rebuilds and live
 single-icon reload, grouped Home screen performance subpages, offscreen work,
 native cold-start `w2` entry-index acceleration and `XposedReflectionCache` /

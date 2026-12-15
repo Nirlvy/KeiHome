@@ -152,9 +152,9 @@ document an intermediate build, so the notes describe the packaging improvement
 without quoting a final APK size. The [wallpaper preset checks](hyperos-wallpaper-presets.md)
 cover migration from 1.21.0 and repeated light/dark switches.
 
-## 1.23.0 (in development)
+## 1.23.0
 
-Use `v1.22.0..HEAD` for the full 1.23.0 change history until release.
+The 1.23.0 notes cover `v1.22.0..v1.23.0`.
 This includes the device validation and contributor guidance, Gradle 9.9.4
 and build logic migrations committed before the version prefix changed.
 
@@ -183,5 +183,4 @@ resources independently. See
 [MiuiBackGestureHook coexistence matrix](miui-back-gesture-hook-coexistence.md),
 [idle measurements](launcher-idle-rendering.md),
 [API 102 hot-reload notes](libxposed-api102-r8.md), and the
-[301cdfcc migration record](miuix/snapshots/miuix-snapshot-301cdfcc.md). Keep
-the date and tag unset until the release tag exists.
+[301cdfcc migration record](miuix/snapshots/miuix-snapshot-301cdfcc.md).
