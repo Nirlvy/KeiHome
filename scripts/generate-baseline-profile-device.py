@@ -211,9 +211,14 @@ def atomic_write(path, content):
 
 
 def run_collection(serial, run_dir_device):
+    tests = (
+        f"{GENERATOR}#startup,"
+        f"{GENERATOR}#userJourneys,"
+        f"{GENERATOR}#settingsAndPerformanceJourneys"
+    )
     instrument_args = [
         "am", "instrument", "-w", "-r",
-        "-e", "class", f"{GENERATOR}#startup,{GENERATOR}#userJourneys",
+        "-e", "class", tests,
         "-e", "targetAppId", APP_ID,
         "-e", "androidx.benchmark.enabledRules", "BaselineProfile",
         "-e", "androidx.benchmark.output.enable", "true",
@@ -225,11 +230,11 @@ def run_collection(serial, run_dir_device):
     remote_cmd = (
         f"mkdir -p {shlex.quote(run_dir_device)} && "
         f"chmod 777 {shlex.quote(run_dir_device)} && "
-        "timeout 600 " + " ".join(shlex.quote(arg) for arg in instrument_args)
+        "timeout 720 " + " ".join(shlex.quote(arg) for arg in instrument_args)
     )
-    out = adb_cmd(serial, "shell", f"su -c {shlex.quote(remote_cmd)}", timeout=620, retries=1)
-    if "FAILURES!!!" in out or not re.search(r"OK \(2 tests\)", out):
-        raise RuntimeError(f"Instrumentation did not complete cleanly:\n{out[-2000:]}")
+    out = adb_cmd(serial, "shell", f"su -c {shlex.quote(remote_cmd)}", timeout=740, retries=1)
+    if "FAILURES!!!" in out or not re.search(r"OK \(3 tests\)", out):
+        raise RuntimeError(f"Instrumentation did not complete cleanly:\n{out[-8000:]}")
     return out
 
 
@@ -295,6 +300,9 @@ def main():
             installed_non_minified = True
             install_apk(args.serial, APP_APK, allow_downgrade=args.allow_downgrade)
             install_apk(args.serial, TEST_APK, allow_downgrade=args.allow_downgrade, test_only=True)
+            # Let API 102 hot-reload and post-update broadcasts settle before cold-start collection.
+            time.sleep(5)
+            ensure_device_ready(args.serial)
 
             run_collection(args.serial, run_dir_device)
             listing = adb_shell(
