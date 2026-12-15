@@ -184,10 +184,12 @@ method.isAccessible = true
 ```
 
 ### 4.2 Role-Proof & Tiered Matchers
-- **Tiered anchors for huge APKs (250+ MB)**:
+- **Tiered anchors & strict structural fallback when upstream removes a flag/string**:
   - Tier 1: exact string-pool anchor (`usingEqStrings(...)`) — fastest lookup;
   - Tier 2: source-trace / log / Compose anchor (`usingStrings(...)`);
-  - Tier 3: pure structural fingerprint (callers/callees, field Read/Write, parameter/return types).
+  - Tier 3: pure structural graph fallback (callers/callees, field Read/Write, parameter/return types, enum-constant proofs). Keep the primary anchor strict (`markers.size == 1`) and enter the hintless structural graph fallback **only** when `markers.isEmpty()` (e.g., upstream deleted an old feature flag or diagnostic string): walk from a known surviving method/owner via instance field types, exact invoke/field-use counts, and caller ownership, still enforcing `matches.size == 1` and logging per-stage candidate counts (`coordinators / gates / models / targets`) so misses and ambiguities remain diagnosable.
+- **Optional secondary hooks across host versions**: when a newer host version removes a secondary target (such as a constructor flag initializer that became unnecessary), represent that resolved slot as nullable and gate API 102 hot-reload re-resolution (`needsResolution`) on `slot != null && id !in oldHookIds` so reloads never rescan DexKit searching for a deleted hook.
+- **Deoptimize small gates/constructors together with callers**: for small 0-arg `boolean` gates or constructors prone to ART JIT inlining, use DexKit `target.getCallers()` to `deoptimize` both the hooked executable and every caller (methods and constructors), logging `deoptimized=succeeded/attempted` at `INFO` on full success and `WARN` on partial failure.
 - **Fail closed with budgets**: cap candidate count (`check(candidates.size <= 64)`) and require
   strict uniqueness (`check(matches.size == 1)`). Distinguish `MISS` vs `UNIQUE` vs `AMBIGUOUS`
   in diagnostics; never blindly take `.first()`.

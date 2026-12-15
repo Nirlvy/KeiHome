@@ -65,6 +65,7 @@ API 102 模块入口继承 `XposedModule`（扩展 `XposedInterfaceWrapper` 并�
 - **`HookBuilder.setId(String)`**：同模块在同一 `Executable` 上用相同 `id` 创建新 Hook 时会原子替换旧 Hook。
 - **`HookHandle.replaceHook(Hooker)`**：即使是没有 `id` 的句柄也能按句柄原位原子替换；Hook 链基于快照，在途调用不受替换瞬间影响，但**新旧两代都会短暂经历链边界，因此调用计数屏障不可省略**。
 - **`XposedInterfaceWrapper.detach()` 官方陷阱**：文档虽称可用于单次初始化后脱离生命周期回调，但对于静态包级作用域进程，一旦调用 `detach()`，模块更新时框架 `runningTargets` 会保留已脱离记录并在后续每次自动热重载直接失败报错（`"The old module has already detached its entry"`），故**严禁在静态作用域进程上调用 `detach()`**。
+- **`onHotReloaded()` 宿主 `ClassLoader` 恢复防 `BootClassLoader` 陷阱**：当同一宿主同时挂有框架类 Hook（如 `ApplicationPackageManager.hasSystemFeature`、`Activity`/`Window` 等）与宿主自身类 Hook 时，切忌盲取第一条旧 `HookHandle.executable.declaringClass.classLoader`——它可能是 `BootClassLoader`（或 `null`），无法加载宿主 APK 自有 DEX 类并引发 `ClassNotFoundException`。应优先取 `ActivityThread.currentApplication()?.classLoader`（或 `savedInstanceState` 透传的宿主加载器），并对每个候选加载器以目标宿主锚点类 `Class.forName(anchor, false, loader)` 验明正身后才放行。同时，若新版宿主已移除某个可选次级 Hook（目标为空），热重载的补扫/重解析判定须按 `target != null && id !in oldHookIds` 门控，避免每次热重载重复触发 DexKit 扫描。
 
 ---
 
@@ -226,7 +227,7 @@ adb -s "$SERIAL" shell "timeout 15 su -c 'ps -ef | grep <pkg> | grep -v grep'"
 
 1. **小私有系统方法钩子必须检验 `XposedInterface.deoptimize()` 返回值与退场竞态**：
    - Hook `system_server`/`SystemUI` 中的小私有或高频辅助方法（如 `StatusBarManagerService.gatherDisableActionsLocked` / `manageDisableListLocked`、`Task.updateTaskDescription` 调用的 `notifyTaskDescriptionChanged`、`SplashViewBuilder.build` 调用的 `createIconDrawable`、控制中心或启动遮罩内部方法）时，ART AOT/JIT 可能已把被钩方法内联进调用方（包括编译器生成的 `-$$Nest$m*` 合成访问器）。
-   - 必须枚举并反优化**全部已认证调用方**（避免只反优化被钩方法本身而漏掉调用方），**检查每个 `deoptimize(method)` 的布尔返回值**；若强依赖调用方不内联（如 `build -> createIconDrawable`），须在安装配对钩子**之前**校验 `check(deoptimize(caller))` 实现 fail-closed；若宿主已在安装竞态中进入 `stopped`/退场态并刚解绑句柄，则直接跳过 `deoptimize()`。
+   - 必须枚举并反优化**全部已认证调用方**（含方法与构造器，`target.getCallers()`，避免只反优化被钩方法本身而漏掉调用方），**检查每个 `deoptimize(executable)` 的布尔返回值**并按 `succeeded == attempted` 区分 `INFO`/`WARN` 上报；若强依赖调用方不内联（如 `build -> createIconDrawable`），须在安装配对钩子**之前**校验 `check(deoptimize(caller))` 实现 fail-closed；若宿主已在安装竞态中进入 `stopped`/退场态并刚解绑句柄，则直接跳过 `deoptimize()`。
 2. **热路径零分配 `XposedReflectionCache`、锁外反射与日志零反射门控**：
    - 避免在高频 Hook 回调或 `ATMS`/`WMS` `mGlobalLock` 锁内重复调 `getField`/`getMethod`/`getDeclaredField` 或拼装 `Pair`/字符串作为缓存 key；使用归属当前模块代次（绝不挂入宿主 `ClassValue`）的 `XposedReflectionCache`（`Class<*> -> memberName` 两级 `ConcurrentHashMap`，零参查询复用静态 `NO_PARAMS` 空数组避免 vararg 分配，`MISSING` 哨兵缓存未命中，保留重载歧义回调），并把静态方法/锁字段的首次反射移到 `synchronized(mGlobalLock)` 之外。
    - 当模块调试日志处于关闭状态时，必须短路跳过一切仅服务于日志输出的反射读取、`Handler.post`、Flow 收集或字符串格式化；并且**模块日志开关自身的 `OnSharedPreferenceChangeListener` 也必须在 `onHotReloading()` 中完整注销**，防止其成为漏网的旧代 ClassLoader 泄漏根。
