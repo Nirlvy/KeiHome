@@ -100,6 +100,7 @@ int main(int argc, char** argv) {
     mutate(good.image_cid_check, 0x20);
     mutate(good.image_cast_call, 1);
     mutate(good.image_clone_call, 1);
+    std::vector<uintptr_t> tail_pcs;
     uintptr_t tail_pc=0,closure_pc=0,closure_pair_load=0;
     for(uintptr_t pc=good.guarded_clone;pc<good.guarded_clone+0x100;pc+=4) {
         const uint32_t op=word(pc),reg=op&31u;
@@ -111,6 +112,7 @@ int main(int argc, char** argv) {
                     assert(target == tail_pc + (((int64_t(first & 0x3ffffff) ^ 0x2000000)-0x2000000)*4));
                     mutate(pc, 1);
                 } else tail_pc=pc;
+                tail_pcs.push_back(pc);
             }
         }
         if (pc+12 > good.guarded_clone+0x100 ||
@@ -184,17 +186,25 @@ int main(int argc, char** argv) {
     }
     positive();
     word(closure_pc)=page;word(closure_pc+4)=low;
-    const uint32_t tail_branch=word(tail_pc);
+    std::vector<uint32_t> tail_branches;
+    for (uintptr_t pc : tail_pcs) tail_branches.push_back(word(pc));
+    const uint32_t tail_branch=tail_branches[0];
     assert((tail_branch&0xfc000000u)==0x14000000u);
     const uintptr_t tail=tail_pc+(((int64_t(tail_branch&0x3ffffff)^0x2000000)-0x2000000)*4);
     const uintptr_t tail_copy=base+size;
     memcpy(reinterpret_cast<void*>(tail_copy),reinterpret_cast<const void*>(tail),32);
     ranges.push_back({tail_copy,4096,true});
     view.readable_ranges=ranges.data();view.readable_range_count=ranges.size();
-    word(tail_pc)=branch(tail_pc,tail_copy,0x14000000u);
+    word(tail_pcs[0])=branch(tail_pcs[0],tail_copy,0x14000000u);
+    if (tail_pcs.size() > 1u) {
+        reject(view); // splitting shared tail targets must fail closed
+        for (size_t i = 1u; i < tail_pcs.size(); ++i) {
+            word(tail_pcs[i])=branch(tail_pcs[i],tail_copy,0x14000000u);
+        }
+    }
     positive();
     word(tail_copy+24)^=0x400;reject(view);word(tail_copy+24)^=0x400;
-    word(tail_pc)=tail_branch;
+    for (size_t i = 0u; i < tail_pcs.size(); ++i) word(tail_pcs[i])=tail_branches[i];
     ranges.pop_back();view.readable_ranges=ranges.data();view.readable_range_count=ranges.size();
     memset(reinterpret_cast<void*>(tail_copy),0,32);
     positive();

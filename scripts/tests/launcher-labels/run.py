@@ -60,7 +60,7 @@ def main():
         (args.output / f"{path.parent.name}-resolver.log").write_text(completed.stdout + completed.stderr)
         row = dict(pair.split("=") for pair in completed.stdout.splitlines()[0].split())
         image = Image(path)
-        if path.parent.name == "1029":
+        if path.parent.name in ("1029", "1036"):
             for key, name, delta in (("titleGate", "ShortcutIconWidget.getTextColor", 0x4c),
                                      ("appShadow", "ShortcutIconWidget._buildTextWidget", 0x2f4),
                                      ("folderGate", "FolderIconWidget._folderTitleTextStyle", -0x318),

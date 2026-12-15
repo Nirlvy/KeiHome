@@ -52,6 +52,20 @@ int main(int argc, char** argv) {
             assert(s.proxyCall == 0x1352ee4 && s.timerLoad == 0xb843b030);
             older = true;
         }
+        if (path.find("/1036/") != std::string::npos) {
+            assert(s.proxyCall == 0x15e6270 && s.timerLoad == 0xb843f030);
+            assert(s.cover == 0x13e2748 && s.replacement == 0xf971fb60);
+            for (size_t off : {s.proxyCall, s.clockCall}) {
+                bytes[off] ^= 1;
+                assert(!resolve(bytes));
+                bytes[off] ^= 1;
+            }
+            bytes[s.cover] ^= 1;
+            const auto changed = resolve(bytes);
+            assert(changed && !changed.cover);
+            bytes[s.cover] ^= 1;
+            continue;
+        }
         if (path.find("/1029/") == std::string::npos) continue;
         modern = true;
         assert(s.proxyCall == 0x15e8010 && s.timerLoad == 0xb843f030);

@@ -63,7 +63,7 @@ class Fixture:
         return matches[0]
 
 
-def normalize(words, role, tail_index=65535):
+def normalize(words, role, tail_indices=()):
     out = list(words)
     for i, w in enumerate(words):
         if w & 0xfc000000 == 0x94000000:
@@ -90,7 +90,7 @@ def normalize(words, role, tail_index=65535):
             words[i+3] == 0xd63f03c0):
             out[i] = words[i] & ~0x003ffc00
             out[i+1] = words[i+1] & ~0x003ffc00
-    if tail_index != 65535:
+    for tail_index in tail_indices:
         assert role == 'GuardedClone' and words[tail_index] & 0xfc000000 == 0x14000000
         out[tail_index] &= 0xfc000000
     if role == 'RawUpdate':
@@ -124,6 +124,7 @@ def main():
             assert 16 <= size <= 2048 and size % 4 == 0
             words = struct.unpack('<'+'I'*(size//4), f.read(pc, size))
             tail_index, tail_digest = 65535, bytes(32)
+            tail_indices = []
             if role == 'GuardedClone':
                 for i, word in enumerate(words):
                     if word & 0xfc000000 != 0x14000000:
@@ -132,11 +133,13 @@ def main():
                     if pc <= target < pc + size:
                         continue
                     if tail_index != 65535:
-                        # The second early return stays exact in the window hash.
+                        # Every external tail branch must target the same verified helper.
                         assert target == previous_tail
+                        tail_indices.append(i)
                         continue
                     previous_tail = target
                     tail_index = i
+                    tail_indices.append(i)
                     tail = f.read(target, 32)
                     for op in struct.unpack('<8I', tail):
                         assert not (
@@ -147,7 +150,7 @@ def main():
                             op & 0x3b000000 == 0x18000000
                         ), 'review position-dependent clone-return prefix'
                     tail_digest = hashlib.sha256(tail).digest()
-            normalized = normalize(words, role, tail_index)
+            normalized = normalize(words, role, tail_indices)
             assert normalized[:2] == list(words[:2]), (role, 'prefix[0..1] must stay pool-independent')
             digest = hashlib.sha256(struct.pack('<'+'I'*len(words), *normalized)).digest()
             shape = (role, len(words), tuple(normalized[:4]), digest, tail_index, tail_digest)

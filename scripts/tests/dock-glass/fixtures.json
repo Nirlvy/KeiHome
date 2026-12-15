@@ -82,5 +82,11 @@
     "inner": "0x139cc64",
     "outer": "0x139c41c",
     "phone_size": "0x48c"
+  },
+  "1036": {
+    "theme_child": true,
+    "inner": "0x139af58",
+    "outer": "0x139a70c",
+    "phone_size": "0x48c"
   }
 }
