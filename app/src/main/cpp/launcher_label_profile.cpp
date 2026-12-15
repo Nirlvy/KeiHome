@@ -440,17 +440,23 @@ bool ResolveLauncherLabels(const IconHighlightImage& source, LauncherLabelProfil
         if (slots[i] >= 0 || slots[i] < -frame || (slots[i] & 7)) return Reject(why, "invalid label stack slot");
         for (size_t j = 0; j < i; ++j) if (slots[i] == slots[j]) return Reject(why, "aliased label roots");
     }
-    const uint32_t config_field = inline_lines ? 0x2f : 0x2b;
     const size_t patch_starts[] = {p.cell_call, p.factory_post[0], p.factory_post[1],
             p.cache_post, p.allocation_call + 4, p.lines_tail};
-    if (!p.grid_slot || p.config_rx_field != config_field || p.rx_value_field != 0x13 ||
+    if (!p.grid_slot || (p.config_rx_field != 0x2b && p.config_rx_field != 0x2f) ||
+            p.rx_value_field != 0x13 ||
             !p.ltr_slot || p.width_field != 0x2b || !p.source_width_field ||
             !NoInteriorBranches(im, patch_starts, sizeof(patch_starts) / sizeof(*patch_starts)))
         return Reject(why, "unsupported label fields/patch ingress");
     // Optional group: never substitute for the inherited label proof on older images.
     // Only branch between the two native arms. Keep all controller reads and authored layers.
-    const auto title = Call(im, p.builder + 0xf4);
-    if (title && Matches(im, title, kTitleColor)) {
+    size_t title = 0;
+    for (size_t at = p.builder + 0x80; at < line_call; at += 4) {
+        const size_t target = Call(im, at);
+        if (!target || !Matches(im, target, kTitleColor)) continue;
+        if (title) { title = 0; break; }
+        title = target;
+    }
+    if (title) {
         const auto adaptive = Find(im, kAdaptiveMask);
         const auto big = Find(im, kBigStyle);
         const auto clip = big ? Call(im, big + 0xc4) : 0;

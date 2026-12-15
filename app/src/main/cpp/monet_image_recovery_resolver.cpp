@@ -118,6 +118,12 @@ bool Matches(const MonetSelectionImageView& v, uintptr_t pc, const Pattern& p) {
         MonetSha256(reinterpret_cast<const void*>(tail), 32, digest);
         if (memcmp(digest, p.tail_digest, 32)) return false;
         normalized[p.tail_index] &= 0xfc000000u;
+        for (size_t i = p.tail_index + 1u; i < p.count; ++i) {
+            uintptr_t other = 0;
+            if (Direct(v, pc+i*4u, 0x14000000u, &other) && other == tail) {
+                normalized[i] &= 0xfc000000u;
+            }
+        }
     }
     MonetSha256(normalized, p.count*4, digest);
     return memcmp(digest, p.digest, 32) == 0;
