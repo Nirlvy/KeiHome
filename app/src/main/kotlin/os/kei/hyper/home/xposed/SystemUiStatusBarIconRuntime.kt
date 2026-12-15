@@ -829,11 +829,15 @@ internal class SystemUiStatusBarIconRuntime(
     }
   }
 
-  private fun windowRoots(): List<View> {
+  private val windowManagerGlobal by lazy {
     val type = Class.forName("android.view.WindowManagerGlobal")
-    val global = type.getDeclaredMethod("getInstance").invoke(null)
-    val field = type.getDeclaredField("mViews").apply { isAccessible = true }
-    return (field.get(global) as? List<*>)?.filterIsInstance<View>() ?: emptyList()
+    type.getDeclaredMethod("getInstance") to type.getDeclaredField("mViews").apply { isAccessible = true }
+  }
+
+  private fun windowRoots(): List<View> {
+    val (getInstance, viewsField) = windowManagerGlobal
+    val global = getInstance.invoke(null)
+    return (viewsField.get(global) as? List<*>)?.filterIsInstance<View>() ?: emptyList()
   }
 
   private fun scanExisting(

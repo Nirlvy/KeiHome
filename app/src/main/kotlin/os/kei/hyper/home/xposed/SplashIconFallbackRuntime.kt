@@ -38,6 +38,7 @@ internal class SplashIconFallbackRuntime(
     var iconSize: Int = 0,
   )
   private val current = ThreadLocal<Request>()
+  private val reflection = XposedReflectionCache()
   private val sequence = AtomicInteger()
   private val artwork = SplashIconArtwork(maintenance, sharedStore = sharedStore)
 
@@ -234,7 +235,7 @@ internal class SplashIconFallbackRuntime(
           guard.run(Unit) {
             // Bound diagnostics in a long-running SystemUI session.
             if (diagnostics) {
-              val iconView = result?.javaClass?.getMethod("getIconView")?.invoke(result)
+              val iconView = result?.let { reflection.publicMethod(it.javaClass, "getIconView").invoke(it) }
               val finished = SystemClock.elapsedRealtimeNanos()
               xposed.log(Log.INFO, TAG, "$detail iconView=${iconView?.javaClass?.simpleName} " +
                 "prepareUs=${(prepared - started) / 1000} buildUs=${(finished - prepared) / 1000}")

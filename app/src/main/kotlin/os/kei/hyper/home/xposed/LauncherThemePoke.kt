@@ -58,21 +58,27 @@ internal object LauncherThemePoke {
     val lookup = base.getDeclaredMethod("getProcessController", String::class.java, Int::class.javaPrimitiveType)
       .apply { isAccessible = true }
   }
+  private val extraConfigs = ConcurrentHashMap<Class<*>, ExtraConfig>()
+  private class ExtraConfig(type: Class<*>) {
+    val sequence = type.getField("themeChanged")
+    val flags = type.getField("themeChangedFlags")
+  }
 
   /** Takes the WM global lock. A caller may hold the UiModeManager lock (UiMode -> WM), no WM lock. */
   fun poke(launcherUid: Int): String {
     if (launcherUid < 0) return "no-launcher-uid"
     val atms = service
       .invoke(null, "activity_task") ?: return "no-atms"
-    val manager = managers.computeIfAbsent(atms.javaClass, ::Manager)
+    val manager = managers[atms.javaClass] ?: managers.computeIfAbsent(atms.javaClass, ::Manager)
     synchronized(manager.lock.get(atms)!!) {
       val process = manager.lookup.invoke(atms, LAUNCHER, launcherUid) ?: return "no-process"
-      val controller = controllers.computeIfAbsent(process.javaClass, ::Controller)
+      val controller = controllers[process.javaClass] ?: controllers.computeIfAbsent(process.javaClass, ::Controller)
       val config = Configuration(controller.configuration.invoke(process) as Configuration)
       val reported = controller.last.get(process) as Configuration
       val extra = extraField.get(config) ?: return "no-miui-config"
-      val sequence = extra.javaClass.getField("themeChanged")
-      val flags = extra.javaClass.getField("themeChangedFlags")
+      val extraConfig = extraConfigs[extra.javaClass] ?: extraConfigs.computeIfAbsent(extra.javaClass, ::ExtraConfig)
+      val sequence = extraConfig.sequence
+      val flags = extraConfig.flags
       val last = synchronized(reported) { extraField.get(reported)?.let(sequence::getInt) } ?: 0
       val next = maxOf(sequence.getInt(extra), last, delivered) + 1
       sequence.setInt(extra, next)

@@ -25,7 +25,12 @@ internal class LowBrightnessContrast(
   private val onFailure: (Throwable) -> Unit,
 ) {
   private val displayManager = context.getSystemService(DisplayManager::class.java)
+  private val reflection = XposedReflectionCache()
   private val currentUser by lazy { ActivityManager::class.java.getMethod("getCurrentUser") }
+  private val getService by lazy {
+    Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+  }
+  private val setColorLayer by lazy { SurfaceControl.Builder::class.java.getMethod("setColorLayer") }
   private val setColor by lazy {
     SurfaceControl.Transaction::class.java.getMethod("setColor", SurfaceControl::class.java, FloatArray::class.java)
   }
@@ -147,15 +152,16 @@ internal class LowBrightnessContrast(
   }
 
   private fun makeMask(): SurfaceControl {
-    val serviceManager = Class.forName("android.os.ServiceManager")
-    val wm = checkNotNull(serviceManager.getMethod("getService", String::class.java).invoke(null, "window"))
-    val lock = checkNotNull(wm.javaClass.getDeclaredField("mGlobalLock").apply { isAccessible = true }.get(wm))
+    val wm = checkNotNull(getService.invoke(null, "window"))
+    val wmClass = wm.javaClass
+    val lock = checkNotNull(reflection.declaredField(wmClass, "mGlobalLock").get(wm))
+    val defaultDisplay = reflection.declaredMethod(wmClass, "getDefaultDisplayContentLocked")
+    val colorLayer = setColorLayer
     return synchronized(lock) {
-      val display = checkNotNull(wm.javaClass.getDeclaredMethod("getDefaultDisplayContentLocked")
-        .apply { isAccessible = true }.invoke(wm))
-      val builder = display.javaClass.getDeclaredMethod("makeOverlay").apply { isAccessible = true }
+      val display = checkNotNull(defaultDisplay.invoke(wm))
+      val builder = reflection.declaredMethod(display.javaClass, "makeOverlay")
         .invoke(display) as SurfaceControl.Builder
-      SurfaceControl.Builder::class.java.getMethod("setColorLayer").invoke(builder)
+      colorLayer.invoke(builder)
       builder.setName("KeiHome low brightness contrast").build()
     }
   }

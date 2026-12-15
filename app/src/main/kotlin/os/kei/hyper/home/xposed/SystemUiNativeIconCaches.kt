@@ -54,11 +54,14 @@ internal class SystemUiNativeIconCaches(
 
   companion object {
     const val MAX_ENTRIES = 1_024
+    private val reflection = XposedReflectionCache()
+    private val themeResourcesGetSystem by lazy {
+      Class.forName("miui.content.res.ThemeResources").getMethod("getSystem")
+    }
 
-    private fun systemThemeResources(): Any? =
-      Class.forName("miui.content.res.ThemeResources").getMethod("getSystem").invoke(null)
+    private fun systemThemeResources(): Any? = themeResourcesGetSystem.invoke(null)
 
-    private fun checkUpdate(type: Class<*>): Method = type.getMethod("checkUpdate").also {
+    private fun checkUpdate(type: Class<*>): Method = reflection.publicMethod(type, "checkUpdate").also {
       check(it.returnType == Long::class.javaPrimitiveType)
     }
 

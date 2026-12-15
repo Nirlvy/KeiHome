@@ -7,8 +7,10 @@ import android.system.Os
 import android.system.OsConstants
 import android.util.AtomicFile
 import java.io.File
+import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,10 +21,16 @@ internal class ConvertedIconGrants(
   private val profile: ThemeImportProfile,
   private val hashTiming: (String, Long) -> Unit = { _, _ -> },
 ) {
+  private data class TaskFields(val codes: Field?, val resource: Field?)
+
+  private val reflection = XposedReflectionCache()
   private val resourceClass = type("basemodule.resource.model.Resource")
   private val contextClass = type("ResourceContext")
   private val controllerClass = type("controller.ThemeController")
+  private val controllerConstructor by lazy { controllerClass.getConstructor(contextClass) }
+  private val newResourceContextMethod by lazy { contextClass.getMethod("getNewResourceContext") }
   private val resolverConstructor = type("model.ResourceResolver").getConstructor(resourceClass, contextClass)
+  private val taskFields = ConcurrentHashMap<Class<*>, TaskFields>()
   private val parentMethod = profile["parent"]
   private val approvals = ConvertedIconApprovals()
   // Public model getters read fields; the separately resolved parent role reads parent metadata.
@@ -131,12 +139,16 @@ internal class ConvertedIconGrants(
     requireWorker()
     val active = File(path)
     if (path != "/data/system/theme/icons" || active.canonicalPath != path || !active.isFile) return false
-    val fields = task.javaClass.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }
-    val codesField = fields.singleOrNull { Set::class.java.isAssignableFrom(it.type) } ?: return false
-    codesField.isAccessible = true
+    val resolved = taskFields[task.javaClass] ?: taskFields.computeIfAbsent(task.javaClass) { type ->
+      val fields = type.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }
+      TaskFields(
+        codes = fields.singleOrNull { Set::class.java.isAssignableFrom(it.type) }?.apply { isAccessible = true },
+        resource = fields.singleOrNull { it.type == resourceClass }?.apply { isAccessible = true },
+      )
+    }
+    val codesField = resolved.codes ?: return false
     if (codesField.get(task) != setOf("icons")) return false
-    val resourceField = fields.singleOrNull { it.type == resourceClass } ?: return false
-    resourceField.isAccessible = true
+    val resourceField = resolved.resource ?: return false
     val applied = snapshot(resourceField.get(task) ?: return false)
     if (!applied.hasNoStoreId) return false
     val ctx = iconContext()
@@ -183,7 +195,7 @@ internal class ConvertedIconGrants(
   }
 
   private fun lookup(ctx: Any, localId: String): Any {
-    val controller = controllerClass.getConstructor(contextClass).newInstance(ctx)
+    val controller = controllerConstructor.newInstance(ctx)
     val manager = profile["controllerManager"].invoke(controller)
     return requireNotNull(profile["lookup"].invoke(manager, localId)) {
       "Imported Icon is no longer in the native library"
@@ -191,7 +203,7 @@ internal class ConvertedIconGrants(
   }
 
   private fun parent(resource: Any, ctx: Any): Any? = parentMethod.invoke(null, resource,
-    contextClass.getMethod("getNewResourceContext").invoke(ctx))
+    newResourceContextMethod.invoke(ctx))
 
   private fun content(resource: Any, ctx: Any): File {
     val resolver = resolverConstructor.newInstance(resource, ctx)
@@ -226,7 +238,8 @@ internal class ConvertedIconGrants(
   private fun appContext(): Context = profile["appContext"].invoke(null) as Context
 
   private fun type(name: String): Class<*> = Class.forName("com.android.thememanager.$name", false, loader)
-  private fun string(target: Any, name: String): String? = target.javaClass.getMethod(name).invoke(target) as? String
+  private fun string(target: Any, name: String): String? =
+    reflection.publicMethod(target.javaClass, name).invoke(target) as? String
 
   private fun checkHost(context: Context) {
     require(context.packageName == ThemeIconImportRuntime.PACKAGE_NAME)

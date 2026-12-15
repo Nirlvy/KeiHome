@@ -3,7 +3,9 @@ package os.kei.hyper.home.xposed
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import java.lang.reflect.Field
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentHashMap
 
 /** Host adapters shared by ordinary apply, PC import and bundlecrossprocess. */
 internal class ThemeConvertedGuard(
@@ -11,8 +13,19 @@ internal class ThemeConvertedGuard(
   private val loader: ClassLoader,
   private val profile: ThemeImportProfile,
 ) {
+  private data class ValidatorFields(val codes: Field?, val resource: Field?)
+
+  private val reflection = XposedReflectionCache()
   private val resourceContext = Class.forName("$PKG.ResourceContext", false, loader)
   private val resourceType = Class.forName("$PKG.basemodule.resource.model.Resource", false, loader)
+  private val newResourceContextMethod by lazy { resourceContext.getMethod("getNewResourceContext") }
+  private val themeControllerConstructor by lazy {
+    Class.forName("$PKG.controller.ThemeController", false, loader).getConstructor(resourceContext)
+  }
+  private val resourceResolverConstructor by lazy {
+    Class.forName("$PKG.model.ResourceResolver", false, loader).getConstructor(resourceType, resourceContext)
+  }
+  private val validatorFields = ConcurrentHashMap<Class<*>, ValidatorFields>()
   private val storage = ThemeConvertedGrantFile(context)
   /** Fixed-appearance copies that may stand in for a granted icons archive at the active path. */
   @Volatile var appearanceSiblings: (ConvertedIconArchive.Digests) -> Set<ConvertedIconArchive.Digests> = { emptySet() }
@@ -36,11 +49,16 @@ internal class ThemeConvertedGuard(
     if (Looper.myLooper() === Looper.getMainLooper()) return false
     val file = java.io.File(path)
     if (path != "/data/system/theme/icons" || file.canonicalPath != path || !file.isFile) return false
-    val fields = validator.javaClass.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }
-    val codes = fields.singleOrNull { Set::class.java.isAssignableFrom(it.type) } ?: return false
-    if (codes.apply { isAccessible = true }.get(validator) != setOf("icons")) return false
-    val resource = fields.singleOrNull { it.type == resourceType }?.apply { isAccessible = true }
-      ?.get(validator) ?: return false
+    val resolved = validatorFields[validator.javaClass] ?: validatorFields.computeIfAbsent(validator.javaClass) { type ->
+      val fields = type.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }
+      ValidatorFields(
+        codes = fields.singleOrNull { Set::class.java.isAssignableFrom(it.type) }?.apply { isAccessible = true },
+        resource = fields.singleOrNull { it.type == resourceType }?.apply { isAccessible = true },
+      )
+    }
+    val codes = resolved.codes ?: return false
+    if (codes.get(validator) != setOf("icons")) return false
+    val resource = resolved.resource?.get(validator) ?: return false
     val applied = identity(resource)
     if (!applied.hasNoStoreId) return false
     val nativeContext = contextFor("icons") ?: return false
@@ -61,7 +79,7 @@ internal class ThemeConvertedGuard(
     val current = lookup(nativeContext, supplied.icon.localId) ?: return null
     if (identity(current) != supplied.icon) return null
     fun parentOf(value: Any): Any? = profile["parent"].invoke(null, value,
-      resourceContext.getMethod("getNewResourceContext").invoke(nativeContext))
+      newResourceContextMethod.invoke(nativeContext))
     val parent = parentOf(current) ?: return null
     if (identity(parentOf(resource) ?: return null) != identity(parent)) return null
     val iconContent = path(current, nativeContext) ?: return null
@@ -76,17 +94,17 @@ internal class ThemeConvertedGuard(
     string(resource, "getOnlineId"), string(resource, "getProductId"), string(resource, "getAssemblyId"))
 
   private fun supplied(resource: Any): ConvertedIconSupplied {
-    val related = (resource.javaClass.getMethod("getParentResources").invoke(resource) as? List<*>)?.firstOrNull()
+    val related = (reflection.publicMethod(resource.javaClass, "getParentResources").invoke(resource) as? List<*>)
+      ?.firstOrNull()
     return ConvertedIconSupplied(identity(resource), string(resource, "getMetaPath"), string(resource, "getContentPath"),
-      (resource.javaClass.getMethod("getResourceStorageType").invoke(resource) as? Enum<*>)?.name,
+      (reflection.publicMethod(resource.javaClass, "getResourceStorageType").invoke(resource) as? Enum<*>)?.name,
       related?.let { ConvertedIconParent(string(it, "getLocalId"), string(it, "getResourceCode"),
         string(it, "getMetaPath"), string(it, "getContentPath"),
-        (it.javaClass.getMethod("getResourceStorageType").invoke(it) as? Enum<*>)?.name) })
+        (reflection.publicMethod(it.javaClass, "getResourceStorageType").invoke(it) as? Enum<*>)?.name) })
   }
 
   private fun lookup(nativeContext: Any, id: String): Any? {
-    val controller = Class.forName("$PKG.controller.ThemeController", false, loader)
-      .getConstructor(resourceContext).newInstance(nativeContext)
+    val controller = themeControllerConstructor.newInstance(nativeContext)
     return profile["lookup"].invoke(profile["controllerManager"].invoke(controller), id)
   }
 
@@ -97,13 +115,12 @@ internal class ThemeConvertedGuard(
   }
 
   private fun path(resource: Any, nativeContext: Any): String? {
-    val resolver = Class.forName("$PKG.model.ResourceResolver", false, loader)
-      .getConstructor(resourceType, resourceContext).newInstance(resource, nativeContext)
-    return resolver.javaClass.getMethod("getContentPath").invoke(resolver) as? String
+    val resolver = resourceResolverConstructor.newInstance(resource, nativeContext)
+    return reflection.publicMethod(resolver.javaClass, "getContentPath").invoke(resolver) as? String
   }
 
   private fun string(resource: Any, method: String) =
-    resource.javaClass.getMethod(method).invoke(resource) as? String
+    reflection.publicMethod(resource.javaClass, method).invoke(resource) as? String
 
   companion object {
     private const val PKG = "com.android.thememanager"
