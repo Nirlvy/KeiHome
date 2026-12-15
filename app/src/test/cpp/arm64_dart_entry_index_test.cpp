@@ -30,8 +30,42 @@ int main() {
     };
     const IndexedArm64Image index(image, 8);
     assert(index.Covers(kEntry, 2));
+    assert(index.HasEntries());
     assert(matches(index, true) == std::vector<size_t>({8, 40}));
     assert(matches(index, false) == matches(index, true));
+
+    // VisitEntries caches the 3rd instruction (at + 8) when in-bounds and
+    // yields 0 when the entry ends exactly at range.end - 8.
+    code[16 / 4] = 0xd10041efu;
+    code[48 / 4] = 0xd10081efu;
+    const IconHighlightRange edge_ranges[]{{4, 96, true}, {88, 96, true}};
+    code[88 / 4] = kEntry[0].word;
+    code[92 / 4] = kEntry[1].word;
+    const IconHighlightImage edge_image{
+        reinterpret_cast<const uint8_t*>(code.data()), code.size() * 4, edge_ranges, 1};
+    const IndexedArm64Image edge_index(edge_image, 8);
+    std::vector<std::pair<size_t, uint32_t>> seen_entries;
+    edge_index.VisitEntries([&](size_t at, uint32_t third) {
+        seen_entries.push_back({at, third});
+        return true;
+    });
+    assert(seen_entries.size() == 3);
+    assert(seen_entries[0].first == 8 && seen_entries[0].second == 0xd10041efu);
+    assert(seen_entries[1].first == 40 && seen_entries[1].second == 0xd10081efu);
+    assert(seen_entries[2].first == 88 && seen_entries[2].second == 0u);
+    // Fallback VisitEntries (capacity == 0) must match indexed VisitEntries identically.
+    const IndexedArm64Image unindexed(edge_image, 0);
+    assert(!unindexed.HasEntries());
+    std::vector<std::pair<size_t, uint32_t>> fallback_entries;
+    unindexed.VisitEntries([&](size_t at, uint32_t third) {
+        fallback_entries.push_back({at, third});
+        return true;
+    });
+    assert(fallback_entries == seen_entries);
+    code[88 / 4] = 0;
+    code[92 / 4] = 0;
+    code[16 / 4] = 0;
+    code[48 / 4] = 0;
 
     PatternWord masked[]{{kEntry[0].word, 0xffff0000}, kEntry[1]};
     assert(!index.Covers(masked, 2));
