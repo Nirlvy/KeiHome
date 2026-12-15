@@ -62,7 +62,7 @@ KeiHome は **Kotlin + Jetpack Compose + MIUIX (OS4 Glass)** と **libxposed API
 
 - **多彩なアイコンソースに対応**：端末内蔵の HyperOS 標準スタイル（デフォルト／クラシック／無界をシステムアーカイブから直接読み込み）、ColorOS スタイル（**クラシック・デイライト・ナイトシャドウ・マテリアル・ペブル**および **ART+** 収録・幾何学的プレート検出による二重枠縮小防止）、GitHub Git 直接同期による [Perfect Icons 補完プロジェクト](https://github.com/pzcn/Perfect-Icons-Completion-Project)、**Apple アイコンパック**（ライト／ダーク／iOS 26 Mono リキッドガラス＆モノクローム）、さらにローカルの **APK / MTZ / ZIP** パック取り込みに対応。[アイコンのカスタマイズ](icon-customization.md) · [Perfect Icons の連携](perfect-icons.md)
 - **KeiHome 追加アイコンと 5 種の ColorOS ART+ スタイル**：クラシック・デイライト・ナイトシャドウ・マテリアル・ペブルの **5 スタイル × 24 種の再描画ダークアイコン（25 アプリ対応）**（元アイコン自動合成も維持）を搭載。「すべて／有効／無効」の固定タブ、導入・上書きフィルター、多機能ソート、一括操作メニュー、未導入アプリのプレビューに対応しています。[全 5 スタイルギャラリーを見る](extra-icons/README.ja.md)
-- **アプリ別詳細コントロールと高密度「アプリ」一覧**：ライト／ダーク／Monet ライト／Monet ダークの 4 形態比較プレビュー、アプリ単位の**元アイコン保持**、カスタム割り当て（静止画レイヤー背景／前景対応）、サードパーティ別パッケージ保護、固定昼夜アイコン切替、パック別の独立した**ダークモード時アイコン減光**（ダークアイコン未対応アプリのみ／すべて）を提供します。
+- **アプリ別詳細コントロールと高密度「アプリ」一覧**：ライト／ダーク／Monet ライト／Monet ダークの 4 形態比較プレビュー、4 種のアイコンマスクモード（自動／HyperOS 4 に統一／カスタムマスク／オフ）、アプリ単位の**元アイコン保持**、APK 原図レイヤーと並べて調整できる**アプリ別アダプティブアイコン編集（マスク形状・前景サイズ 65%–120%・差分再構築・個別ホーム再読み込み）**、カスタム割り当て（静止画レイヤー背景／前景対応）、サードパーティ別パッケージ保護、固定昼夜アイコン切替、パック別の独立した**ダークモード時アイコン減光**（ダークアイコン未対応アプリのみ／すべて）を提供します。
 
 ### Monet 動的配色と全画面同期
 
@@ -71,14 +71,15 @@ KeiHome は **Kotlin + Jetpack Compose + MIUIX (OS4 Glass)** と **libxposed API
 
 ### ホーム画面・ダークモード・ジェスチャーバー
 
-- **ダークモード時のリアルタイムホームアイコン減光（パック再生成不要）**：**「ホーム → ダークモード設定 → ホームアイコンとバッジ」** のスイッチと **50%〜95% 明るさスライダー** により、ダークモード有効中のシステムホーム内（通常アイコン・Dock・閉じたフォルダ・大型アイコン・動的アイコン）の輝度だけをリアルタイムで下げます。ライトモードでは自動で元に戻り、アイコンパックや他画面には影響しません。
+- **ダークモード時のリアルタイムホームアイコン・アプリ名・バッジ減光（パック再生成不要）**：**「ホーム → ダークモード設定 → ホームアイコンとバッジ」** のスイッチと **50%〜95% 明るさスライダー** により、ダークモード有効中のシステムホーム内（通常アイコン・Dock・閉じたフォルダ・大型アイコン・動的アイコン）の輝度だけをリアルタイムで下げ、明るいアプリ名や通知バッジの個別減光にも対応します。ライトモードでは自動で元に戻り、アイコンパックや他画面には影響しません。
 - **起動画面の夜間対応（5 種類の OLED ダークスタイル）**：強め（`#000000`）、ディープチャコール OLED（`#121212`）、標準（`#181818`）、ソフト（`#303030`）、ウォームダーク（`#1C1814`）をプレビュー付きで切り替えられます。
-- **HyperOS 4 バイオニクス調ガラスジェスチャーバーとホーム拡張**：ホーム画面専用ジェスチャーバー非表示、Dock の材質・角丸・配置調整、壁紙調光（ロック画面編集時の透け修正済み）、壁紙アプリ更新後のステータスバー色反転自動復旧、必要時のみ有効化できる Bilibili 下部バー同期を備えています。[ホーム画面の設定](desktop-navigation.md) · [ジェスチャーバー連携](gesture-navigation-backdrop.md)
+- **「ホーム画面の外観」と「ホーム画面のパフォーマンス」**：実行時機能に応じて選べる 6 つの外観設定（アプリ名・フォルダ名の独立カラーおよび文字影オフ、標準アダプティブマスク、大きいアイコンの元形状維持）と、サードパーティテーマ適用時の 1×1 小フォルダ・コントロールセンターのシステム質感保持に対応。「ホーム画面のパフォーマンス」では「バックグラウンド処理」「表示時に更新」「切り替え効果の簡略化」の 3 グループで MAML ZIP ディレクトリ共有・バックグラウンド解放、ワーカー優先度保護、動的アイコンの静止時 0 fps 制限、ドロワーアイコンの表示時再開、画面外カルーセル停止、フォルダ／ドロワーのぼかし簡略化と診断機能を提供します。
+- **HyperOS 4 バイオニクス調ガラスジェスチャーバーとホーム拡張**：ホーム画面専用ジェスチャーバー非表示、Dock の材質・角丸・配置調整、ロック画面・全画面 AOD・複数領域の奥行き被写体まで揃えた壁紙調光と昼夜壁紙プリセット切替、壁紙アプリ更新後のステータスバー色反転自動復旧、必要時のみ有効化できる Bilibili 下部バー同期（透過シート修正・BBZQ 共存強化済み）を備えています。[ホーム画面の設定](desktop-navigation.md) · [ジェスチャーバー連携](gesture-navigation-backdrop.md)
 
 ### MIUIX OS4 Glass UI と API 102 ランタイム
 
-- **MIUIX OS4 Glass＆レスポンシブ設計**：連続滑らか角丸、段階的ブラー付きトップバー、説明シート内の設定直行ジャンプカード、スマートフォン／タブレットの適応レイアウト、ライト／ダーク双方のコントラスト校正を採用しています。[MIUIX OS4 / Glass](miuix/README.md)
-- **モダン Xposed 基盤**：`libxposed` API 102 と `autoHotReload` に対応し、Java 側変更はホットリロードで即時反映。バックグラウンド常駐なしでの LSPosed コールド起動・ログ画面直行にも対応しています。
+- **MIUIX OS4 Glass・エッジツーエッジシート・動作環境詳細**：連続滑らか角丸、段階的ブラー付きトップバー、各種ボトムシートおよび画面下部のジェスチャーバー透過没入、タイトルバーのクイック操作、Monet テーマのリアルタイムプレビュー、セマンティックピル付きアイコンパック状態カード、スマートフォン／タブレットの適応レイアウトを採用。独立した **「動作環境とバージョン」** 画面では端末・システムランタイム、システムホームのバージョン／リビジョン、ネイティブ解析によるランチャー **Rust SDK** 詳細を確認でき、ワンタップコピーやログ書き出しに対応します。[MIUIX OS4 / Glass](miuix/README.md)
+- **モダン Xposed API 102 基盤とバインダー自己修復**：`libxposed` API 102 と `autoHotReload` に対応し、Java 側変更はホットリロードで即時反映。上書き更新後に古い `IXposedService` バインダーが残る状態照会タイムアウトの自動復旧、旧 DEX の分散回収、バックグラウンド常駐なしでの LSPosed コールド起動・ログ画面直行を備えています。[API 102 とホットリロード解説](libxposed-api102-r8.md)
 
 ## アイコンパック機能比較
 
@@ -202,13 +203,14 @@ python3 scripts/checks.py scripts-stdlib --run  # 標準ライブラリのみの
 | バージョン管理・CI | [バージョンと署名規約](versioning.md) · [GitHub Actions CI](ci.md) |
 | テスト・スクリプト | [テストガイド](testing.md) · [ローカルスクリプト](../scripts/README.md) |
 | 描画仕様・ギャラリー | [追加アイコンギャラリー (5 スタイル)](extra-icons/README.ja.md) · [アイコン描画仕様](icon-rendering-contracts.md) · [MIUIX OS4 / Glass](miuix/README.md) · [静的スコープ仕様](static-scope.md) |
+| Xposed・開発スキル | [libxposed API 102 とホットリロード](libxposed-api102-r8.md) · [再利用可能な開発スキル（DexKit / API 102 / MIUIX OS4 / 端末検証）](../.agents/skills/) |
 | コントリビューション | [貢献ガイド](../CONTRIBUTING.md) · [翻訳ガイド](localization.md) |
 
 ## 問題報告
 
 [Issues](https://github.com/hosizoraru/KeiHome/issues) を作成する際は、迅速な調査のため以下を添えてください：
 
-- **環境情報**：KeiHome の完全なバージョン、HyperOS およびシステムホームのバージョン（「状態」画面で確認可能）
+- **環境情報**：KeiHome の完全なバージョン、HyperOS・システムホームのバージョンおよびランチャー Rust SDK（「設定 → アプリ情報 → 動作環境とバージョン」からワンタップでコピー可能）
 - **再現情報**：再現手順とスクリーンショット／画面録画
 - **ログ**：ホーム・アイコン・SystemUI 関連の不具合は **LSPosed ログ**、KeiHome アプリ画面の不具合は **アプリログ** を添付してください
 
@@ -216,7 +218,7 @@ python3 scripts/checks.py scripts-stdlib --run  # 標準ライブラリのみの
 
 - 本プロジェクトのソースコードは [Apache License 2.0](../LICENSE) のもとで公開されています。サードパーティライブラリ・アイコン・素材のライセンスについては [NOTICE](../NOTICE) と [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) をご覧ください。
 - [MIUIX](https://github.com/compose-miuix-ui/miuix)、[Perfect Icons 補完プロジェクト](https://github.com/pzcn/Perfect-Icons-Completion-Project)、[libxposed](https://github.com/libxposed) をはじめとする各上流プロジェクトに感謝します。
-- 継続的な機能・修正を貢献くださった [@jizizr](https://github.com/jizizr) に深く感謝します（[PR #1](https://github.com/hosizoraru/KeiHome/pull/1) 固定昼夜アイコン切替＆ホーム一括更新、[PR #2](https://github.com/hosizoraru/KeiHome/pull/2) 固定切替後の通知アイコン同期、[PR #3](https://github.com/hosizoraru/KeiHome/pull/3) 自動ダークモード切替時の通知アイコン修正）。
+- 継続的な機能・修正を貢献くださった [@jizizr](https://github.com/jizizr) に深く感謝します（[PR #1](https://github.com/hosizoraru/KeiHome/pull/1) 固定昼夜アイコン切替＆ホーム一括更新、[PR #2](https://github.com/hosizoraru/KeiHome/pull/2) 固定切替後の通知アイコン同期、[PR #3](https://github.com/hosizoraru/KeiHome/pull/3) 自動ダークモード切替時の通知アイコン修正、[PR #4](https://github.com/hosizoraru/KeiHome/pull/4) MAML ZIP ディレクトリ共有＆動的アイコン静止時フレーム制限）。
 
 <a href="https://github.com/hosizoraru/KeiHome/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=hosizoraru/KeiHome" alt="Contributors" />

@@ -62,7 +62,7 @@ KeiHome 基于 **Kotlin + Jetpack Compose + MIUIX (OS4 Glass)** 与 **libxposed 
 
 - **多元图标生态接入**：支持内置 HyperOS 方案（默认／经典／无界，运行时直读系统内置归档）与 ColorOS 方案（**经典、彩昼、夜影、材料、鹅卵石**及 **ART+** 重绘，带几何底板识别与紧致包围盒裁剪），同时支持从 **GitHub Git 直连**同步[完美图标补全计划](https://github.com/pzcn/Perfect-Icons-Completion-Project)、获取 **Apple 图标方案**（浅色／深色／iOS 26 Mono 液态玻璃与单色），以及导入本地 **APK / MTZ / ZIP** 图标包。[图标定制文档](icon-customization.md) · [完美图标接入](perfect-icons.md)
 - **KeiHome 额外补全与 5 套 ART+ 重绘风格**：内置 ColorOS 经典、彩昼、夜影、材料、鹅卵石 **5 套 × 24 组重绘深色图标（覆盖 25 个应用）**（并支持原图自动合成），配备「全部／已开启／未开启」分段切换、安装／覆盖筛选、多模式排序、批量操作菜单与未安装应用预览。[查看全部 5 套风格图鉴](extra-icons/README.md)
-- **逐应用精细控制与高密度「应用」面板**：一屏四态（浅色／深色／Monet 浅／Monet 深）实时对比展台，支持逐应用**保留原图标**、自定义映射（含静态分层背景／前景）、别名防串扰保护以及静态日夜图标包切换；在全部图标包页面提供独立的**深色模式下调暗图标**开关与生效范围（仅未适配深色图标／全部图标）。
+- **逐应用精细控制与高密度「应用」面板**：一屏四态（浅色／深色／Monet 浅／Monet 深）实时对比展台，支持 4 种图标遮罩模式（自动／统一 HyperOS 4／自定义遮罩／关闭）、逐应用**保留原图标**、**单应用自适应原图编辑与桌面即时刷新**（对照 APK 原始自适应图层，按应用独立调整蒙版形状与 65%–120% 前景大小并增量复用归档）、自定义映射（含静态分层背景／前景）、别名防串扰保护以及静态日夜图标包切换；在全部图标包页面提供独立的**深色模式下调暗图标**开关与生效范围（仅未适配深色图标／全部图标）。
 
 ### Monet 动态取色与跨界面同步
 
@@ -71,14 +71,15 @@ KeiHome 基于 **Kotlin + Jetpack Compose + MIUIX (OS4 Glass)** 与 **libxposed 
 
 ### 系统桌面、深色模式与手势条定制
 
-- **深色模式下实时调暗桌面图标（免重制图标包）**：在「桌面 → 深色模式设置 → 桌面图标与角标」提供开关与 **50%–95% 亮度滑块**，仅在系统深色模式与系统桌面内通过原生渲染管线实时按比例压暗普通图标、Dock、折叠文件夹预览、大图标与动态图标，浅色模式自动恢复，不影响其他界面或既有图标包。
+- **深色模式下实时调暗桌面图标、名称与角标（免重制图标包）**：在「桌面 → 深色模式设置 → 桌面图标与角标」提供开关与 **50%–95% 亮度滑块**，仅在系统深色模式与系统桌面内通过原生渲染管线实时按比例压暗普通图标、Dock、折叠文件夹预览、大图标与动态图标，并支持单独调暗亮色应用名称与通知角标，浅色模式自动恢复，不影响其他界面或既有图标包。
 - **启动遮罩夜间适配（5 档 OLED 风格）**：内置增强纯黑（`#000000`）、深炭 OLED（`#121212`）、适中深灰（`#181818`）、柔和浅灰（`#303030`）与护眼暖黑（`#1C1814`）五档预设与实时色块预览。
-- **HyperOS 4 仿生柔光晶透手势条与桌面增强**：支持系统桌面自动隐藏手势条、Dock 材质／圆角／布局微调、深色壁纸调暗（修复锁屏编辑器透出桌面）、桌面壁纸服务断连自愈恢复状态栏反色，以及按需开启的哔哩哔哩专属手势适配。[桌面设置入口](desktop-navigation.md) · [手势栏适配](gesture-navigation-backdrop.md)
+- **「桌面外观」与「桌面性能」精细定制**：支持按运行时能力开放的六项「桌面外观」选项（独立应用与文件夹名称配色／文字阴影、默认自适应图标蒙版、大图标保留原形），以及三方图标包下保留 1×1 小文件夹与控制中心系统材质模糊；「桌面性能」按「后台处理」「按需刷新」「简化过渡」分组提供 MAML ZIP 目录共享与后台释放、后台线程池优先级保护、动态图标静止 0 fps 降帧、按需唤醒抽屉图标、暂停离屏轮播卡片与文件夹／抽屉模糊过渡简化，并内置分场景诊断面板。
+- **HyperOS 4 仿生柔光晶透手势条与桌面增强**：支持系统桌面自动隐藏手势条、Dock 材质／圆角／布局微调、深色壁纸调暗（含全屏息屏 AOD 与多区域景深一致调暗，并支持深浅色壁纸搭配切换）、桌面壁纸服务断连自愈恢复状态栏反色，以及按需开启的哔哩哔哩专属手势适配（修复透明底栏透底并兼容 BBZQ）。[桌面设置入口](desktop-navigation.md) · [手势栏适配](gesture-navigation-backdrop.md)
 
 ### MIUIX OS4 视觉与现代化 API 102 运行时
 
-- **MIUIX OS4 Glass 与双形态自适应**：采用连续平滑圆角、渐进模糊顶栏、`GlassBottomSheet` 说明面板快捷直达跳转，全面适配紧凑手机竖屏与大屏／折叠屏布局，并针对浅／深双主题独立校准对比度。[MIUIX OS4 / Glass](miuix/README.md)
-- **现代 Xposed 运行时**：原生接入 `libxposed` API 102 与 `autoHotReload`，Java 层更新热重载生效，支持直接冷启动唤起 LSPosed 管理器与日志界面。
+- **MIUIX OS4 Glass、边到边沉浸与独立运行环境页**：基于 MIUIX OS4 Glass 实现连续平滑圆角、渐进模糊顶栏、全应用与底部面板小白条边到边沉浸、标题栏快捷操作、实时 Monet 主题预览、语义胶囊与分段指标图标包头卡，以及紧凑手机／大屏双形态自适应；内置独立「运行环境与版本」页面，集中展示设备与系统运行时、系统桌面版本／修订号以及从原生库解析的桌面底层 Rust SDK 模块明细，支持一键复制与导出日志。[MIUIX OS4 / Glass](miuix/README.md)
+- **现代 Xposed API 102 运行时与绑定自愈**：原生接入 `libxposed` API 102 与 `autoHotReload`，Java 层更新热重载生效，覆盖更新后自动刷新旧版 `IXposedService` 绑定以消除状态查询超时、错峰回收旧代 DEX，并支持冷启动直达 LSPosed 管理器与日志界面。[API 102 与热重载说明](libxposed-api102-r8.md)
 
 ## 图标方案能力一览
 
@@ -202,13 +203,14 @@ python3 scripts/checks.py scripts-stdlib --run  # 运行无额外依赖的脚本
 | 版本规范与发布签名 | [版本与签名说明](versioning.md) · [GitHub Actions 工作流](ci.md) |
 | 验证与工具脚本 | [测试指南](testing.md) · [维护脚本目录](../scripts/README.md) |
 | 渲染契约与图标图鉴 | [额外补全图鉴（5 套 ART+）](extra-icons/README.md) · [图标渲染契约](icon-rendering-contracts.md) · [MIUIX OS4 / Glass 指南](miuix/README.md) · [静态作用域说明](static-scope.md) |
+| Xposed 与工程技能 | [libxposed API 102 与热重载](libxposed-api102-r8.md) · [开源工程技能（DexKit / API 102 / MIUIX OS4 / 设备验证）](../.agents/skills/) |
 | 参与贡献与翻译 | [贡献指南](../CONTRIBUTING.md) · [本地化规范](localization.md) |
 
 ## 问题反馈
 
 提交 [Issue](https://github.com/hosizoraru/KeiHome/issues) 前请尽量附带以下信息，以便快速定位：
 
-- **版本环境**：KeiHome 完整版本号、HyperOS 系统版本、系统桌面版本（可在 KeiHome「状态」页查看）
+- **版本环境**：KeiHome 完整版本号、HyperOS 系统版本、系统桌面版本与底层 Rust SDK（可在「设置 → 关于 → 运行环境与版本」一键复制）
 - **复现说明**：触发步骤及效果／异常截图或录屏
 - **日志附件**：图标、桌面或系统界面等模块问题请附 **LSPosed 日志**；KeiHome 本体界面问题请附 **应用日志**
 
@@ -216,7 +218,7 @@ python3 scripts/checks.py scripts-stdlib --run  # 运行无额外依赖的脚本
 
 - 本项目源代码基于 [Apache License 2.0](../LICENSE) 开源；第三方库、图标与视觉素材均保留各自原有许可协议，详见 [项目声明](../NOTICE) 与 [第三方许可声明](../THIRD_PARTY_NOTICES.md)。
 - 感谢 [MIUIX](https://github.com/compose-miuix-ui/miuix)、[完美图标补全计划](https://github.com/pzcn/Perfect-Icons-Completion-Project)、[libxposed](https://github.com/libxposed) 等优秀开源上游项目对本项目的支持。
-- 特别感谢 [@jizizr](https://github.com/jizizr) 对 KeiHome 的持续代码贡献（[PR #1](https://github.com/hosizoraru/KeiHome/pull/1) 静态日夜图标切换与桌面批量刷新、[PR #2](https://github.com/hosizoraru/KeiHome/pull/2) 静态切换后通知图标同步、[PR #3](https://github.com/hosizoraru/KeiHome/pull/3) 定时／自动深浅色切换通知刷新）。
+- 特别感谢 [@jizizr](https://github.com/jizizr) 对 KeiHome 的持续代码贡献（[PR #1](https://github.com/hosizoraru/KeiHome/pull/1) 静态日夜图标切换与桌面批量刷新、[PR #2](https://github.com/hosizoraru/KeiHome/pull/2) 静态切换后通知图标同步、[PR #3](https://github.com/hosizoraru/KeiHome/pull/3) 定时／自动深浅色切换通知刷新、[PR #4](https://github.com/hosizoraru/KeiHome/pull/4) MAML ZIP 目录共享与动态图标静止降帧）。
 
 <a href="https://github.com/hosizoraru/KeiHome/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=hosizoraru/KeiHome" alt="Contributors" />

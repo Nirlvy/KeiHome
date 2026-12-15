@@ -62,7 +62,7 @@ KeiHome is built with **Kotlin, Jetpack Compose, MIUIX (OS4 Glass)**, and **libx
 
 - **Rich icon sources**: Use built-in HyperOS themes (Default / Classic / Boundless read directly from system archives at runtime), ColorOS styles (**Classic, Daylight, Night Shadow, Material, Pebble** + **ART+** redraws with geometric pre-shaped plate detection to avoid double-framing), direct GitHub Git sync with the [Perfect Icons Completion Project](https://github.com/pzcn/Perfect-Icons-Completion-Project), **Apple icon packs** (Light, Dark, and iOS 26 Mono Liquid Glass & Monochrome), or local **APK / MTZ / ZIP** icon packs. [Icon customization](icon-customization.md) · [Perfect Icons integration](perfect-icons.md)
 - **KeiHome Extra Icons & 5 ColorOS ART+ styles**: Includes **5 ColorOS ART+ completion styles × 24 redesigned dark artworks (covering 25 apps)** (Classic, Daylight, Night Shadow, Material, Pebble, plus Original icon synthesis), backed by OS4 All/Enabled/Disabled segmented tabs, install/override filters, multi-mode sorting, batch menus, and previews even for uninstalled apps. [Browse all 5 style galleries](extra-icons/README.en.md)
-- **High-density Apps browser & fine control**: Inspect 4-state live artwork (Light, Dark, Monet Light, Monet Dark), preserve original icons per app, customize mappings (including static foreground/background layers), shield third-party package aliases, swap static day/night packs, and toggle independent **dark-mode icon dimming** per pack with selectable scope (only apps without dark icons vs. all eligible icons).
+- **High-density Apps browser & fine control**: Inspect 4-state live artwork (Light, Dark, Monet Light, Monet Dark), choose from 4 icon mask modes (Automatic, Unified HyperOS 4, Custom mask, Off), preserve original icons per app, edit **per-app adaptive icon mask shape and foreground scale (65%–120%)** directly against original APK layers with incremental archive reuse and live single-app launcher reload, customize static foreground/background layers, shield third-party package aliases, swap static day/night packs, and toggle independent **dark-mode icon dimming** per pack with selectable scope (only apps without dark icons vs. all eligible icons).
 
 ### Monet Dynamic Color & Cross-Surface Sync
 
@@ -71,14 +71,15 @@ KeiHome is built with **Kotlin, Jetpack Compose, MIUIX (OS4 Glass)**, and **libx
 
 ### Launcher, Dark Mode & Gesture Bar
 
-- **Real-time dark-mode desktop icon dimming (no pack rebuilds)**: A native toggle and **50%–95% brightness slider** under **Desktop → Dark mode settings → Desktop icons and badges** dims home grid icons, Dock, closed folder previews, big icons, and dynamic icons strictly inside System Launcher while dark mode is active—automatically restoring full brightness in Light mode without altering icon packs or other apps.
+- **Real-time dark-mode desktop icon, label & badge dimming (no pack rebuilds)**: A native toggle and **50%–95% brightness slider** under **Desktop → Dark mode settings → Desktop icons and badges** dims home grid icons, Dock, closed folder previews, big icons, and dynamic icons strictly inside System Launcher while dark mode is active, with an optional switch to independently dim bright app names and notification badges—automatically restoring full brightness in Light mode without altering icon packs or other apps.
 - **5 OLED splash dark styles**: Choose between Enhanced (`#000000`), Deep charcoal (`#121212`), Medium (`#181818`), Gentle (`#303030`), and Warm dark (`#1C1814`) with instant swatch previews.
-- **HyperOS 4 Bionics glass gesture bar & launcher tools**: Hide the gesture handle exclusively on the Home screen, fine-tune Dock glass/corners/layout, dim wallpapers without lock-screen bleed-through, auto-recover status-bar contrast after wallpaper updates, and opt into Bilibili home-tab edge-to-edge sync. [Launcher settings](desktop-navigation.md) · [Gesture bar integration](gesture-navigation-backdrop.md)
+- **Launcher Appearance & Home Screen Performance**: **Home screen → Appearance** adds six capability-gated controls (independent App name & Folder title colors and text shadows, launcher default Adaptive icon mask, and original Large icon shape) alongside preserved 1×1 small-folder and Control Center blur with third-party themes. **Home screen → Home screen performance** organizes live optimizations into **Background tasks**, **Refresh on demand**, and **Simpler transitions** (MAML ZIP directory sharing & background release, worker-pool priority protection, 0 fps idle dynamic icons, on-demand drawer wakeup, offscreen carousel suspension, and stepped folder/drawer blur) with scoped diagnostics.
+- **HyperOS 4 Bionics glass gesture bar & launcher tools**: Hide the gesture handle exclusively on the Home screen, fine-tune Dock glass/corners/layout, dim wallpapers across Lock screen, fullscreen AOD, and multi-region depth layers with light/dark wallpaper presets, auto-recover status-bar contrast after wallpaper updates, and opt into Bilibili home-tab edge-to-edge sync (with transparent sheet fix and BBZQ coexistence). [Launcher settings](desktop-navigation.md) · [Gesture bar integration](gesture-navigation-backdrop.md)
 
 ### MIUIX OS4 Glass UI & Modern API 102 Runtime
 
-- **MIUIX OS4 Glass & adaptive chrome**: Continuous smooth corners, progressive-blur headers, quick-jump cards inside explanation sheets, Phone/Pad responsive rails, and independently calibrated Light/Dark semantic contrast. [MIUIX OS4 / Glass](miuix/README.md)
-- **API 102 hot-reload architecture**: Supports `autoHotReload` for instant Java updates and cold-start `SECRET_CODE` jumps straight to LSPosed Manager and Logs.
+- **MIUIX OS4 Glass, edge-to-edge sheets & Environment details**: Built on MIUIX OS4 Glass with continuous smooth corners, progressive-blur headers, edge-to-edge gesture bar immersion across bottom sheets and pages, header quick actions, live Monet theme previews, a semantic Icon Packs hero card with segmented metrics, and Phone/Pad responsive rails; includes a standalone **Environment & versions** screen inspecting device/system runtimes, System Launcher builds, and parsed native Launcher **Rust SDK** crates with one-tap report copy and log export. [MIUIX OS4 / Glass](miuix/README.md)
+- **API 102 hot-reload & self-healing binder architecture**: Supports `autoHotReload` for instant Java updates, automatically recovers stale post-update `IXposedService` binders to eliminate status-query timeouts, staggers legacy DEX cleanup, and supports cold-start `SECRET_CODE` jumps straight to LSPosed Manager and Logs. [API 102 & hot-reload notes](libxposed-api102-r8.md)
 
 ## Icon Pack Matrix
 
@@ -202,13 +203,14 @@ python3 scripts/checks.py scripts-stdlib --run  # Run stdlib script and curation
 | Versioning & CI | [Versioning & release signing](versioning.md) · [GitHub Actions CI](ci.md) |
 | Testing & tooling | [Testing guide](testing.md) · [Local scripts](../scripts/README.md) |
 | Rendering & icon galleries | [Extra Icons Gallery (5 ART+ styles)](extra-icons/README.en.md) · [Icon rendering contracts](icon-rendering-contracts.md) · [MIUIX OS4 / Glass](miuix/README.md) · [Static scopes](static-scope.md) |
+| Xposed & engineering skills | [libxposed API 102 & hot reload](libxposed-api102-r8.md) · [Reusable engineering skills (DexKit / API 102 / MIUIX OS4 / device QA)](../.agents/skills/) |
 | Contributing & i18n | [Contributing guide](../CONTRIBUTING.md) · [Localization guide](localization.md) |
 
 ## Reporting Issues
 
 When opening an [Issue](https://github.com/hosizoraru/KeiHome/issues), please include:
 
-- **Environment**: Full KeiHome version, HyperOS build, and System Launcher build (visible on KeiHome’s **Status** page)
+- **Environment**: Full KeiHome version, HyperOS build, System Launcher build, and native Rust SDK details (copyable in one tap from **Settings → About → Environment & versions**)
 - **Reproduction**: Clear steps to reproduce along with screenshots or screen recordings
 - **Logs**: Attach **LSPosed logs** for launcher, icon-pack, or SystemUI issues, and **app logs** for issues within KeiHome’s own UI
 
@@ -216,7 +218,7 @@ When opening an [Issue](https://github.com/hosizoraru/KeiHome/issues), please in
 
 - KeiHome source code is licensed under the [Apache License 2.0](../LICENSE). Third-party libraries, icons, and artwork retain their respective licenses; see [NOTICE](../NOTICE) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - Thanks to [MIUIX](https://github.com/compose-miuix-ui/miuix), the [Perfect Icons Completion Project](https://github.com/pzcn/Perfect-Icons-Completion-Project), [libxposed](https://github.com/libxposed), and upstream contributors.
-- Special thanks to [@jizizr](https://github.com/jizizr) for ongoing contributions ([PR #1](https://github.com/hosizoraru/KeiHome/pull/1) static day/night icon swap & batched launcher refresh, [PR #2](https://github.com/hosizoraru/KeiHome/pull/2) notification icon sync after static swap, [PR #3](https://github.com/hosizoraru/KeiHome/pull/3) automatic scheduled dark-mode notification icon refresh).
+- Special thanks to [@jizizr](https://github.com/jizizr) for ongoing contributions ([PR #1](https://github.com/hosizoraru/KeiHome/pull/1) static day/night icon swap & batched launcher refresh, [PR #2](https://github.com/hosizoraru/KeiHome/pull/2) notification icon sync after static swap, [PR #3](https://github.com/hosizoraru/KeiHome/pull/3) automatic scheduled dark-mode notification icon refresh, [PR #4](https://github.com/hosizoraru/KeiHome/pull/4) MAML ZIP directory sharing & idle dynamic icon throttling).
 
 <a href="https://github.com/hosizoraru/KeiHome/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=hosizoraru/KeiHome" alt="Contributors" />
