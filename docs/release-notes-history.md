@@ -162,18 +162,25 @@ The three localized entries cover Home 1029 and 1036 (plus 0339/0343) compatibil
 six appearance controls, per-app adaptive icon editing with incremental
 rebuilds and live single-icon reload, grouped Home screen performance subpages,
 folder and drawer blur, deferred drawer animation, optional carousel
-suspension, idle redraw reductions, icon pack and lock-screen rebuild fixes,
-notification refresh, Bilibili transparent sheets and BBZQ coexistence, the
-standalone Environment & versions screen with native Launcher Rust SDK ELF
-parsing, post-update API 102 stale `IXposedService` binder recovery and
-maintenance hardening, edge-to-edge gesture bar immersion plus MIUIX sheet and
-Icon Packs hero-card polish, the MIUIX `301cdfcc` snapshot upgrade with live
-Monet theme previews, Gradle 9.9.4, and the published `libxposed` 102.0.0
-compatibility matrix and reusable contributor skills. The launcher restart
+suspension, idle redraw reductions, native cold-start `w2` entry-index caching
+and `madvise` page-cap expansion, zero-allocation `XposedReflectionCache` with
+verified `deoptimize` checks, icon pack and lock-screen rebuild fixes,
+notification refresh, HyperOS 4 multi-statusbar `displayId` and Recents
+software-capture coexistence (`MiuiBackGestureHook`) plus Bilibili transparent
+sheets and BBZQ coexistence, the standalone Environment & versions screen with
+native Launcher Rust SDK ELF parsing, post-update API 102 stale `IXposedService`
+binder recovery and maintenance hardening, edge-to-edge gesture bar immersion,
+off-blur top-bar surface preservation and About overscroll wiring, MIUIX sheet
+and Icon Packs hero-card polish, the MIUIX `301cdfcc` snapshot upgrade with live
+Monet theme previews, device-collected Baseline / Startup Profiles covering the
+new 1.23.0 surfaces, Gradle 9.9.4, and the published `libxposed` 102.0.0
+compatibility matrix and reusable contributor skills (including
+`android-arm64-native-hook`). The launcher restart
 loads the native library. Regenerating and applying an icon pack updates its
 resources independently. See
 [Pandora 1029 validation](launcher-1029-release.md),
 [Home 1036 compatibility](launcher-1036-compatibility.md), the
+[MiuiBackGestureHook coexistence matrix](miui-back-gesture-hook-coexistence.md),
 [idle measurements](launcher-idle-rendering.md),
 [API 102 hot-reload notes](libxposed-api102-r8.md), and the
 [301cdfcc migration record](miuix/snapshots/miuix-snapshot-301cdfcc.md). Keep
