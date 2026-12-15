@@ -128,7 +128,7 @@ void ScanAdrpAddRefs(const IconHighlightImage& im, AdrpRefTracker* trackers,
                 ? static_cast<int64_t>(encoded) - 0x200000
                 : static_cast<int64_t>(encoded);
             const int64_t page =
-                static_cast<int64_t>(pc & ~size_t{0xfffu}) + (pages << 12);
+                static_cast<int64_t>(pc & ~size_t{0xfffu}) + pages * int64_t{4096};
             if (page < 0) continue;
             for (size_t step = 1u;
                  step <= kMaxAdrpLookahead && pc + step * 4u + 4u <= end;
