@@ -17,22 +17,40 @@
 local.properties
 __pycache__/
 *.pyc
+.ruff_cache/
+
+# Reusable repository agent guidance under .agents/rules/ and .agents/skills/ is
+# intentionally versioned for forks and contributors. Keep machine-local agent
+# directories, MCP configs, and sync markers ignored.
+/.codex/
+/.claude/
+/.mcp/
+/.mcp.json
+**/.magpie-library
+
 # Local research inputs, compressed evidence and release diagnostics.
 /.artifacts/
+/.tmp/
+/tmp/
 
 # Local packages and signing inputs; retain OEM fixtures under .artifacts/inputs/.
 *.apk
 *.apks
 *.aab
+*.idsig
 *.jks
 *.keystore
 *.p12
 *.pfx
+*.pem
+keystore.properties
+secrets.properties
 .env
 .env.*
 !.env.example
 
-# Device profiling exports. Source artwork and test fixtures remain visible.
+# Device profiling exports and local logs. Source artwork and test fixtures remain visible.
 *.hprof
 *.heapdump
 *.perfetto-trace
+*.log
