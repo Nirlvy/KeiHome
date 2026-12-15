@@ -123,6 +123,29 @@ reflects the original automatic dispatch. The later service callback establishes
 recovery independently. The observation is specific to 7944. A separate b0602
 install lost Security `:cache` to `umms_selfcheck` (4, `PROCESS_DIED`).
 
+### Post-update `IXposedService` binder split-brain recovery
+
+On LSPosed `2.2.2-log (7971)`, an in-place APK update deletes the old `/data/app/~~.../base.apk`
+path before `ConfigManager.cacheModules()` runs. If `os.kei.hyper.home` starts before `PACKAGE_ADDED`
+finishes caching (for example via `MY_PACKAGE_REPLACED` or an immediate launch after install),
+`LSPModuleService` delivers the pre-update `IXposedService` binder holding the old
+`LSPInjectedModuleService` channel and marks `(packageName, uid)` as already delivered. When
+`cacheModules()` then evicts the missing old APK entry and constructs a brand-new
+`LSPInjectedModuleService` for the updated APK, reloaded targets (`system_server`, `SystemUI`,
+`ThemeManager`, etc.) register their `RemotePreferences` listeners on the new channel while the
+app process remains bound to the retired one: writes still persist to SQLite, but push broadcasts
+never reach reloaded targets (producing infinite runtime-status timeouts and silent remote-setting
+drops).
+
+KeiHome recovers cleanly without restarting the UI process: `StaleServiceBinderPolicy` detects
+bindings acquired inside the post-update window (or before `system_server` reaches `UP_TO_DATE`
+on the installed `versionCode`) and also acts as a bounded reactive fallback on `UP_TO_DATE`
+runtime-status timeouts. `FrameworkBinderRefresher` briefly binds the unexported, same-UID helper
+`FrameworkBinderRefreshService` (`:binder_refresh`), causing Android's `IProcessObserver` to push
+the current `IXposedService` binder to `XposedProvider` in the main process, cancels superseded
+probes so `RuntimeStatusProtocol.mailboxMutex` is released immediately, and exits the helper
+process right after unbind.
+
 ### Frozen optional targets and `status=3` (`HOT_RELOAD_IN_PROGRESS`)
 
 On 2026-12-08 on physical `pandora` running LSPosed `2.2.2-log (7961)`, two
