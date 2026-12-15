@@ -217,3 +217,19 @@ adb -s "$SERIAL" shell "timeout 15 su -c 'ps -ef | grep <pkg> | grep -v grep'"
 
 - 若 `sent module binder to <pkg>` 早于 `PACKAGE_ADDED` 且其后无二次 `sent module binder`，而宿主热重载完成后 `modules_config.db` 有新请求时间戳却零 `request notification` 日志，即可 100% 确诊信道分裂。
 - 验收修复时，应看到主进程保持同 PID、`sent module binder` 在辅助进程拉起 ~400ms 后补发一次、辅助进程随后消失，且宿主在随后的连续多轮查询中稳定收到 `request notification` 并快速返回。
+
+---
+
+## 5. 热路径减负、`deoptimize` Fail-Closed 与锁外偏好连接
+
+在 `system_server`、`SystemUI` 等高频宿主中维护长期稳定的 API 102 钩子时，以下三条经跨项目实证的工程规范能显著降低热路径抖动与静默失效风险：
+
+1. **小私有系统方法钩子必须检验 `XposedInterface.deoptimize()` 返回值**：
+   - Hook `system_server`/`SystemUI` 中的小私有或高频辅助方法（如 `StatusBarManagerService.gatherDisableActionsLocked` / `manageDisableListLocked`、控制中心或启动遮罩内部方法）时，ART AOT/JIT 可能已把被钩方法内联进调用方（包括编译器生成的 `-$$Nest$m*` 合成访问器）。
+   - 必须枚举并反优化**全部已知调用方**，且**聚合检查每个 `deoptimize(method)` 的布尔返回值**（`deoptimized &= deoptimize(m)`）；只要有任一必要调用方反优化失败，即 fail-closed 禁用该功能并记日志，严禁忽略返回值假装钩子已生效。
+2. **热路径零分配 `ReflectionCache` 与日志零反射门控**：
+   - 避免在高频 Hook 回调中重复调 `getDeclaredField`/`getDeclaredMethod` 或拼装 `Pair`/字符串作为缓存 key；使用按 `owner Class<?>` → `memberName` 两级 `ConcurrentHashMap`（方法重载按参数个数存 `Object[]` 槽位或 `ExactEntry[]`）的进程内只读反射缓存，同时显式缓存 `MISSING` 哨兵并保留重载歧义告警回调，使热路径命中**零对象分配**。
+   - 当模块调试日志处于关闭状态时，必须短路跳过一切仅服务于日志输出的反射读取、`Handler.post`、Flow 收集或字符串格式化；并且**模块日志开关自身的 `OnSharedPreferenceChangeListener` 也必须在 `onHotReloading()` 中完整注销**，防止其成为漏网的旧代 ClassLoader 泄漏根。
+3. **严禁在 `system_server` / WMS / `StatusBarManagerService` 全局锁内连接或重试 `RemotePreferences`**：
+   - 当 Hook 落在持有系统全局锁（如 WMS `mGlobalLock`、`StatusBarManagerService.mLock`）的同步回调中时，绝不可直接在锁内调用 `getRemotePreferences(...)` 或触发同步重连。
+   - 标准做法：在锁内仅做轻量 `AtomicBoolean.compareAndSet(false, true)` 防重入标记并 `Handler.post` 到服务自有 `Handler` 线程，在锁外以节流间隔（如 5 s）完成偏好连接、读取不可变快照并重新加锁应用；偏好不可读时一律 fail-closed 保持系统原生行为。
