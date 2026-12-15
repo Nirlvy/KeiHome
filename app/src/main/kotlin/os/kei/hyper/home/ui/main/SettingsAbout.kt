@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -104,6 +105,7 @@ internal fun AboutScreen(model: HomeViewModel, onBack: () -> Unit, onOpenNotices
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   val aboutScroll = rememberScrollState()
   var heroHeightPx by remember { mutableIntStateOf(0) }
+  var overscrollOffset by remember { mutableFloatStateOf(0f) }
   val scrollProgress: () -> Float = {
     if (heroHeightPx > 0) (aboutScroll.value.toFloat() / heroHeightPx).coerceIn(0f, 1f) else 0f
   }
@@ -114,7 +116,7 @@ internal fun AboutScreen(model: HomeViewModel, onBack: () -> Unit, onOpenNotices
     derivedStateOf { heroHeightPx > 0 && aboutScroll.value >= heroHeightPx }
   }
   val contentScrolled by remember {
-    derivedStateOf { aboutScroll.canScrollBackward }
+    derivedStateOf { aboutScroll.canScrollBackward || overscrollOffset < -1f }
   }
   val deviceEnvironment by model.deviceEnvironment.collectAsStateWithLifecycle()
   val titleAlpha = animateFloatAsState(if (titleVisible) 1f else 0f, tween(200), label = "About title")
@@ -161,7 +163,7 @@ internal fun AboutScreen(model: HomeViewModel, onBack: () -> Unit, onOpenNotices
         Column(
           Modifier.fillMaxSize().testTag("about.scroll")
             .then(if (hapticEnabled) Modifier.scrollEndHaptic() else Modifier)
-            .overScrollVertical()
+            .overScrollVertical(onOffsetChanged = { overscrollOffset = it })
             .verticalScroll(aboutScroll, overscrollEffect = null)
             .padding(
               start = 16.dp,
