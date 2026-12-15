@@ -29,7 +29,18 @@ bool Matches(const IconHighlightImage& im, size_t pc, const LabelWord (&p)[N]) {
 template<size_t N, typename Predicate>
 size_t FindWhere(const IndexedArm64Image& im, const LabelWord (&p)[N], Predicate accepts) {
     size_t found = 0; bool ambiguous = false;
-    im.VisitCandidates(im.Covers(p, N), [&](size_t pc, uint32_t first) {
+    if (im.Covers(p, N)) {
+        im.VisitEntries([&](size_t pc, uint32_t third) {
+            if (N >= 3 && (third & p[2].mask) != p[2].word) return true;
+            if (Matches(im, pc, p) && accepts(pc)) {
+                if (found) { ambiguous = true; return false; }
+                found = pc;
+            }
+            return true;
+        });
+        return ambiguous ? 0 : found;
+    }
+    im.VisitCandidates(false, [&](size_t pc, uint32_t first) {
         if ((first & p[0].mask) == p[0].word && Matches(im, pc, p) && accepts(pc)) {
             if (found) { ambiguous = true; return false; }
             found = pc;
@@ -56,7 +67,7 @@ bool NoInteriorBranches(const IconHighlightImage& im, const size_t* starts, size
     for (size_t i = 0; i < im.range_count; ++i) {
         const auto& r = im.ranges[i]; if (!r.executable) continue;
         for (size_t pc = r.begin; pc + 4 <= r.end; pc += 4) {
-            const uint32_t w = Word(im, pc); int64_t n = 0; unsigned bits = 0;
+            const uint32_t w = kh::arm64::ReadWordUnchecked(im, pc); int64_t n = 0; unsigned bits = 0;
             if ((w & 0x7c000000u) == 0x14000000u) { n = w & 0x3ffffff; bits = 26; }
             else if ((w & 0xff000010u) == 0x54000000u || (w & 0x7e000000u) == 0x34000000u) {
                 n = w >> 5 & 0x7ffff; bits = 19;
@@ -102,7 +113,17 @@ bool MatchesExpandedChangeEvent(const IndexedArm64Image& im, size_t at) {
 size_t FindExpandedChangeEvent(const IndexedArm64Image& im) {
     size_t found = 0;
     bool ambiguous = false;
-    im.VisitCandidates(im.Covers(kLabelChangeEventExpanded, 3), [&](size_t at, uint32_t first) {
+    if (im.Covers(kLabelChangeEventExpanded, 3)) {
+        im.VisitEntries([&](size_t at, uint32_t third) {
+            if ((third & kLabelChangeEventExpanded[2].mask) != kLabelChangeEventExpanded[2].word ||
+                    !MatchesExpandedChangeEvent(im, at)) return true;
+            if (found) { ambiguous = true; return false; }
+            found = at;
+            return true;
+        });
+        return ambiguous ? 0 : found;
+    }
+    im.VisitCandidates(false, [&](size_t at, uint32_t first) {
         if (first != kLabelChangeEventExpanded[0].word || !MatchesExpandedChangeEvent(im, at)) return true;
         if (found) { ambiguous = true; return false; }
         found = at;
@@ -257,7 +278,7 @@ bool ResolveLauncherLabels(const IconHighlightImage& source, LauncherLabelProfil
     for (size_t r = 0; r < im.range_count; ++r) {
         if (!im.ranges[r].executable) continue;
         for (size_t at = im.ranges[r].begin; at + 12 <= im.ranges[r].end; at += 4) {
-            if ((Word(im, at) & 0xffe0001fu) != 0xd2800002u) continue;
+            if ((kh::arm64::ReadWordUnchecked(im, at) & 0xffe0001fu) != 0xd2800002u) continue;
             const uint32_t tag = AllocationTag(im, at);
             if (!tag || tag >> 12 != ticker_cid) continue;
             if (p.ticker_tag || (tag & 0xfff) != 0x21c)

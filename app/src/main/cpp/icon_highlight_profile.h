@@ -40,12 +40,19 @@ struct IconHighlightProfile {
 
 constexpr size_t kIconHighlightBridgeSize = 64;
 
+class IndexedArm64Image;
+
 // Bounded, read-only resolution. Symbols/debugdata are independent test
 // oracles; runtime support is unique instruction shapes and linked data flow,
 // never an image/version/RVA allowlist. All failure paths clear output.
 bool ResolveIconHighlight(const IconHighlightImage& image,
                           IconHighlightProfile* out,
-                          const char** rejection = nullptr);
+                          const char** rejection = nullptr,
+                          const IndexedArm64Image* index = nullptr);
+
+// O(1) pre-publication re-verification of resolved role bodies and patch bytes.
+bool VerifyIconHighlightTarget(const IconHighlightImage& image,
+                               const IconHighlightProfile& profile);
 
 // Builds private bridge bytes only. The supplied template must be the exact
 // no-call/no-spill AArch64 template. No target patch or executable allocation.

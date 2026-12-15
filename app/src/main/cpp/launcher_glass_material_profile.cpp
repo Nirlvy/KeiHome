@@ -1813,7 +1813,7 @@ bool Checkpoint(const Reader& r, const LauncherLabelProfile& labels,
     return true;
 }
 
-bool StreamState(const Reader& r, LauncherGlassMaterialProfile* p) {
+bool StreamState(const Reader& r, const IndexedArm64Image& im, LauncherGlassMaterialProfile* p) {
     const size_t notify = r.Call(p->rx.stream_add + 0x54);
     if (!notify || !r.Has(notify, 0x114, true)) return false;
     p->subjectNotifyDataEntry = notify;
@@ -1828,31 +1828,28 @@ bool StreamState(const Reader& r, LauncherGlassMaterialProfile* p) {
             r.W(notify + 0x10c) != 0xa8c179fdu ||
             r.W(notify + 0x110) != 0xd65f03c0u) return false;
     unsigned closes = 0;
-    for (size_t i = 0; i < r.im.range_count; ++i) {
-        const auto& range = r.im.ranges[i];
-        if (!range.executable || range.end - range.begin < sizeof(kStreamClose) / 2) continue;
-        for (size_t at = range.begin; at <= range.end - sizeof(kStreamClose) / 2; at += 4) {
-            if (r.ScanWord(at) != kStreamClose[0].word || !r.Match(at, kStreamClose)) continue;
-            const size_t done = r.Call(at + 0x14);
-            if (!done || !r.Match(done, kNotifyDone) ||
-                    Field(r.W(at + 0x1c)) != int(p->subjectListenersField) ||
-                    Field(r.W(at + 0x20)) != int(p->subjectBusyField) ||
-                    Field(r.W(done + 0x14)) != int(p->subjectBusyField) ||
-                    Field(r.W(done + 0x18)) != int(p->subjectListenersField) ||
-                    Field(r.W(done + 0x2c)) != int(p->subjectListenerLengthField) ||
-                    r.W(done + 0xb0) != 0xaa0103e0u ||
-                    r.W(done + 0xb4) != 0x9100c2c1u ||
-                    (r.W(done + 0xb8) & 0xffe00fffu) != 0xb8000001u ||
-                    Field(r.W(done + 0xb8)) != int(p->subjectBusyField) ||
-                    r.W(done + 0xbc) != 0xaa1603e0u ||
-                    r.W(done + 0xc0) != 0xaa1d03efu ||
-                    r.W(done + 0xc4) != 0xa8c179fdu ||
-                    r.W(done + 0xc8) != 0xd65f03c0u) continue;
-            if (++closes != 1) return false;
-            p->subjectCloseEntry = at;
-            p->subjectNotifyDoneEntry = done;
-        }
-    }
+    im.VisitEntries([&](size_t at, uint32_t third) {
+        if ((third & kStreamClose[2].mask) != kStreamClose[2].word || !r.Match(at, kStreamClose)) return true;
+        const size_t done = r.Call(at + 0x14);
+        if (!done || !r.Match(done, kNotifyDone) ||
+                Field(r.W(at + 0x1c)) != int(p->subjectListenersField) ||
+                Field(r.W(at + 0x20)) != int(p->subjectBusyField) ||
+                Field(r.W(done + 0x14)) != int(p->subjectBusyField) ||
+                Field(r.W(done + 0x18)) != int(p->subjectListenersField) ||
+                Field(r.W(done + 0x2c)) != int(p->subjectListenerLengthField) ||
+                r.W(done + 0xb0) != 0xaa0103e0u ||
+                r.W(done + 0xb4) != 0x9100c2c1u ||
+                (r.W(done + 0xb8) & 0xffe00fffu) != 0xb8000001u ||
+                Field(r.W(done + 0xb8)) != int(p->subjectBusyField) ||
+                r.W(done + 0xbc) != 0xaa1603e0u ||
+                r.W(done + 0xc0) != 0xaa1d03efu ||
+                r.W(done + 0xc4) != 0xa8c179fdu ||
+                r.W(done + 0xc8) != 0xd65f03c0u) return true;
+        if (++closes != 1) return false;
+        p->subjectCloseEntry = at;
+        p->subjectNotifyDoneEntry = done;
+        return true;
+    });
     return closes == 1;
 }
 
@@ -1985,51 +1982,53 @@ bool StackMaps(const Reader& r, LauncherGlassMaterialProfile* p) {
 
 bool ResolveLauncherGlassMaterial(const IconHighlightImage& image,
         const LauncherLabelProfile& labels, LauncherGlassMaterialProfile* out,
-        const char** why, const DockGlassRefreshProfile* pristine_refresh) {
+        const char** why, const DockGlassRefreshProfile* pristine_refresh,
+        const Arm64DartEntryIndex* index) {
     if (why) *why = nullptr;
     if (!out) return Reject(why, "missing material profile output");
     memset(out, 0, sizeof(*out));
     if (!ValidateArm64DartImage(image)) return Reject(why, "invalid material AOT image");
+    const ResolverEntryIndex resolved(image, index);
+    const IndexedArm64Image& im = resolved.image();
     LauncherGlassMaterialProfile p{};
     if (pristine_refresh) p.rx = *pristine_refresh;
-    else if (!ResolveDockGlassRefresh(image, labels, &p.rx, why)) return false;
+    else if (!ResolveDockGlassRefresh(image, labels, &p.rx, why, &im)) return false;
     p.rxSubjectField = p.rx.rx_subject_field;
     p.rxValueField = labels.rx_value_field;
     p.observerSlot = p.rx.observer_slot;
     p.refreshEntry = p.rx.refresh;
     Reader r{image};
     unsigned closures = 0, setters = 0;
-    for (size_t i = 0; i < image.range_count; ++i) {
-        const auto& range = image.ranges[i];
-        if (!range.executable || range.end - range.begin < sizeof(kClosure) / 2) continue;
-        for (size_t at = range.begin; at <= range.end - sizeof(kClosure) / 2; at += 4) {
-            if (r.ScanWord(at) != kClosure[0].word || (!r.Match(at, kClosure) && !r.Match(at, kSplitClosure))) continue;
-            LauncherGlassMaterialProfile candidate = p;
-            if (!ClosureFlow(r, at, &candidate) || candidate.valueOriginal != labels.value) continue;
-            if (++closures != 1) return Reject(why, "ambiguous material closure source");
-            p = candidate;
-        }
-    }
+    im.VisitEntries([&](size_t at, uint32_t third) {
+        const bool match_regular = (third & kClosure[2].mask) == kClosure[2].word && r.Match(at, kClosure);
+        const bool match_split = !match_regular &&
+                (third & kSplitClosure[2].mask) == kSplitClosure[2].word && r.Match(at, kSplitClosure);
+        if (!match_regular && !match_split) return true;
+        LauncherGlassMaterialProfile candidate = p;
+        if (!ClosureFlow(r, at, &candidate) || candidate.valueOriginal != labels.value) return true;
+        if (++closures != 1) return false;
+        p = candidate;
+        return true;
+    });
+    if (closures > 1) return Reject(why, "ambiguous material closure source");
     if (closures != 1) return Reject(why, "missing material closure source");
     if (!ControllerSources(r, labels, &p))
         return Reject(why, "inconsistent Wallpaper controller type/cache ownership");
-    for (size_t i = 0; i < image.range_count; ++i) {
-        const auto& range = image.ranges[i];
-        if (!range.executable) continue;
-        for (size_t at = range.begin; at + 4 <= range.end; at += 4) {
-            if (r.ScanWord(at) != kSetterOld[0].word) continue;
-            const bool old = r.Match(at, kSetterOld), modern = r.Match(at, kSetterNew);
-            if ((!old && !modern) || !Setter(r, at, old, p)) continue;
-            if (++setters != 1) return Reject(why, "ambiguous native wallpaper setter");
-            p.wallpaperSetter = at;
-            const size_t size = old ? sizeof(kSetterOld) / 2 : sizeof(kSetterNew) / 2;
-            const size_t compare = at + size - (old ? 76 : 52) + (old ? 20 : 16);
-            p.nativeTrueOffset = (r.W(compare + 4) >> 10) & 4095;
-            p.nativeFalseOffset = (r.W(compare + 8) >> 10) & 4095;
-        }
-    }
+    im.VisitEntries([&](size_t at, uint32_t third) {
+        const bool old = (third & kSetterOld[2].mask) == kSetterOld[2].word && r.Match(at, kSetterOld);
+        const bool modern = !old && (third & kSetterNew[2].mask) == kSetterNew[2].word && r.Match(at, kSetterNew);
+        if ((!old && !modern) || !Setter(r, at, old, p)) return true;
+        if (++setters != 1) return false;
+        p.wallpaperSetter = at;
+        const size_t size = old ? sizeof(kSetterOld) / 2 : sizeof(kSetterNew) / 2;
+        const size_t compare = at + size - (old ? 76 : 52) + (old ? 20 : 16);
+        p.nativeTrueOffset = (r.W(compare + 4) >> 10) & 4095;
+        p.nativeFalseOffset = (r.W(compare + 8) >> 10) & 4095;
+        return true;
+    });
+    if (setters > 1) return Reject(why, "ambiguous native wallpaper setter");
     if (setters != 1) return Reject(why, "missing native wallpaper bool source");
-    if (!StreamState(r, &p)) return Reject(why, "unproven subject close/listener/busy ownership");
+    if (!StreamState(r, im, &p)) return Reject(why, "unproven subject close/listener/busy ownership");
     if (!Checkpoint(r, labels, &p)) return Reject(why, "unsafe material logger-return replay");
     if (!StackMaps(r, &p)) return Reject(why, "material original-PC stackmap proof failed");
     *out = p;
@@ -2312,7 +2311,8 @@ bool MatchNativeStyleEver(const Reader& r, size_t at) {
 
 bool ResolveLauncherGlassMaterialFolderRefresh(const IconHighlightImage& image,
         const LauncherGlassMaterialProfile& material,
-        LauncherGlassMaterialFolderRefreshProfile* out, const char** why) {
+        LauncherGlassMaterialFolderRefreshProfile* out, const char** why,
+        const Arm64DartEntryIndex* index) {
     if (why) *why = nullptr;
     if (!out) return Reject(why, "missing folder refresh profile output");
     memset(out, 0, sizeof(*out));
@@ -2336,29 +2336,27 @@ bool ResolveLauncherGlassMaterialFolderRefresh(const IconHighlightImage& image,
     if (!StackMaps(r, &maps))
         return Reject(why, "folder inherited refresh GC maps changed");
 
+    const ResolverEntryIndex resolved(image, index);
+    const IndexedArm64Image& im = resolved.image();
     unsigned inits = 0, changed = 0;
-    for (size_t i = 0; i < image.range_count; ++i) {
-        const auto& range = image.ranges[i];
-        if (!range.executable || range.end - range.begin < 12) continue;
-        for (size_t pc = range.begin; pc <= range.end - 12; pc += 4) {
-            if (r.ScanWord(pc) != 0xa9bf79fdu || r.W(pc + 4) != 0xaa0f03fdu) continue;
-            if (r.W(pc + 8) == kNativeStyleFolderInit[2].word &&
-                    r.Match(pc, kNativeStyleFolderInit) &&
-                    (r.Match(r.Call(pc + 0x9c), kNativeStyleChild) ||
-                            r.Match(r.Call(pc + 0x9c), kNativeStyleChildOld))) {
-                p.initState = pc;
-                ++inits;
-            }
-            if (r.W(pc + 8) == kNativeStyleFolderChanged[2].word &&
-                    r.Match(pc, kNativeStyleFolderChanged) &&
-                    r.Match(pc + 0x9c, kNativeStyleFolderCallback) &&
-                    (r.Match(r.Call(pc + 0xec), kNativeStyleChild) ||
-                            r.Match(r.Call(pc + 0xec), kNativeStyleChildOld))) {
-                p.onChanged = pc;
-                ++changed;
-            }
+    im.VisitEntries([&](size_t pc, uint32_t third) {
+        if ((third & kNativeStyleFolderInit[2].mask) == kNativeStyleFolderInit[2].word &&
+                r.Match(pc, kNativeStyleFolderInit) &&
+                (r.Match(r.Call(pc + 0x9c), kNativeStyleChild) ||
+                        r.Match(r.Call(pc + 0x9c), kNativeStyleChildOld))) {
+            p.initState = pc;
+            ++inits;
         }
-    }
+        if ((third & kNativeStyleFolderChanged[2].mask) == kNativeStyleFolderChanged[2].word &&
+                r.Match(pc, kNativeStyleFolderChanged) &&
+                r.Match(pc + 0x9c, kNativeStyleFolderCallback) &&
+                (r.Match(r.Call(pc + 0xec), kNativeStyleChild) ||
+                        r.Match(r.Call(pc + 0xec), kNativeStyleChildOld))) {
+            p.onChanged = pc;
+            ++changed;
+        }
+        return true;
+    });
     if (inits != 1 || changed != 1)
         return Reject(why, "missing/ambiguous folder refresh source roots");
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "icon_highlight_profile.h"
 #include "arm64_aot_analyzer.h"
+#include "arm64_dart_entry_index.h"
 
 #include <string.h>
 
@@ -85,41 +86,36 @@ struct RoleCandidate {
 template<size_t N>
 RoleCandidate Role(const PatternWord (&words)[N]) { return {words, N}; }
 
-bool FindIndependentRoles(const IconHighlightImage& image, RoleCandidate (&roles)[4]) {
-    for (size_t i = 0; i < image.range_count; ++i) {
-        const auto& range = image.ranges[i];
-        if (!range.executable) continue;
-        for (size_t pc = range.begin; pc + 4 <= range.end; pc += 4) {
-            const uint32_t first = Word(image, pc);
-            for (auto& role : roles) {
-                if (first != role.words[0].word || role.count * 4 > range.end - pc ||
-                        !Matches(image, pc, role.words, role.count)) continue;
-                if (role.pc) return false;
-                role.pc = pc;
-            }
+bool FindIndependentRoles(const IndexedArm64Image& im, RoleCandidate (&roles)[4]) {
+    bool ambiguous = false;
+    im.VisitEntries([&](size_t pc, uint32_t third) {
+        for (auto& role : roles) {
+            if ((third & role.words[2].mask) != role.words[2].word ||
+                    !Matches(im, pc, role.words, role.count)) continue;
+            if (role.pc) { ambiguous = true; return false; }
+            role.pc = pc;
         }
-    }
-    return roles[0].pc && roles[1].pc && roles[2].pc && roles[3].pc;
+        return true;
+    });
+    return !ambiguous && roles[0].pc && roles[1].pc && roles[2].pc && roles[3].pc;
 }
 
 template<size_t N>
-size_t FindWriter(const IconHighlightImage& image, const PatternWord (&pattern)[N],
+size_t FindWriter(const IndexedArm64Image& im, const PatternWord (&pattern)[N],
             uint32_t writer_field) {
     size_t found = 0;
-    for (size_t i = 0; i < image.range_count; ++i) {
-        const auto& r = image.ranges[i];
-        if (!r.executable || r.end - r.begin < N * 4) continue;
-        for (size_t pc = r.begin; pc <= r.end - N * 4; pc += 4) {
-            if (Word(image, pc) != pattern[0].word ||
-                    !Matches(image, pc, pattern, N)) continue;
-            if (Field(Word(image, pc + 0x9c)) != int32_t(writer_field) ||
-                    Field(Word(image, pc + 0xac)) != int32_t(writer_field) ||
-                    Field(Word(image, pc + 0xc0)) != int32_t(writer_field)) continue;
-            if (found) return 0;
-            found = pc;
-        }
-    }
-    return found;
+    bool ambiguous = false;
+    im.VisitEntries([&](size_t pc, uint32_t third) {
+        if ((third & pattern[2].mask) != pattern[2].word ||
+                !Matches(im, pc, pattern, N)) return true;
+        if (Field(Word(im, pc + 0x9c)) != int32_t(writer_field) ||
+                Field(Word(im, pc + 0xac)) != int32_t(writer_field) ||
+                Field(Word(im, pc + 0xc0)) != int32_t(writer_field)) return true;
+        if (found) { ambiguous = true; return false; }
+        found = pc;
+        return true;
+    });
+    return ambiguous ? 0 : found;
 }
 bool Branch(uint32_t word, size_t pc, int64_t* target) {
     return kh::arm64::DecodeAnyBranchTarget(word, pc, target);
@@ -160,18 +156,20 @@ bool ValidateArm64DartImage(const IconHighlightImage& image) {
 }
 
 bool ResolveIconHighlight(const IconHighlightImage& image, IconHighlightProfile* out,
-                          const char** rejection) {
+                          const char** rejection, const IndexedArm64Image* index) {
     if (rejection) *rejection = nullptr;
     if (!out) return Reject(rejection, "missing highlight output");
     *out = {};
     if (!ValidateImage(image)) return Reject(rejection, "invalid/incomplete highlight ELF ranges");
+    const ResolverEntryIndex resolved(image, index);
+    const IndexedArm64Image& im = resolved.image();
     RoleCandidate roles[] = {Role(kHighlight), Role(kDisabled), Role(kSupported), Role(kStroke)};
-    if (!FindIndependentRoles(image, roles)) return Reject(rejection, "ambiguous highlight instruction roles");
+    if (!FindIndependentRoles(im, roles)) return Reject(rejection, "ambiguous highlight instruction roles");
     const size_t h = roles[0].pc, d = roles[1].pc, s = roles[2].pc, c = roles[3].pc;
     const int32_t field = Field(Word(image, h + 0x5c)), os = Field(Word(image, s + 0x60));
     if (field < 7 || (field & 3) != 3 || os < 7 || (os & 3) != 3 || field == os)
         return Reject(rejection, "invalid highlight field layout");
-    const size_t w = FindWriter(image, kWriter, uint32_t(field));
+    const size_t w = FindWriter(im, kWriter, uint32_t(field));
     if (!w || Call(image, h + 0x0c) != d || Call(image, d + 8) != s ||
             Call(image, c + 0x2c) != h)
         return Reject(rejection, "highlight guard/writer/consumer graph changed");
@@ -197,6 +195,33 @@ bool ResolveIconHighlight(const IconHighlightImage& image, IconHighlightProfile*
             base + h + 0x6c, uint32_t(field), device, Slot(Word(image, s + 0x10)),
             Slot(Word(image, d + 0x1c)), uint32_t(os), {}};
     for (size_t i = 0; i < 4; ++i) out->expected[i] = Word(image, h + 0x5c + i * 4);
+    return true;
+}
+
+bool VerifyIconHighlightTarget(const IconHighlightImage& image,
+                               const IconHighlightProfile& profile) {
+    if (!ValidateImage(image)) return false;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(image.base);
+    auto rel = [&](uintptr_t addr, size_t* out_off) {
+        if (addr < base || addr - base >= image.size) return false;
+        *out_off = static_cast<size_t>(addr - base);
+        return true;
+    };
+    size_t h = 0, d = 0, s = 0, w = 0, c = 0, patch = 0;
+    if (!rel(profile.entry, &h) || !rel(profile.material_disabled, &d) ||
+            !rel(profile.material_supported, &s) || !rel(profile.theme_writer, &w) ||
+            !rel(profile.stroke_consumer, &c) || !rel(profile.patch, &patch) ||
+            patch != h + 0x5c || profile.false_target != profile.entry + 0x6c) return false;
+    if (!Matches(image, h, kHighlight, sizeof(kHighlight) / sizeof(PatternWord)) ||
+            !Matches(image, d, kDisabled, sizeof(kDisabled) / sizeof(PatternWord)) ||
+            !Matches(image, s, kSupported, sizeof(kSupported) / sizeof(PatternWord)) ||
+            !Matches(image, w, kWriter, sizeof(kWriter) / sizeof(PatternWord)) ||
+            !Matches(image, c, kStroke, sizeof(kStroke) / sizeof(PatternWord))) return false;
+    if (Call(image, h + 0x0c) != d || Call(image, d + 8) != s ||
+            Call(image, c + 0x2c) != h) return false;
+    for (size_t i = 0; i < 4; ++i) {
+        if (Word(image, patch + i * 4) != profile.expected[i]) return false;
+    }
     return true;
 }
 

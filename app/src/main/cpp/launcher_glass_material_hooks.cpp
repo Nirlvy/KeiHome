@@ -48,7 +48,7 @@ bool PrepareLauncherGlassMaterialForVerifiedImage(const VerifiedDartImage& verif
     const char* why = nullptr;
     if (pristine_labels) labels = *pristine_labels;
     else if (!ResolveLauncherLabelState(image, &labels, &why, index)) return Reject(why);
-    if (!ResolveLauncherGlassMaterial(image, labels, &gProfile, &why, pristine_refresh))
+    if (!ResolveLauncherGlassMaterial(image, labels, &gProfile, &why, pristine_refresh, index))
         return Reject(why);
     if (!ResolveLauncherGlassSearchCapsule(image, gProfile, &gExtra, &why))
         return Reject(why);

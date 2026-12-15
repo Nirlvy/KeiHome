@@ -119,6 +119,8 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
     bool dimming_ready = false;
     RecentsWhiteBackingProfile recents_wb{};
     bool recents_wb_ready = false;
+    IconHighlightProfile highlight_profile{};
+    bool highlight_ready = false;
     SmallFolderMaterial folder{};
     TransitionBlurSites blur{};
     CarouselIdleSites carousel{};
@@ -151,6 +153,8 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
                     "Recents white-backing fix inactive: %s",
                     recents_why ? recents_why : "recents white-backing contract");
         }
+        const char* highlight_why = nullptr;
+        highlight_ready = ResolveIconHighlight(image, &highlight_profile, &highlight_why, &index);
         labels = InstallLauncherLabelsForVerifiedImage(verified, &index);
     } else if (verified.valid) {
         // Idempotent retry after patches were already installed: avoid rescanning patched code
@@ -159,7 +163,8 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
         dock_ready = PrepareDockGlassForVerifiedImage(verified);
         labels = InstallLauncherLabelsForVerifiedImage(verified);
     }
-    const bool highlight = InstallIconHighlightForVerifiedImage(verified);
+    const bool highlight = InstallIconHighlightForVerifiedImage(
+            verified, highlight_ready ? &highlight_profile : nullptr);
     if (first_discovery) {
         InstallTransitionBlur(verified.HighlightView(), blur);
         InstallCarouselIdle(verified.HighlightView(), carousel);

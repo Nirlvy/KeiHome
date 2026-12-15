@@ -45,7 +45,7 @@ bool Match(const IconHighlightImage& im,size_t p,const DockPattern& pat) {
     for(size_t j=0;j<pat.count;++j) {
         const uint32_t expected_word=pat.words[j];
         const uint32_t expected_mask=pat.mask(j);
-        const uint32_t word=Word(im,p+4*j);
+        const uint32_t word=kh::arm64::ReadWordUnchecked(im,p+4*j);
         if((word&expected_mask)!=expected_word)return false;
         if(expected_mask==0xffc003ffu &&
            (expected_word&0xffc00000u)==0x91000000u) {
@@ -53,10 +53,10 @@ bool Match(const IconHighlightImage& im,size_t p,const DockPattern& pat) {
             // PP page + ADD + closure entry/context pair + BLR sequence.
             const uint32_t reg=word&31u;
             if(j==0||j+2>=pat.count||reg==27u||reg==31u||
-               (Word(im,p+(j-1)*4)&0xffc003ffu)!=(0x91400360u|reg)||
+               (kh::arm64::ReadWordUnchecked(im,p+(j-1)*4)&0xffc003ffu)!=(0x91400360u|reg)||
                (word&0xffc003ffu)!=(0x91000000u|(reg<<5u)|reg)||
-               Word(im,p+(j+1)*4)!=(0xa940141eu|(reg<<5u))||
-               Word(im,p+(j+2)*4)!=0xd63f03c0u)return false;
+               kh::arm64::ReadWordUnchecked(im,p+(j+1)*4)!=(0xa940141eu|(reg<<5u))||
+               kh::arm64::ReadWordUnchecked(im,p+(j+2)*4)!=0xd63f03c0u)return false;
         }
     }
     return true;
@@ -64,8 +64,26 @@ bool Match(const IconHighlightImage& im,size_t p,const DockPattern& pat) {
 template<size_t N> size_t Find(const IndexedArm64Image& im,const DockPattern(&v)[N]) {
     size_t found=0;bool indexed=true,ambiguous=false;
     for(const auto& p:v)indexed&=im.Covers(p.words,p.masks,kDockMasks,p.count);
-    im.VisitCandidates(indexed,[&](size_t at,uint32_t first) {
-        bool ok=false;for(const auto& p:v) if((first&p.mask(0))==p.words[0]&&Match(im,at,p)){ok=true;break;}
+    if(indexed) {
+        im.VisitEntries([&](size_t at,uint32_t third) {
+            bool ok=false;
+            for(const auto& p:v) {
+                if(p.count>=3 && (third&p.mask(2))!=p.words[2]) continue;
+                if(Match(im,at,p)){ok=true;break;}
+            }
+            if(ok){if(found&&found!=at){ambiguous=true;return false;}found=at;}
+            return true;
+        });
+        return ambiguous?0:found;
+    }
+    im.VisitCandidates(false,[&](size_t at,uint32_t first) {
+        bool ok=false;
+        for(const auto& p:v) {
+            if((first&p.mask(0))!=p.words[0]) continue;
+            if(p.count>=2 && at+8<=im.size &&
+               (kh::arm64::ReadWordUnchecked(im,at+4)&p.mask(1))!=p.words[1]) continue;
+            if(Match(im,at,p)){ok=true;break;}
+        }
         if(ok){if(found&&found!=at){ambiguous=true;return false;}found=at;}
         return true;
     });
@@ -322,7 +340,21 @@ template<size_t N> size_t FindCalling(const IndexedArm64Image& im,const DockPatt
     if (!target) return 0;
     bool indexed=true, ambiguous=false;
     for (const auto& p : patterns) indexed &= im.Covers(p.words,p.masks,kDockMasks,p.count);
-    im.VisitCandidates(indexed,[&](size_t at,uint32_t first) {
+    if (indexed) {
+        im.VisitEntries([&](size_t at, uint32_t third) {
+            for (const auto& p : patterns) {
+                if (p.count >= 3 && (third & p.mask(2)) != p.words[2]) continue;
+                if (!Contains(im, at, call_offset + 4) ||
+                    Branch(im, at + call_offset) != target || !Match(im, at, p)) continue;
+                if (found && found != at) { ambiguous = true; return false; }
+                found = at;
+                break;
+            }
+            return true;
+        });
+        return ambiguous ? 0 : found;
+    }
+    im.VisitCandidates(false,[&](size_t at,uint32_t first) {
         for (const auto& p : patterns) {
             if ((first&p.mask(0))!=p.words[0] || !Contains(im,at,call_offset+4) ||
                 Branch(im,at+call_offset)!=target || !Match(im,at,p)) continue;
