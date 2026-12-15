@@ -117,10 +117,16 @@ across the Icon Packs status card, Release Notes, Onboarding Guide, Open-source
 Notices, and Contributors screens. Chinese, English and Japanese use matching
 version entries and feature groupings.
 
-The untagged 1.23.0 entry covers Home 1029 (plus 0339/0343), appearance
-controls, grouped Home screen performance subpages, offscreen work, icon pack
-regeneration, notification refresh, Bilibili transparent sheets, hardened API
-102 maintenance, and the MIUIX `301cdfcc` snapshot upgrade. See the
+The untagged 1.23.0 entry covers Home 1029 (plus 0339/0343), six appearance
+controls, per-app adaptive icon editing with incremental rebuilds and live
+single-icon reload, grouped Home screen performance subpages, offscreen work,
+icon pack and lock-screen rebuild fixes, notification refresh, Bilibili
+transparent sheets and BBZQ coexistence, the standalone Environment & versions
+screen with native Launcher Rust SDK inspection, post-update API 102 stale
+binder recovery and hot-reload hardening, edge-to-edge gesture bar immersion
+plus sheet and Icon Packs hero-card polish, the MIUIX `301cdfcc` snapshot
+upgrade with live Monet theme previews, Gradle 9.9.4, and published
+`libxposed` / contributor skill docs. See the
 [Pandora candidate checks](launcher-1029-release.md).
 
 The 1.22.0 entry covers changes since `v1.21.0`, including Home 0338, folder

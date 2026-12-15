@@ -159,14 +159,21 @@ This includes the device validation and contributor guidance, Gradle 9.9.4
 and build logic migrations committed before the version prefix changed.
 
 The three localized entries cover Home 1029 (plus 0339/0343) compatibility,
-appearance controls, grouped Home screen performance subpages, folder and
-drawer blur, deferred drawer animation, optional carousel suspension, idle
-redraw reductions, icon pack fixes, notification refresh, Bilibili transparent
-sheets, runtime status and API 102 maintenance hardening, and the MIUIX
-`301cdfcc` snapshot upgrade with live Monet theme previews. The launcher
-restart loads the native library. Regenerating and applying an icon pack
-updates its resources independently. See
+six appearance controls, per-app adaptive icon editing with incremental
+rebuilds and live single-icon reload, grouped Home screen performance subpages,
+folder and drawer blur, deferred drawer animation, optional carousel
+suspension, idle redraw reductions, icon pack and lock-screen rebuild fixes,
+notification refresh, Bilibili transparent sheets and BBZQ coexistence, the
+standalone Environment & versions screen with native Launcher Rust SDK ELF
+parsing, post-update API 102 stale `IXposedService` binder recovery and
+maintenance hardening, edge-to-edge gesture bar immersion plus MIUIX sheet and
+Icon Packs hero-card polish, the MIUIX `301cdfcc` snapshot upgrade with live
+Monet theme previews, Gradle 9.9.4, and the published `libxposed` 102.0.0
+compatibility matrix and reusable contributor skills. The launcher restart
+loads the native library. Regenerating and applying an icon pack updates its
+resources independently. See
 [Pandora validation](launcher-1029-release.md), the
-[idle measurements](launcher-idle-rendering.md), and the
+[idle measurements](launcher-idle-rendering.md),
+[API 102 hot-reload notes](libxposed-api102-r8.md), and the
 [301cdfcc migration record](miuix/snapshots/miuix-snapshot-301cdfcc.md). Keep
 the date and tag unset until the release tag exists.
