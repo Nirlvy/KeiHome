@@ -13,18 +13,33 @@ import os.kei.hyper.home.BuildConfig
 import os.kei.hyper.home.data.BILIBILI_PACKAGE
 import os.kei.hyper.home.xposed.ownsReloadableJava
 
+internal data class ServiceBindingRecord(
+  val service: XposedService,
+  val generation: Long,
+  val boundAtWallMs: Long,
+)
+
 internal object FrameworkConnection : XposedServiceHelper.OnServiceListener {
   private val lock = Any()
   private val live = mutableListOf<XposedService>()
   private val dead = Collections.newSetFromMap(WeakHashMap<XposedService, Boolean>())
+  private val records = WeakHashMap<XposedService, ServiceBindingRecord>()
+  private var nextGeneration = 0L
   private val mutableService = MutableStateFlow<XposedService?>(null)
+  private val mutableBinding = MutableStateFlow<ServiceBindingRecord?>(null)
   val service = mutableService.asStateFlow()
+  val binding = mutableBinding.asStateFlow()
+
+  fun bindingOf(service: XposedService): ServiceBindingRecord? = synchronized(lock) { records[service] }
 
   override fun onServiceBind(service: XposedService) {
     synchronized(lock) {
       if (service in dead) return
       live.removeAll { it === service }
       live.add(service)
+      val record = ServiceBindingRecord(service, ++nextGeneration, System.currentTimeMillis())
+      records[service] = record
+      mutableBinding.value = record
       mutableService.value = service
     }
   }
@@ -33,7 +48,12 @@ internal object FrameworkConnection : XposedServiceHelper.OnServiceListener {
     synchronized(lock) {
       dead.add(service)
       live.removeAll { it === service }
-      if (mutableService.value === service) mutableService.value = live.lastOrNull()
+      records.remove(service)
+      if (mutableService.value === service) {
+        val fallback = live.lastOrNull()
+        mutableBinding.value = fallback?.let { records[it] }
+        mutableService.value = fallback
+      }
     }
   }
 }
