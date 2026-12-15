@@ -1,0 +1,14 @@
+# YuKongA / Mishka Glass migration guide
+
+- [Live guide](https://github.com/YuKongA/Mishka/blob/main/docs/miuix-glass-migration.md)
+- [Reviewed guide at `aed480556ebb0dc1d3bfc3df3f05d7e7180dc2bb`](https://github.com/YuKongA/Mishka/blob/aed480556ebb0dc1d3bfc3df3f05d7e7180dc2bb/docs/miuix-glass-migration.md)
+- Guide revision dated 2026-11-25. The examples discuss Mishka's MIUIX 0.9.5 migration and a Compose Multiplatform 1.13 prerelease.
+- Delta vs. MIUIX `0.9.5-301cdfcc`: this guide predates `:miuix-icons-symbol` replacing `:miuix-icons`/`:miuix-glass-icons` (including `02da3840` symbol name cleanups and `301cdfcc` `MiuixIcons.Symbol.InfoFill`), single-pass `rememberLayerBackdrop(backgroundColor, onDrawUnderlay)`, `GlassBottomSheet(progressiveBlur = false)` using plain `IconButton` headers (`fd4944ec`), MediaTek resume graphics reset (`ec9c4773`), progressive blur band clipping (`f9b76e22`), OriginOS forced-dark fixes (`a0d90ac8`), clipped backdrop `backdropTextureOrigin`/`backdropInputTextureSize` (`0a4929ff`/`b79f4457`), live `NavTransitionSource` colors (`9620ddba`), centralized themed `MiuixIndication` (`66f39e7e`), unified `navigationBarBottomPadding` and compacted fixed bars above large insets (`d035bac1`/`5c732e11`), `GlassScrollableTabRow` edge-shadow clearance (`e2e92df3`), offscreen-free `miuix-squircle` inner borders & `squircleSurface` (`b2c4c115`/`fb53914e`), and live Monet `ThemeController` preview illustrations (`7ee3d0df`). Prefer those upstream APIs over pre-`a0d90ac8` Mishka shims.
+
+| Area | What to examine in Mishka | What to verify in the target |
+| --- | --- | --- |
+| Sections 2 and 5 | Separate content capture for chrome from page capture for overlays. | Layer ownership, modifier order, opaque recording where needed, and behavior with blur disabled. |
+| Sections 3 and 8 | Replacement components, popup anchors, sheet padding, and fading chrome over a hero. | Component slots and defaults at the resolved revision. Confirm that chrome and overlays stay outside the recording they sample. |
+| Section 4 | Persistent rail outside the navigation content, with an overlay above both. | Which host owns popups and which surfaces consume insets. Test width changes and secondary destinations. |
+| Section 7 | Search-specific scroll state and explicit chrome updates after programmatic scroll. | Whether nested scrolling delivers the necessary events. Check focus, accessibility, and Back across search transitions. |
+| Sections 6 and 9 | Version-specific rendering and dependency choices. | Available APIs on each target platform, frame-phase reads, and the actual rendering defect. |
