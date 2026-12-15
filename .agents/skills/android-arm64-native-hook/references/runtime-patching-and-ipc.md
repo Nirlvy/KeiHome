@@ -55,8 +55,8 @@
 - 文件映射的代码页经 `mprotect(PROT_WRITE)` 写码后变成私有 CoW 页。若宿主引擎（如 Flutter/OEM runtime）对其所在区间调用 `madvise(addr, len, MADV_DONTNEED)`，内核会丢弃私有页，下次访问直接从磁盘重新缺页加载原始未打补丁字节，导致 Hook 静默失效甚至跳板半残崩溃。
 - **标准防御实现**：
   1. 在安装任何 PLT/Inline/4B/16B 补丁前，先在运行时库（如 `libhyper_os_flutter.so`）的 `.rela.plt` 与 `.rela.dyn` 中收集全部 `madvise` 槽位（`R_AARCH64_JUMP_SLOT` + `R_AARCH64_GLOB_DAT`）。
-  2. 为每个槽位分配独立模板函数 `GuardedMadviseSlot<0..N-1>`，把该槽原本的函数指针（可能是上游另一模块的钩子，而非裸 `libc::madvise`）存入槽位专属备份，**完整维系多模块 GOT 链**。
-  3. 维护固定上限的无锁/自旋保护页数组（如 128 页）及 `[min_page, max_page]` 包围盒：快速路径先检查 `advice == MADV_DONTNEED`、`count > 0` 与区间相交，不命中零扫描直透 `original`；命中时把原区间沿受保护页切分为若干未保护子段分别透传。
+  2. 为每个槽位分配独立模板函数 `GuardedMadviseSlot<0..N-1>`，把该槽原本的函数指针（可能是上游另一模块的钩子，而非裸 `libc::madvise`）存入槽位专属备份，**完整维系多模块 GOT 链**（无论另一模块采用直接 GOT 覆写还是 `lsplt::RegisterHook`，双向加载顺序均可串行保护各自受护页）。
+  3. 维护充足上限的无锁/自旋保护页数组（如 256 页，避免多特性 Dart 钩子跨 50+ 页时临近上限）及 `[min_page, max_page]` 包围盒，满容时必须输出 `ANDROID_LOG_ERROR` 而非静默失败：快速路径先检查 `advice == MADV_DONTNEED`、`count > 0` 与区间相交，不命中零扫描直透 `original`；命中时把原区间沿受保护页切分为若干未保护子段分别透传（始终用运行时 `sysconf(_SC_PAGESIZE)` 兼容 4K/16K 页）。
   4. **时序红线**：任何写码动作（包括调用 `entries->hookFunc` 覆写 `[target, target+31]` 的 1–2 个页）都必须在**实际写码之前**将涉及页加入保护表，消除并发 `MADV_DONTNEED` 竞态。
 
 ### 3.2 进程内 ELF PLT/GOT 钩子

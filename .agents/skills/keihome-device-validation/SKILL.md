@@ -25,11 +25,15 @@ not extend to another fixture or device just to turn a blocked gate green.
   interaction fixtures from the [Pad guide](../../../docs/pad-adaptive-ui.md).
 - **APK deployment and API 102.** For the managed HyperOS Phone and Pad AVDs, consult
   [the deployment script](../../../scripts/deploy-hyperos-avd.py) and its
-  `--help`. Pass the authorized serial explicitly and save `--evidence` with the
-  task artifacts. Follow the readiness checks in [testing.md](../../../docs/testing.md).
-  Record the installed APK identity and use `all-target-reloads.json` to report
-  observed outcomes and coverage gaps. If packaged native bytes change, verify
-  the native load separately using the
+  `--help` (use `--rollback-on-failure` when iterating on native changes so a
+  failed reload restores the prior whole APK via `adb install -r -d` without
+  `setprop` or raw `.so` pushes). Pass the authorized serial explicitly and save
+  `--evidence` with the task artifacts. Follow the readiness checks in
+  [testing.md](../../../docs/testing.md). Record the installed APK identity,
+  `tombstones.json` / `crash-delta.log` (or `device-inspect.py tombstones` on
+  physical devices) proving zero new tombstones or fatal crashes, and
+  `all-target-reloads.json` to report observed outcomes and coverage gaps. If
+  packaged native bytes change, verify the native load separately using the
   [launcher matrix](../../../docs/launcher-native-matrix.md).
 - **Launcher cold boot.** For a framework candidate boot test, follow the
   [cold-boot acceptance procedure](../../../docs/testing.md#lsposed-cold-boot-on-the-native-hyperos-launcher).

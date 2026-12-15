@@ -224,12 +224,15 @@ adb -s "$SERIAL" shell "timeout 15 su -c 'ps -ef | grep <pkg> | grep -v grep'"
 
 在 `system_server`、`SystemUI` 等高频宿主中维护长期稳定的 API 102 钩子时，以下三条经跨项目实证的工程规范能显著降低热路径抖动与静默失效风险：
 
-1. **小私有系统方法钩子必须检验 `XposedInterface.deoptimize()` 返回值**：
-   - Hook `system_server`/`SystemUI` 中的小私有或高频辅助方法（如 `StatusBarManagerService.gatherDisableActionsLocked` / `manageDisableListLocked`、控制中心或启动遮罩内部方法）时，ART AOT/JIT 可能已把被钩方法内联进调用方（包括编译器生成的 `-$$Nest$m*` 合成访问器）。
-   - 必须枚举并反优化**全部已知调用方**，且**聚合检查每个 `deoptimize(method)` 的布尔返回值**（`deoptimized &= deoptimize(m)`）；只要有任一必要调用方反优化失败，即 fail-closed 禁用该功能并记日志，严禁忽略返回值假装钩子已生效。
-2. **热路径零分配 `ReflectionCache` 与日志零反射门控**：
-   - 避免在高频 Hook 回调中重复调 `getDeclaredField`/`getDeclaredMethod` 或拼装 `Pair`/字符串作为缓存 key；使用按 `owner Class<?>` → `memberName` 两级 `ConcurrentHashMap`（方法重载按参数个数存 `Object[]` 槽位或 `ExactEntry[]`）的进程内只读反射缓存，同时显式缓存 `MISSING` 哨兵并保留重载歧义告警回调，使热路径命中**零对象分配**。
+1. **小私有系统方法钩子必须检验 `XposedInterface.deoptimize()` 返回值与退场竞态**：
+   - Hook `system_server`/`SystemUI` 中的小私有或高频辅助方法（如 `StatusBarManagerService.gatherDisableActionsLocked` / `manageDisableListLocked`、`Task.updateTaskDescription` 调用的 `notifyTaskDescriptionChanged`、`SplashViewBuilder.build` 调用的 `createIconDrawable`、控制中心或启动遮罩内部方法）时，ART AOT/JIT 可能已把被钩方法内联进调用方（包括编译器生成的 `-$$Nest$m*` 合成访问器）。
+   - 必须枚举并反优化**全部已认证调用方**（避免只反优化被钩方法本身而漏掉调用方），**检查每个 `deoptimize(method)` 的布尔返回值**；若强依赖调用方不内联（如 `build -> createIconDrawable`），须在安装配对钩子**之前**校验 `check(deoptimize(caller))` 实现 fail-closed；若宿主已在安装竞态中进入 `stopped`/退场态并刚解绑句柄，则直接跳过 `deoptimize()`。
+2. **热路径零分配 `XposedReflectionCache`、锁外反射与日志零反射门控**：
+   - 避免在高频 Hook 回调或 `ATMS`/`WMS` `mGlobalLock` 锁内重复调 `getField`/`getMethod`/`getDeclaredField` 或拼装 `Pair`/字符串作为缓存 key；使用归属当前模块代次（绝不挂入宿主 `ClassValue`）的 `XposedReflectionCache`（`Class<*> -> memberName` 两级 `ConcurrentHashMap`，零参查询复用静态 `NO_PARAMS` 空数组避免 vararg 分配，`MISSING` 哨兵缓存未命中，保留重载歧义回调），并把静态方法/锁字段的首次反射移到 `synchronized(mGlobalLock)` 之外。
    - 当模块调试日志处于关闭状态时，必须短路跳过一切仅服务于日志输出的反射读取、`Handler.post`、Flow 收集或字符串格式化；并且**模块日志开关自身的 `OnSharedPreferenceChangeListener` 也必须在 `onHotReloading()` 中完整注销**，防止其成为漏网的旧代 ClassLoader 泄漏根。
 3. **严禁在 `system_server` / WMS / `StatusBarManagerService` 全局锁内连接或重试 `RemotePreferences`**：
    - 当 Hook 落在持有系统全局锁（如 WMS `mGlobalLock`、`StatusBarManagerService.mLock`）的同步回调中时，绝不可直接在锁内调用 `getRemotePreferences(...)` 或触发同步重连。
    - 标准做法：在锁内仅做轻量 `AtomicBoolean.compareAndSet(false, true)` 防重入标记并 `Handler.post` 到服务自有 `Handler` 线程，在锁外以节流间隔（如 5 s）完成偏好连接、读取不可变快照并重新加锁应用；偏好不可读时一律 fail-closed 保持系统原生行为。
+4. **HyperOS 4 多模块共享 `SystemUI` 视图与 `displayId` 协议兼容**：
+   - **多状态栏位掩码（`1 << 24 = 0x01000000`）**：当其它模块（如 `MiuiBackGestureHook` 状态栏跟随）在 Android 17 启用 `BarFollowAnimationUtils.MULTIS_STATUSBAR_ENABLED()` 时，HyperOS `BarFollowAnimationImpl.getDisplayIdWithStatusIdBit` 会把所有非桌面 App 的 `onSystemBarAttributesChanged` 的 `displayId` 编码为 `0x01000000` 且未掩码透传到 `NavigationBar`。判断主屏时严禁硬比 `arg0 == Display.DEFAULT_DISPLAY`，必须掩码 `(raw and 0x00FFFFFF) == Display.DEFAULT_DISPLAY && (raw ushr 24) in 0..1`，否则所有 App 前台归属更新都会被静默丢弃。
+   - **瞬态软画布截图保护**：其它模块做最近任务跟随动画时可能对 `NavigationBarFrame` 调用 `view.draw(new Canvas(softwareBitmap))`，产生 `canvas.isHardwareAccelerated == false` 但 `view.isHardwareAccelerated == true` 的瞬态回调。拦截 `onDraw` 的硬件 `ViewOverlay`/玻璃渲染器绝不可把这类瞬态软绘制当作永久降级并 `release(view)`，否则每次上滑都会销毁重建原生玻璃 Overlay 并触发 1 帧实色闪烁；应保持原硬件绑定存活，并在软画布上仅绘制轻量替代视觉或透传。
