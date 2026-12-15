@@ -248,6 +248,36 @@ class DeviceInspectTests(unittest.TestCase):
             self.assertEqual(rc_invalid, 1)
             self.assertIn("Invalid display ID", err.getvalue())
 
+    def test_tombstones_lists_files_and_filters_crash_buffer(self) -> None:
+        stat_out = (
+            "/data/tombstones/tombstone_01 1700000100 4096\n"
+            "/data/tombstones/tombstone_02 1700000200 8192\n"
+        )
+        crash_out = (
+            "12-15 10:00:00.000 F/DEBUG: pid: 100, tid: 101 >>> com.miui.home <<<\n"
+            "12-15 10:00:01.000 I/other: benign\n"
+        )
+        with mock.patch.object(
+            device_inspect.subprocess,
+            "run",
+            side_effect=[_completed(stat_out), _completed(crash_out)],
+        ) as run_mock:
+            buf = io.StringIO()
+            with mock.patch("sys.stdout", buf):
+                rc = device_inspect.main(
+                    ["tombstones", "--limit", "500", "--crash-lines", "5000", "--pattern", "com\\.miui\\.home", "--json"]
+                )
+        self.assertEqual(rc, 0)
+        self.assertEqual(run_mock.call_args_list[0].args[0][:5], ["adb", "shell", "timeout", "15", "su"])
+        self.assertIn("head -n 100", run_mock.call_args_list[0].args[0][-1])
+        self.assertEqual(
+            run_mock.call_args_list[1].args[0],
+            ["adb", "logcat", "-d", "-b", "crash", "-t", "2000"],
+        )
+        payload = json.loads(buf.getvalue())
+        self.assertEqual([item["name"] for item in payload["files"]], ["tombstone_02", "tombstone_01"])
+        self.assertEqual(payload["crash_buffer"]["matched_lines"], 1)
+
     def test_timeout_error_returns_nonzero(self) -> None:
         with mock.patch.object(
             device_inspect.subprocess,

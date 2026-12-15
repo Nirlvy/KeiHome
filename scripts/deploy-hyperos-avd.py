@@ -304,9 +304,68 @@ def wait_for_launcher_replacement(previous, timeout=15):
 def spawner(parent):
     status = root(f"cat /proc/{parent}/status")
     if root(f"readlink /proc/{parent}/exe") != "/system_ext/bin/hyos_spawner" or not (
-        re.search(r"^Uid:\s*0\s", status, re.M) and re.search(r"^PPid:\s*1$", status, re.M)
+        re.search(r"^Uid:\s*0\s+0\s+0\s+0$", status, re.M) and re.search(r"^PPid:\s*1$", status, re.M)
     ):
         raise RuntimeError("Launcher parent is not the exact owning root HYOS spawner")
+
+
+def installed_base_apk_path(package=PACKAGE):
+    package_paths = adb("shell", "pm", "path", package).splitlines()
+    base_paths = [line.removeprefix("package:").strip() for line in package_paths
+                  if line.startswith("package:") and line.strip().endswith("/base.apk")]
+    if len(base_paths) != 1:
+        raise RuntimeError(f"Cannot verify installed base APK for {package}: {package_paths!r}")
+    return base_paths[0]
+
+
+def tombstone_snapshot():
+    raw = root(
+        "for f in /data/tombstones/tombstone_*; do "
+        "[ -e \"$f\" ] || continue; stat -c '%n %Y %s' \"$f\" 2>/dev/null; done",
+        timeout=15,
+    )
+    snapshot = {}
+    for line in raw.splitlines():
+        parts = line.rsplit(None, 2)
+        if len(parts) != 3:
+            continue
+        path, mtime, size = parts
+        if mtime.isdigit() and size.isdigit():
+            snapshot[path] = (int(mtime), int(size))
+    return snapshot
+
+
+def diff_tombstones(before, after):
+    return sorted(
+        path for path, meta in after.items()
+        if before.get(path) != meta
+    )
+
+
+def crash_delta_hits(crash_log):
+    targets = ("com.miui.home", "hyos_spawner", PACKAGE)
+    return [
+        line for line in crash_log.splitlines()
+        if any(target in line for target in targets)
+        and ("FATAL" in line or "F DEBUG" in line or "F/DEBUG" in line or "signal " in line)
+    ]
+
+
+def backup_installed_apk(destination):
+    apk_path = installed_base_apk_path(PACKAGE)
+    expected_sha = root(f"sha256sum {shlex.quote(apk_path)}").split()[0]
+    adb("pull", apk_path, str(destination), timeout=60)
+    actual_sha = hashlib.sha256(destination.read_bytes()).hexdigest()
+    if actual_sha != expected_sha:
+        raise RuntimeError(f"Rollback backup SHA-256 mismatch: device={expected_sha} local={actual_sha}")
+    return apk_path, expected_sha
+
+
+def rollback_apk(backup_path):
+    result = adb("install", "-r", "-d", "--no-streaming", str(backup_path.resolve()), timeout=120)
+    if "Success" not in result:
+        raise RuntimeError(f"Whole-APK rollback failed: {result}")
+    return result
 
 
 def main():
@@ -325,6 +384,8 @@ def main():
     )
     parser.add_argument("--allow-downgrade", action="store_true",
                         help="Allow a lower code on the core-patched HyperOS test AVD")
+    parser.add_argument("--rollback-on-failure", action="store_true",
+                        help="Pull the prior base.apk before install and restore it via adb install -r -d if verification fails")
     parser.add_argument("--evidence", required=True, type=Path)
     args = parser.parse_args()
     if args.reload_native and AVDS[args.serial][0] != "KeiOS_HyperOS4_Phone":
@@ -354,6 +415,15 @@ def main():
     if new_version == old_version or (new_version < old_version and not args.allow_downgrade):
         raise RuntimeError(f"versionCode must increase: installed={old_version}, APK={new_version}")
     before = {name: process(name) for name in ("com.miui.home", "system_server", "com.android.systemui")}
+    tombstones_before = tombstone_snapshot() if args.reload_native else {}
+    crash_since = adb("shell", "date", "+%m-%d %H:%M:%S.000") if args.reload_native else ""
+    rollback_backup = None
+    if args.rollback_on_failure:
+        rollback_backup = args.evidence / "rollback-backup.apk"
+        backup_path, backup_sha = backup_installed_apk(rollback_backup)
+        (args.evidence / "rollback-backup.json").write_text(json.dumps({
+            "apkPath": backup_path, "apkSha256": backup_sha, "previousVersionCode": old_version,
+        }, indent=2) + "\n")
     logs = module_log_positions()
     service_capture = ServiceReloadCapture()
     install_args = ["install", "-r"]
@@ -363,74 +433,98 @@ def main():
     if "Success" not in result:
         raise RuntimeError(result)
     print(f"Installed {old_version} -> {new_version}", flush=True)
-    reconciliation_deadline = time.monotonic() + 60
-    while time.monotonic() < reconciliation_deadline:
-        delta = module_log_delta(logs)
-        (args.evidence / "java-reload.log").write_text(delta)
-        service_capture.poll()
-        service_capture.save(args.evidence)
-        if java_reconciliation_complete(delta):
-            break
-        time.sleep(0.25)
-    else:
-        raise RuntimeError("Incomplete system-server/SystemUI API 102 handoff; native deployment stopped")
-    all_target_reloads = settle_service_reloads(service_capture, args.evidence)
-    print_reload_results(all_target_reloads)
-    for name, identity in before.items():
-        if process(name) != identity:
-            raise RuntimeError(f"{name} changed during APK installation/hot reload")
-    print("Critical API 102 receipts verified; critical process identities unchanged. "
-          "This does not certify every reload target.", flush=True)
-    if args.require_all_reloads:
-        require_observed_reloads(all_target_reloads)
-    if args.reload_native:
-        # Make the installed APK durable before the deliberate native process replacement.
-        root("sync")
-        package_paths = adb("shell", "pm", "path", PACKAGE).splitlines()
-        base_paths = [line.removeprefix("package:").strip() for line in package_paths
-                      if line.startswith("package:") and line.endswith("/base.apk")]
-        if len(base_paths) != 1:
-            raise RuntimeError("Cannot verify installed base APK; native restart stopped")
-        installed_hash = root(f"sha256sum {shlex.quote(base_paths[0])}").split()[0]
-        if installed_hash != hashlib.sha256(args.apk.read_bytes()).hexdigest():
-            raise RuntimeError("Installed APK hash differs; native restart stopped")
-        (args.evidence / "native-pre-restart-integrity.json").write_text(json.dumps({
-            "flushed": True, "apkPath": base_paths[0], "apkSha256": installed_hash,
-        }, indent=2) + "\n")
-        launcher = before["com.miui.home"]
-        spawner(launcher["parent"])
-        root(f"kill -TERM {launcher['parent']}")
-        current = wait_for_launcher_replacement(launcher)
-        adb("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c",
-            "android.intent.category.HOME", "-p", "com.miui.home")
-        spawner(current["parent"])
-        active_apk = adb("shell", "pm", "path", PACKAGE).removeprefix("package:")
-        inode = int(root(f"stat -c %i {shlex.quote(active_apk)}"))
-        maps = root(f"cat /proc/{current['pid']}/maps")
-        entries = [line for line in maps.splitlines() if active_apk in line]
-        if not entries or any("(deleted)" in line or int(line.split()[4]) != inode for line in entries):
-            raise RuntimeError("New launcher does not map the currently installed module APK")
-        native_deadline = time.monotonic() + 120
-        while True:
-            native_log = adb("logcat", "-d", "-v", "brief", "--pid", str(current["pid"]),
-                             "-s", "KeiHomeMonet")
-            if "Two-tone native profile ready" in native_log or "Two-tone hooks inactive" in native_log:
+    try:
+        reconciliation_deadline = time.monotonic() + 60
+        while time.monotonic() < reconciliation_deadline:
+            delta = module_log_delta(logs)
+            (args.evidence / "java-reload.log").write_text(delta)
+            service_capture.poll()
+            service_capture.save(args.evidence)
+            if java_reconciliation_complete(delta):
                 break
-            if time.monotonic() >= native_deadline or process("com.miui.home") != current:
-                break
-            time.sleep(0.5)
-        (args.evidence / "native-load.log").write_text(native_log)
-        if "Two-tone native profile ready" not in native_log:
-            raise RuntimeError("Current native profile did not become ready; inspect native-load.log")
-        # A successfully mapped APK alone does not rule out a startup crash loop.
-        time.sleep(3)
-        if process("com.miui.home") != current:
-            raise RuntimeError("Launcher changed again after native deployment")
-        print("Native deployment process:", current, flush=True)
-    after = {name: process(name) for name in before}
-    for name in ("system_server", "com.android.systemui"):
-        if before[name] != after[name]:
-            raise RuntimeError(f"Unexpected {name} replacement")
+            time.sleep(0.25)
+        else:
+            raise RuntimeError("Incomplete system-server/SystemUI API 102 handoff; native deployment stopped")
+        all_target_reloads = settle_service_reloads(service_capture, args.evidence)
+        print_reload_results(all_target_reloads)
+        for name, identity in before.items():
+            if process(name) != identity:
+                raise RuntimeError(f"{name} changed during APK installation/hot reload")
+        print("Critical API 102 receipts verified; critical process identities unchanged. "
+              "This does not certify every reload target.", flush=True)
+        if args.require_all_reloads:
+            require_observed_reloads(all_target_reloads)
+        if args.reload_native:
+            # Make the installed APK durable before the deliberate native process replacement.
+            root("sync")
+            base_apk = installed_base_apk_path(PACKAGE)
+            installed_hash = root(f"sha256sum {shlex.quote(base_apk)}").split()[0]
+            if installed_hash != hashlib.sha256(args.apk.read_bytes()).hexdigest():
+                raise RuntimeError("Installed APK hash differs; native restart stopped")
+            (args.evidence / "native-pre-restart-integrity.json").write_text(json.dumps({
+                "flushed": True, "apkPath": base_apk, "apkSha256": installed_hash,
+            }, indent=2) + "\n")
+            launcher = before["com.miui.home"]
+            spawner(launcher["parent"])
+            root(f"kill -TERM {launcher['parent']}")
+            current = wait_for_launcher_replacement(launcher)
+            adb("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c",
+                "android.intent.category.HOME", "-p", "com.miui.home")
+            spawner(current["parent"])
+            active_apk = installed_base_apk_path(PACKAGE)
+            inode = int(root(f"stat -c %i {shlex.quote(active_apk)}"))
+            maps = root(f"cat /proc/{current['pid']}/maps")
+            entries = [line for line in maps.splitlines() if active_apk in line]
+            if not entries or any("(deleted)" in line or int(line.split()[4]) != inode for line in entries):
+                raise RuntimeError("New launcher does not map the currently installed module APK")
+            native_deadline = time.monotonic() + 120
+            while True:
+                native_log = adb("logcat", "-d", "-v", "brief", "--pid", str(current["pid"]),
+                                 "-s", "KeiHomeMonet")
+                if "Two-tone native profile ready" in native_log or "Two-tone hooks inactive" in native_log:
+                    break
+                if time.monotonic() >= native_deadline or process("com.miui.home") != current:
+                    break
+                time.sleep(0.5)
+            (args.evidence / "native-load.log").write_text(native_log)
+            if "Two-tone native profile ready" not in native_log:
+                raise RuntimeError("Current native profile did not become ready; inspect native-load.log")
+            # A successfully mapped APK alone does not rule out a startup crash loop.
+            time.sleep(3)
+            if process("com.miui.home") != current:
+                raise RuntimeError("Launcher changed again after native deployment")
+            tombstones_after = tombstone_snapshot()
+            new_tombstones = diff_tombstones(tombstones_before, tombstones_after)
+            crash_delta = adb("logcat", "-d", "-b", "crash", "-T", crash_since) if crash_since else ""
+            crash_hits = crash_delta_hits(crash_delta)
+            (args.evidence / "crash-delta.log").write_text(crash_delta)
+            (args.evidence / "tombstones.json").write_text(json.dumps({
+                "beforeCount": len(tombstones_before),
+                "afterCount": len(tombstones_after),
+                "newTombstones": new_tombstones,
+                "crashHits": crash_hits,
+            }, indent=2) + "\n")
+            if new_tombstones or crash_hits:
+                raise RuntimeError(
+                    f"New crash evidence after native reload: tombstones={new_tombstones} crashHits={len(crash_hits)}"
+                )
+            print("Native deployment process:", current, flush=True)
+        after = {name: process(name) for name in before}
+        for name in ("system_server", "com.android.systemui"):
+            if before[name] != after[name]:
+                raise RuntimeError(f"Unexpected {name} replacement")
+    except Exception as failure:
+        if rollback_backup is not None and rollback_backup.is_file():
+            try:
+                rollback_result = rollback_apk(rollback_backup)
+                (args.evidence / "rollback.json").write_text(json.dumps({
+                    "restored": True, "error": str(failure), "result": rollback_result,
+                }, indent=2) + "\n")
+            except Exception as rollback_error:
+                (args.evidence / "rollback.json").write_text(json.dumps({
+                    "restored": False, "error": str(failure), "rollbackError": str(rollback_error),
+                }, indent=2) + "\n")
+        raise
     (args.evidence / "deployment.json").write_text(json.dumps({
         "serial": SERIAL, "previousVersionCode": old_version, "versionCode": new_version, "before": before, "after": after,
         "nativeReloadRequested": args.reload_native,
