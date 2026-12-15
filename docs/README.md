@@ -203,7 +203,7 @@ python3 scripts/checks.py scripts-stdlib --run  # 运行无额外依赖的脚本
 | 版本规范与发布签名 | [版本与签名说明](versioning.md) · [GitHub Actions 工作流](ci.md) |
 | 验证与工具脚本 | [测试指南](testing.md) · [维护脚本目录](../scripts/README.md) |
 | 渲染契约与图标图鉴 | [额外补全图鉴（5 套 ART+）](extra-icons/README.md) · [图标渲染契约](icon-rendering-contracts.md) · [MIUIX OS4 / Glass 指南](miuix/README.md) · [静态作用域说明](static-scope.md) |
-| Xposed 与工程技能 | [libxposed API 102 与热重载](libxposed-api102-r8.md) · [开源工程技能（DexKit / API 102 / MIUIX OS4 / 设备验证）](../.agents/skills/) |
+| Xposed 与工程技能 | [libxposed API 102 与热重载](libxposed-api102-r8.md) · [开源工程技能（DexKit / API 102 / ARM64 Native Hook / MIUIX OS4 / 设备验证）](../.agents/skills/) |
 | 参与贡献与翻译 | [贡献指南](../CONTRIBUTING.md) · [本地化规范](localization.md) |
 
 ## 问题反馈

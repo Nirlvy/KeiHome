@@ -203,7 +203,7 @@ python3 scripts/checks.py scripts-stdlib --run  # Run stdlib script and curation
 | Versioning & CI | [Versioning & release signing](versioning.md) · [GitHub Actions CI](ci.md) |
 | Testing & tooling | [Testing guide](testing.md) · [Local scripts](../scripts/README.md) |
 | Rendering & icon galleries | [Extra Icons Gallery (5 ART+ styles)](extra-icons/README.en.md) · [Icon rendering contracts](icon-rendering-contracts.md) · [MIUIX OS4 / Glass](miuix/README.md) · [Static scopes](static-scope.md) |
-| Xposed & engineering skills | [libxposed API 102 & hot reload](libxposed-api102-r8.md) · [Reusable engineering skills (DexKit / API 102 / MIUIX OS4 / device QA)](../.agents/skills/) |
+| Xposed & engineering skills | [libxposed API 102 & hot reload](libxposed-api102-r8.md) · [Reusable engineering skills (DexKit / API 102 / ARM64 Native Hook / MIUIX OS4 / device QA)](../.agents/skills/) |
 | Contributing & i18n | [Contributing guide](../CONTRIBUTING.md) · [Localization guide](localization.md) |
 
 ## Reporting Issues

@@ -39,7 +39,8 @@ dependency resolution matches local builds.
 Keep project-wide requirements in [AGENTS.md](AGENTS.md) and recurring device
 checks in the [device-validation skill](.agents/skills/keihome-device-validation/SKILL.md).
 Reusable engineering skills for DexKit (`dexkit-android-xposed`), libxposed API 102
-hot reload (`libxposed-api102-hotreload`), and MIUIX OS4 Glass/snapshot workflows
+hot reload (`libxposed-api102-hotreload`), Android ARM64 native hooking
+(`android-arm64-native-hook`), and MIUIX OS4 Glass/snapshot workflows
 (`miuix-os4-adaptation`, `miuix-snapshot-migration`, `miuix-glass-mishka-reference`)
 are also maintained in [`.agents/skills/`](.agents/skills/) for forks and contributors.
 For a difficult Codex task, specify the outcome and the smallest proof that

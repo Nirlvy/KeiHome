@@ -203,7 +203,7 @@ python3 scripts/checks.py scripts-stdlib --run  # 標準ライブラリのみの
 | バージョン管理・CI | [バージョンと署名規約](versioning.md) · [GitHub Actions CI](ci.md) |
 | テスト・スクリプト | [テストガイド](testing.md) · [ローカルスクリプト](../scripts/README.md) |
 | 描画仕様・ギャラリー | [追加アイコンギャラリー (5 スタイル)](extra-icons/README.ja.md) · [アイコン描画仕様](icon-rendering-contracts.md) · [MIUIX OS4 / Glass](miuix/README.md) · [静的スコープ仕様](static-scope.md) |
-| Xposed・開発スキル | [libxposed API 102 とホットリロード](libxposed-api102-r8.md) · [再利用可能な開発スキル（DexKit / API 102 / MIUIX OS4 / 端末検証）](../.agents/skills/) |
+| Xposed・開発スキル | [libxposed API 102 とホットリロード](libxposed-api102-r8.md) · [再利用可能な開発スキル（DexKit / API 102 / ARM64 Native Hook / MIUIX OS4 / 端末検証）](../.agents/skills/) |
 | コントリビューション | [貢献ガイド](../CONTRIBUTING.md) · [翻訳ガイド](localization.md) |
 
 ## 問題報告
