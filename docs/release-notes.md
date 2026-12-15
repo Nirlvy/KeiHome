@@ -117,7 +117,7 @@ across the Icon Packs status card, Release Notes, Onboarding Guide, Open-source
 Notices, and Contributors screens. Chinese, English and Japanese use matching
 version entries and feature groupings.
 
-The untagged 1.23.0 entry covers Home 1029 (plus 0339/0343), six appearance
+The untagged 1.23.0 entry covers Home 1029 and 1036 (plus 0339/0343), six appearance
 controls, per-app adaptive icon editing with incremental rebuilds and live
 single-icon reload, grouped Home screen performance subpages, offscreen work,
 icon pack and lock-screen rebuild fixes, notification refresh, Bilibili
@@ -127,7 +127,8 @@ binder recovery and hot-reload hardening, edge-to-edge gesture bar immersion
 plus sheet and Icon Packs hero-card polish, the MIUIX `301cdfcc` snapshot
 upgrade with live Monet theme previews, Gradle 9.9.4, and published
 `libxposed` / contributor skill docs. See the
-[Pandora candidate checks](launcher-1029-release.md).
+[Pandora 1029 candidate checks](launcher-1029-release.md) and the
+[Home 1036 compatibility record](launcher-1036-compatibility.md).
 
 The 1.22.0 entry covers changes since `v1.21.0`, including Home 0338, folder
 glass, dark-mode names and badges, icon storage and masks, import recovery,

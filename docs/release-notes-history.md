@@ -158,7 +158,7 @@ Use `v1.22.0..HEAD` for the full 1.23.0 change history until release.
 This includes the device validation and contributor guidance, Gradle 9.9.4
 and build logic migrations committed before the version prefix changed.
 
-The three localized entries cover Home 1029 (plus 0339/0343) compatibility,
+The three localized entries cover Home 1029 and 1036 (plus 0339/0343) compatibility,
 six appearance controls, per-app adaptive icon editing with incremental
 rebuilds and live single-icon reload, grouped Home screen performance subpages,
 folder and drawer blur, deferred drawer animation, optional carousel
@@ -172,7 +172,8 @@ Monet theme previews, Gradle 9.9.4, and the published `libxposed` 102.0.0
 compatibility matrix and reusable contributor skills. The launcher restart
 loads the native library. Regenerating and applying an icon pack updates its
 resources independently. See
-[Pandora validation](launcher-1029-release.md), the
+[Pandora 1029 validation](launcher-1029-release.md),
+[Home 1036 compatibility](launcher-1036-compatibility.md), the
 [idle measurements](launcher-idle-rendering.md),
 [API 102 hot-reload notes](libxposed-api102-r8.md), and the
 [301cdfcc migration record](miuix/snapshots/miuix-snapshot-301cdfcc.md). Keep
