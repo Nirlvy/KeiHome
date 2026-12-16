@@ -126,6 +126,7 @@ internal fun SystemIconThemeCard(
   runtime: RuntimeStatusUiState,
   activePack: ActiveIconPackSummary = ActiveIconPackSummary(),
   statusBadge: String? = null,
+  statusDetail: String? = null,
   staticAppearanceBadge: String? = null,
   colorOsFallbackCount: Int = 0,
   appliedFallback: SystemIconFallbackManifest? = null,
@@ -325,6 +326,16 @@ internal fun SystemIconThemeCard(
             )
           }
         }
+      }
+
+      if (statusDetail != null) {
+        Text(
+          text = statusDetail,
+          style = MiuixTheme.textStyles.footnote2,
+          color = contentColor.copy(alpha = 0.78f),
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
 
       if (metrics.isNotEmpty()) {

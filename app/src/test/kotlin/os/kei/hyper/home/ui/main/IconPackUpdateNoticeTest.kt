@@ -138,16 +138,42 @@ class IconPackUpdateNoticeTest {
     assertFalse(needs(setOf(alias), emptySet(), customized = setOf(canary.packageName)))
   }
 
-  @Test fun extraDarkChoiceRequiresApplyInBothDirections() {
+  @Test fun extraDarkChoiceRequiresApplyInBothDirectionsWhenInstalledAndIgnoresUninstalledNoOp() {
     val chosen = setOf(ExtraIcon.SCENE.packageName)
+    val sceneTarget = IconPackComponent(ExtraIcon.SCENE.packageName, ExtraIcon.SCENE.activity)
     val applied = source.copy(generation = IconGenerationManifest(
       schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
-      considered = setOf(target.flattened), extraIconPackages = chosen))
-    assertTrue(iconPackNeedsUpdate(pack, source, listOf(target), SystemIconFallback.DEFAULT,
+      considered = setOf(target.flattened, sceneTarget.flattened), extraIconPackages = chosen))
+    val base = source.copy(generation = IconGenerationManifest(
+      schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+      considered = setOf(target.flattened, sceneTarget.flattened)))
+    // Installed ExtraIcon triggers update in both directions (enable & disable).
+    assertTrue(iconPackNeedsUpdate(pack, base, listOf(target, sceneTarget), SystemIconFallback.DEFAULT,
       emptySet(), extraIconPackages = chosen))
-    assertFalse(iconPackNeedsUpdate(pack, applied, listOf(target), SystemIconFallback.DEFAULT,
+    assertFalse(iconPackNeedsUpdate(pack, applied, listOf(target, sceneTarget), SystemIconFallback.DEFAULT,
       emptySet(), extraIconPackages = chosen))
-    assertTrue(iconPackNeedsUpdate(pack, applied, listOf(target), SystemIconFallback.DEFAULT, emptySet()))
+    assertTrue(iconPackNeedsUpdate(pack, applied, listOf(target, sceneTarget), SystemIconFallback.DEFAULT, emptySet()))
+
+    // Uninstalled ExtraIcon not applied in the archive is a no-op until the app is installed.
+    assertFalse(iconPackNeedsUpdate(pack, base, listOf(target), SystemIconFallback.DEFAULT,
+      emptySet(), extraIconPackages = chosen))
+    assertFalse(iconPackNeedsUpdate(pack, applied, listOf(target), SystemIconFallback.DEFAULT, emptySet()))
+    // Once the user later installs the already-opted-in ExtraIcon app, new coverage is detected.
+    val preEnabled = source.copy(generation = IconGenerationManifest(
+      schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+      considered = setOf(target.flattened),
+      extraIconPackages = chosen,
+    ))
+    val afterInstall = assessIconPackUpdate(
+      pack = pack,
+      source = preEnabled,
+      targets = listOf(target, sceneTarget),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      extraIconPackages = chosen,
+    )
+    assertTrue(afterInstall.updateNeeded)
+    assertEquals(1, afterInstall.newCoverageCount)
   }
 
   @Test fun layeredExtraArtworkRequestsAnUpdateOnlyForSelectedEligibleApps() {
@@ -328,12 +354,17 @@ class IconPackUpdateNoticeTest {
     assertEquals(7, legacy.schemaVersion)
     for (generation in listOf(null, legacy)) {
       for (names in listOf(setOf(target.packageName), null)) {
-        val applied = source.copy(nativeNames = names, generation = generation)
+        val applied = source.copy(
+          nativeNames = names,
+          generation = generation,
+          systemFallback = SystemIconFallbackManifest(SystemIconFallback.DEFAULT, emptySet(), colorOsFallback = false),
+        )
         assertFalse(iconPackNeedsUpdate(pack, applied, listOf(target), SystemIconFallback.DEFAULT,
           emptySet(), recommendedMappings =
             if (generation == null) RecommendedIconMappings() else RecommendedIconMappings.LEGACY))
         val previous = generation?.recommendedMappings ?: RecommendedIconMappings()
-        for (bits in (0..7).filter { it != (previous.bits and 7) }) {
+        // Without ColorOS fallback, bits 1 (telegram) & 2 (phone) trigger updates, while bit 0 (colorOsThemeStores) is a no-op.
+        for (bits in listOf(2, 4, 6).filter { (it and 6) != (previous.bits and 6) }) {
           val selected = RecommendedIconMappings.fromBits(bits)
           assertTrue(iconPackNeedsUpdate(pack, applied, listOf(target), SystemIconFallback.DEFAULT,
             emptySet(), recommendedMappings = selected))
@@ -344,6 +375,43 @@ class IconPackUpdateNoticeTest {
         }
       }
     }
+    // With ColorOS fallback enabled, toggling colorOsThemeStores triggers an update.
+    val withColorOs = source.copy(
+      nativeNames = setOf(target.packageName),
+      systemFallback = SystemIconFallbackManifest(SystemIconFallback.DEFAULT, emptySet(), colorOsFallback = true),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        recommendedMappings = RecommendedIconMappings(colorOsThemeStores = true),
+      ),
+    )
+    assertTrue(iconPackNeedsUpdate(
+      pack = pack,
+      source = withColorOs,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      colorOsForOtherPacks = true,
+      recommendedMappings = RecommendedIconMappings(colorOsThemeStores = false),
+    ))
+    // Without ColorOS pack or ColorOS fallback, toggling colorOsThemeStores alone is a no-op.
+    val nonColorOs = source.copy(
+      nativeNames = setOf(target.packageName),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        recommendedMappings = RecommendedIconMappings(colorOsThemeStores = true),
+      ),
+    )
+    assertFalse(iconPackNeedsUpdate(
+      pack = pack,
+      source = nonColorOs,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      colorOsForOtherPacks = false,
+      recommendedMappings = RecommendedIconMappings(colorOsThemeStores = false),
+    ))
   }
 
   @Test fun matchingDisabledTelegramSettingDoesNotTurnNewChannelIntoAnUpdateTask() {
@@ -996,5 +1064,210 @@ class IconPackUpdateNoticeTest {
       colorOsForOtherPacks = true,
       colorOsFallback = colorOsFallback,
     ))
+  }
+
+  @Test fun darkAppearanceWithDarkDimmingConvergesWithoutLoopAndTracksAppearanceChanges() {
+    val builtDark = source.copy(
+      nativeNames = setOf(target.packageName),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        darkIconDimming = false, // Export suppresses dark dimming when appearance == DARK
+        sourceAppearance = os.kei.hyper.home.data.IconPackAppearance.DARK,
+      ),
+    )
+    val converged = assessIconPackUpdate(
+      pack = pack,
+      source = builtDark,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      appearance = os.kei.hyper.home.data.IconPackAppearance.DARK,
+      darkIconDimming = true,
+    )
+    assertFalse("DARK + darkIconDimming must not loop: ${converged.diagnosticSummary()}", converged.updateNeeded)
+
+    val switchedToSystem = assessIconPackUpdate(
+      pack = pack,
+      source = builtDark,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      appearance = os.kei.hyper.home.data.IconPackAppearance.SYSTEM,
+      darkIconDimming = false,
+    )
+    assertTrue(switchedToSystem.updateNeeded)
+    assertTrue(IconPackUpdateSetting.APPEARANCE in switchedToSystem.settingsChanged)
+  }
+
+  @Test fun preservedForeignForkWithoutBareArchiveAliasDoesNotCauseUpdateLoop() {
+    val forkAlias = "org.telegram.messenger.DefaultIcon"
+    val fork = IconPackComponent("xyz.nextalone.nnngram", forkAlias)
+    val withoutBareAlias = source.copy(
+      nativeNames = setOf(target.packageName),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        preservedIconPackages = setOf(fork.packageName),
+      ),
+    )
+    val clean = assessIconPackUpdate(
+      pack = pack,
+      source = withoutBareAlias,
+      targets = listOf(target, fork),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      preservedPackages = setOf(fork.packageName),
+    )
+    assertFalse("Preserved fork without bare alias in archive must not loop: ${clean.diagnosticSummary()}", clean.updateNeeded)
+
+    val withBareAlias = withoutBareAlias.copy(nativeNames = setOf(target.packageName, forkAlias))
+    val needsShield = assessIconPackUpdate(
+      pack = pack,
+      source = withBareAlias,
+      targets = listOf(target, fork),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      preservedPackages = setOf(fork.packageName),
+    )
+    assertTrue(needsShield.updateNeeded)
+    assertTrue(needsShield.reasons.any { it is IconPackUpdateReason.ForeignShieldMissing })
+  }
+
+  @Test fun staticAppearanceUsesExactManifestFlattenableFlagAndIgnoresUnknownRuntimeMode() {
+    val noSelectors = source.copy(
+      nativeNames = setOf(target.packageName),
+      resourceFormats = mapOf(target.packageName to IconResourceFormat.DAY_NIGHT_MAML),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        flattenableSelectors = false,
+      ),
+    )
+    assertFalse(assessIconPackUpdate(
+      pack = pack,
+      source = noSelectors,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      staticAppearanceIcons = true,
+      staticAppearanceMode = os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.NONE,
+    ).updateNeeded)
+
+    val withSelectors = noSelectors.copy(
+      generation = noSelectors.generation!!.copy(flattenableSelectors = true),
+    )
+    assertFalse(assessIconPackUpdate(
+      pack = pack,
+      source = withSelectors,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      staticAppearanceIcons = true,
+      staticAppearanceMode = os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.UNKNOWN,
+    ).updateNeeded)
+
+    val missingStatic = assessIconPackUpdate(
+      pack = pack,
+      source = withSelectors,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      staticAppearanceIcons = true,
+      staticAppearanceMode = os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.NONE,
+    )
+    assertTrue(IconPackUpdateSetting.STATIC_APPEARANCE in missingStatic.settingsChanged)
+  }
+
+  @Test fun fallbackChangeNeverMarksInstalledSourceUpdatedAndDynamicIdleRateRespectsLayerPrograms() {
+    val builtDefault = IconBuildInventory.sourceIdentity(
+      pack.copy(id = SystemIconFallback.DEFAULT.sourceId(pack.id)),
+    )
+    val applied = source.copy(
+      nativeNames = setOf(target.packageName),
+      buildSource = builtDefault,
+      systemFallback = SystemIconFallbackManifest(SystemIconFallback.DEFAULT, emptySet()),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        hasDynamicLayerPrograms = false,
+      ),
+    )
+    assertFalse(iconPackSourceUpdated(pack, applied, SystemIconFallback.CLASSIC))
+    val fallbackChanged = assessIconPackUpdate(
+      pack = pack,
+      source = applied,
+      targets = listOf(target),
+      fallback = SystemIconFallback.CLASSIC,
+      systemPackages = emptySet(),
+    )
+    assertFalse(fallbackChanged.sourceUpdated)
+    assertTrue(IconPackUpdateSetting.SYSTEM_FALLBACK in fallbackChanged.settingsChanged)
+
+    // Toggling dynamicIconIdleRate when archive has no dynamic layer programs is a no-op.
+    val idleNoOp = assessIconPackUpdate(
+      pack = pack,
+      source = applied,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      dynamicIconIdleRate = true,
+    )
+    assertFalse(idleNoOp.updateNeeded)
+
+    // When archive has dynamic layer programs, toggling dynamicIconIdleRate requests an update.
+    val withLayers = applied.copy(generation = applied.generation!!.copy(hasDynamicLayerPrograms = true))
+    val idleNeeded = assessIconPackUpdate(
+      pack = pack,
+      source = withLayers,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      dynamicIconIdleRate = true,
+    )
+    assertTrue(IconPackUpdateSetting.DYNAMIC_IDLE_RATE in idleNeeded.settingsChanged)
+  }
+
+  @Test fun uninstalledNativeAdaptationNoneIgnoredAndMonetUncoveredNewInstallDetected() {
+    val uninstalledKey = "com.removed.app/com.removed.app.Main"
+    val applied = source.copy(
+      nativeNames = setOf(target.packageName),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(target.flattened),
+        nativeAdaptations = mapOf(uninstalledKey to "a".repeat(64)),
+        monetUnadaptedIcons = true,
+      ),
+    )
+    assertFalse(assessIconPackUpdate(
+      pack = pack,
+      source = applied,
+      targets = listOf(target),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      nativeAdaptations = mapOf(uninstalledKey to "none"),
+      monetUnadaptedIcons = true,
+    ).updateNeeded)
+
+    val brandNewApp = IconPackComponent("com.brandnew.uncovered", "com.brandnew.uncovered.Main")
+    val monetNewInstall = assessIconPackUpdate(
+      pack = pack,
+      source = applied,
+      targets = listOf(target, brandNewApp),
+      fallback = SystemIconFallback.DEFAULT,
+      systemPackages = emptySet(),
+      monetUnadaptedIcons = true,
+    )
+    assertTrue(monetNewInstall.updateNeeded)
+    assertEquals(1, monetNewInstall.newCoverageCount)
+  }
+
+  @Test fun resolvePackIncludePaletteHandlesColorOsInspirationUniformly() {
+    val inspiration = pack.copy(id = "coloros:inspiration:SYSTEM:deadbeef", colorOsProfile = null)
+    val classic = pack.copy(id = "coloros:classic:SYSTEM:deadbeef", colorOsProfile = null)
+    assertTrue(resolvePackIncludePalette(inspiration, activeLocalId = null, colorOsComponents = emptyMap()))
+    assertFalse(resolvePackIncludePalette(classic, activeLocalId = null, colorOsComponents = emptyMap()))
+    assertTrue(resolvePackIncludePalette(classic, activeLocalId = "local-1", colorOsComponents = mapOf("local-1" to true)))
+    assertTrue(resolvePackIncludePalette(pack, activeLocalId = null, colorOsComponents = emptyMap()))
   }
 }

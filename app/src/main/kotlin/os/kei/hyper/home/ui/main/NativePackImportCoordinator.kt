@@ -45,6 +45,7 @@ import os.kei.hyper.home.iconpack.IconPackScanResult
 import os.kei.hyper.home.iconpack.IconPackSource
 import os.kei.hyper.home.iconpack.effectiveDarkIconDimming
 import os.kei.hyper.home.iconpack.effectiveStaticAppearanceEnabled
+import os.kei.hyper.home.iconpack.resolvePackIncludePalette
 import os.kei.hyper.home.iconpack.resolvedPackAppearance
 import os.kei.hyper.home.iconpack.apple.AppleIconRepository
 import os.kei.hyper.home.iconpack.resolveBuiltinIconPack
@@ -673,7 +674,7 @@ internal class NativePackImportCoordinator(
     } else null
     importNativeIconPack(
       pack,
-      includePalette = !colorOs || preferences.state.value.colorOsComponents[active] == true,
+      includePalette = resolvePackIncludePalette(pack, active, preferences.state.value.colorOsComponents),
       appearanceOverride = appearance,
       editRefresh = editRefresh,
     )

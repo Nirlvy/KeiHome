@@ -242,6 +242,16 @@ internal fun currentIconPackSource(
       } else byLegacy.id
       return byLegacy.copy(id = resolvedId, displayName = title ?: byLegacy.displayName)
     }
+    // Regenerating a standalone Perfect Icons ZIP replaces its SHA-256 while keeping the same
+    // producer and display title. Rebind tracking to the latest copy so updates stay discoverable.
+    if (title != null && id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }) {
+      val regeneratedPerfect = state.packs.map { it.pack }.singleOrNull { candidate ->
+        (candidate.source as? IconPackSource.Imported)?.record?.generatedBy ==
+          os.kei.hyper.home.iconpack.GeneratedPackProducer.PERFECT &&
+          candidate.displayName == title
+      }
+      if (regeneratedPerfect != null) return regeneratedPerfect
+    }
     // Built-in bytes (and thus their store hash) change when new OEM mappings ship.
     // Recover only the exact known style/appearance/ART title; never substitute an APK.
     val fields = base.split(':', limit = 4)

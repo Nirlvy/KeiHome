@@ -157,3 +157,64 @@ internal fun activePackSourceIcon(
     else -> MiuixIcons.Symbol.Theme.toCachedImageVector()
   }
 }
+
+@Composable
+internal fun formatIconPackUpdateReason(
+  assessment: IconPackUpdateAssessment,
+  maxReasons: Int = 2,
+): String? {
+  if (!assessment.updateNeeded) return null
+  val parts = assessment.reasons.take(maxReasons.coerceAtLeast(1)).map { reason ->
+    when (reason) {
+      IconPackUpdateReason.InstalledSourceUpdated -> stringResource(R.string.pack_source_updated_short)
+      IconPackUpdateReason.SourceIdentityChanged -> stringResource(R.string.pack_update_reason_source_changed)
+      is IconPackUpdateReason.PerfectFallbackUpdated ->
+        stringResource(R.string.pack_update_reason_perfect_updated, reason.style)
+      is IconPackUpdateReason.NewCoverageAvailable ->
+        stringResource(R.string.pack_update_reason_new_coverage, reason.count)
+      is IconPackUpdateReason.SettingsChanged -> {
+        val separator = stringResource(R.string.pack_update_reason_settings_separator)
+        val labels = reason.settings.map { iconPackUpdateSettingLabel(it) }
+        if (labels.size <= 2) {
+          stringResource(R.string.pack_update_reason_settings_changed, labels.joinToString(separator))
+        } else {
+          stringResource(
+            R.string.pack_update_reason_settings_more,
+            labels.take(2).joinToString(separator),
+            labels.size,
+          )
+        }
+      }
+      is IconPackUpdateReason.ActiveLauncherChanged ->
+        stringResource(R.string.pack_update_reason_launcher_changed, reason.packages.size)
+      is IconPackUpdateReason.NativeAdaptationChanged ->
+        stringResource(R.string.pack_update_reason_native_changed, reason.packages.size)
+      is IconPackUpdateReason.ForeignShieldMissing ->
+        stringResource(R.string.pack_update_reason_foreign_shield, reason.packages.size)
+      is IconPackUpdateReason.FormatUpgrade -> stringResource(R.string.pack_update_reason_format_upgrade)
+    }
+  }
+  return parts.joinToString(" · ").takeIf { it.isNotEmpty() }
+}
+
+@Composable
+private fun iconPackUpdateSettingLabel(setting: IconPackUpdateSetting): String = stringResource(
+  when (setting) {
+    IconPackUpdateSetting.APPEARANCE -> R.string.pack_update_setting_appearance
+    IconPackUpdateSetting.SYSTEM_FALLBACK -> R.string.pack_update_setting_system_fallback
+    IconPackUpdateSetting.COLOR_OS_FALLBACK -> R.string.pack_update_setting_coloros_fallback
+    IconPackUpdateSetting.NAME_MATCHING -> R.string.pack_update_setting_name_matching
+    IconPackUpdateSetting.INSTALLED_ONLY -> R.string.pack_update_setting_installed_only
+    IconPackUpdateSetting.ICON_MASK -> R.string.pack_update_setting_icon_mask
+    IconPackUpdateSetting.PRESERVED_ICONS -> R.string.pack_update_setting_preserved_icons
+    IconPackUpdateSetting.CUSTOM_ICONS -> R.string.pack_update_setting_custom_icons
+    IconPackUpdateSetting.EXTRA_ICONS -> R.string.pack_update_setting_extra_icons
+    IconPackUpdateSetting.EXTRA_ICON_STYLE -> R.string.pack_update_setting_extra_icon_style
+    IconPackUpdateSetting.RECOMMENDED_MAPPINGS -> R.string.pack_update_setting_recommended_mappings
+    IconPackUpdateSetting.DARK_ICON_DIMMING -> R.string.pack_update_setting_dark_dimming
+    IconPackUpdateSetting.MONET_FALLBACK -> R.string.pack_update_setting_monet_fallback
+    IconPackUpdateSetting.MONET_PADDING -> R.string.pack_update_setting_monet_padding
+    IconPackUpdateSetting.DYNAMIC_IDLE_RATE -> R.string.pack_update_setting_dynamic_idle_rate
+    IconPackUpdateSetting.STATIC_APPEARANCE -> R.string.pack_update_setting_static_appearance
+  },
+)

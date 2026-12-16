@@ -413,7 +413,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     runtimeThemeKey = runtime.map { it.report?.iconTheme?.let { t -> t.localId to t.title } },
     staticAppearanceMode = runtime.map {
       it.report?.iconTheme?.staticAppearanceMode
-        ?: os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.NONE
+        ?: os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.UNKNOWN
     },
     resolveActivePack = { packImportCoordinator.currentFallbackSource() },
     backend = AndroidCompletionProbeBackend(
@@ -423,8 +423,23 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
       nativeIconAdaptations = nativeIconAdaptations,
       launcherIconTargets = ::launcherIconTargets,
     ),
+    onAssessmentChanged = { assessment ->
+      val summary = assessment.diagnosticSummary()
+      android.util.Log.i("KeiHomePackUpdate", "Active icon pack assessment: $summary")
+      if (assessment.updateNeeded) {
+        viewModelScope.launch(Dispatchers.IO) {
+          os.kei.hyper.home.status.AppLogStore.record(
+            application,
+            os.kei.hyper.home.status.AppLogStore.Level.INFO,
+            "Icon pack update needed: $summary",
+          )
+        }
+      }
+    },
   )
 
+  val iconPackUpdateAssessment: StateFlow<IconPackUpdateAssessment>
+    get() = completionProbeCoordinator.iconPackUpdateAssessment
   val iconPackUpdateNeeded: StateFlow<Boolean> get() = completionProbeCoordinator.iconPackUpdateNeeded
   val activeInstalledPackUpdated: StateFlow<Boolean> get() = completionProbeCoordinator.activeInstalledPackUpdated
   val currentPackBuildFingerprint: StateFlow<String?> get() = completionProbeCoordinator.currentPackBuildFingerprint
