@@ -95,6 +95,7 @@ does not automatically run navigation, color editing or native tests.
 | Pack filters and Perfect resource/preview ordering | `list-menus` |
 | Recommended mapping rules, update identity and UI generation | `recommended-mappings`; `ui-recommended-mappings` for switches, navigation and device exports |
 | Preserved packages, Telegram channels and provenance | `icon-preservation`; `ui-preserved-icons` and `telegram-icons-device` for UI and device exports |
+| [Adaptive edits and applied icon identity](single-icon-refresh.md) | `icon-publication` covers incremental archives, provenance and [return from keyguard](static-appearance-icons.md#returning-from-keyguard-on-home-1029). Supply the three archive fixtures for the full byte comparison. |
 | Shared resolver precedence, viewport geometry and foreign classes | `icon-precedence` |
 | Installed/imported pack previews, cache identity and Monet parity | `icon-preview-device` |
 | Apple automatic matching, system presets and dual-activity selection | `apple-matching`; `apple-matching-device` for persisted history and cached retries |

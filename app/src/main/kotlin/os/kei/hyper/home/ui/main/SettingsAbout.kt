@@ -7,12 +7,10 @@ import android.content.ClipboardManager
 import android.os.Process
 import android.os.Build
 import android.os.UserManager
-import java.io.File
-import java.util.zip.ZipFile
+import android.system.Os
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,18 +21,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -60,8 +55,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import os.kei.hyper.home.MainActivity
 import os.kei.hyper.home.BuildConfig
 import os.kei.hyper.home.R
@@ -97,21 +90,22 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 internal fun AboutScreen(model: HomeViewModel, onBack: () -> Unit, onOpenNotices: () -> Unit,
-  onOpenContributors: () -> Unit,
-  focusEnvironment: Boolean = false) {
+  onOpenContributors: () -> Unit, onOpenEnvironment: () -> Unit) {
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   val aboutScroll = rememberScrollState()
   var heroHeightPx by remember { mutableIntStateOf(0) }
+  var overscrollOffset by remember { mutableFloatStateOf(0f) }
   val scrollProgress: () -> Float = {
     if (heroHeightPx > 0) (aboutScroll.value.toFloat() / heroHeightPx).coerceIn(0f, 1f) else 0f
   }
@@ -122,23 +116,11 @@ internal fun AboutScreen(model: HomeViewModel, onBack: () -> Unit, onOpenNotices
     derivedStateOf { heroHeightPx > 0 && aboutScroll.value >= heroHeightPx }
   }
   val contentScrolled by remember {
-    derivedStateOf { aboutScroll.canScrollBackward }
+    derivedStateOf { aboutScroll.canScrollBackward || overscrollOffset < -1f }
   }
   val deviceEnvironment by model.deviceEnvironment.collectAsStateWithLifecycle()
   val titleAlpha = animateFloatAsState(if (titleVisible) 1f else 0f, tween(200), label = "About title")
   val barBgAlpha = animateFloatAsState(if (heroCollapsed) 1f else 0f, tween(200), label = "About bar bg")
-  LaunchedEffect(focusEnvironment) {
-    if (focusEnvironment) {
-      snapshotFlow { deviceEnvironment != null && aboutScroll.maxValue != Int.MAX_VALUE }
-        .first { it }
-      androidx.compose.runtime.withFrameNanos { }
-      aboutScroll.animateScrollTo(aboutScroll.maxValue)
-      // If os4ContentSize() finishes expanding after the first scroll, settle to the final bottom.
-      if (aboutScroll.value < aboutScroll.maxValue) {
-        aboutScroll.animateScrollTo(aboutScroll.maxValue)
-      }
-    }
-  }
   LaunchedEffect(model, lifecycle) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.observeCurrentIconAppearance() }
   }
@@ -181,18 +163,22 @@ internal fun AboutScreen(model: HomeViewModel, onBack: () -> Unit, onOpenNotices
         Column(
           Modifier.fillMaxSize().testTag("about.scroll")
             .then(if (hapticEnabled) Modifier.scrollEndHaptic() else Modifier)
-            .overScrollVertical()
+            .overScrollVertical(onOffsetChanged = { overscrollOffset = it })
             .verticalScroll(aboutScroll, overscrollEffect = null)
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = insets.calculateTopPadding()),
+            .padding(
+              start = 16.dp,
+              end = 16.dp,
+              top = insets.calculateTopPadding(),
+              bottom = insets.calculateBottomPadding(),
+            ),
         ) {
           Box(Modifier.fillMaxWidth().height(heroHeight).onSizeChanged { heroHeightPx = it.height },
             contentAlignment = Alignment.Center) { AboutHero(model, scrollProgress = scrollProgress) }
           AboutLinks(showSource = true, showNotices = true, onOpenNotices = onOpenNotices,
             onOpenContributors = onOpenContributors, onBackground = true)
           Spacer(Modifier.height(12.dp))
-          AboutDetails(deviceEnvironment)
-          Spacer(Modifier.height(if (focusEnvironment) 96.dp else 32.dp))
+          AboutEnvironmentEntry(deviceEnvironment, onOpenEnvironment)
+          Spacer(Modifier.height(32.dp))
         }
       }
     }
@@ -263,8 +249,8 @@ private fun AboutAppIcon(model: HomeViewModel) {
   val colors = remember(monet.snapshot) { previewColors(monet.snapshot) }
   CurrentAppearanceIcon(previews, monet.snapshot?.monochrome?.enabled == true, colors, Modifier.size(96.dp)) {
     Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null,
-      modifier = Modifier.size(96.dp).squircleClip(25.dp)
-        .background(androidx.compose.ui.res.colorResource(R.color.ic_launcher_background)))
+      modifier = Modifier.size(96.dp)
+        .squircleSurface(androidx.compose.ui.res.colorResource(R.color.ic_launcher_background), 25.dp))
   }
 }
 
@@ -362,86 +348,77 @@ internal fun AboutLinks(showSource: Boolean, showNotices: Boolean, onOpenNotices
 }
 
 @Composable
-private fun AboutDetails(deviceEnvironment: AboutDeviceDetails? = null) {
-  val details = deviceEnvironment ?: AboutDeviceDetails(Build.MODEL, null, null, null)
+private fun AboutEnvironmentEntry(
+  deviceEnvironment: AboutDeviceDetails?,
+  onOpenEnvironment: () -> Unit,
+) {
+  val summary = remember(deviceEnvironment) {
+    val system = Build.VERSION.INCREMENTAL
+      .substringBeforeLast('.', Build.VERSION.INCREMENTAL)
+      .takeIf(String::isNotBlank)
+    val launcher = deviceEnvironment?.launcherVersion?.let(::compactLauncherVersion)?.replace(' ', '\u00A0')
+    val compact = listOfNotNull(system, launcher).joinToString(" · ")
+    compact.ifBlank { deviceEnvironment?.marketName?.takeIf(String::isNotBlank) ?: Build.MODEL }
+  }.ifBlank { stringResource(R.string.environment_details_entry_fallback) }
+  val press = rememberOs4PressSource()
   GlassCard(Modifier.fillMaxWidth().os4ContentSize(), insideMargin = PaddingValues(0.dp)) {
-    BasicComponent(title = stringResource(R.string.polish_about_device), endActions = {
-      Column(horizontalAlignment = Alignment.End) {
-        AboutDetailValue(details.marketName)
-        Text(listOf(Build.DEVICE, Build.MODEL).distinct().joinToString(" · "),
-          style = MiuixTheme.textStyles.footnote2,
-          color = MiuixTheme.colorScheme.onSurfaceSecondary,
-          maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
-    })
-    Os4InsetDivider(start = 16.dp)
-    BasicComponent(title = stringResource(R.string.polish_about_system),
-      endActions = {
-        Column(horizontalAlignment = Alignment.End) {
-          AboutDetailValue(Build.VERSION.INCREMENTAL)
-          Text("Android ${Build.VERSION.RELEASE}", style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      })
-    Os4InsetDivider(start = 16.dp)
-    BasicComponent(title = stringResource(R.string.polish_about_launcher),
-      endActions = {
-        val version = details.launcherVersion ?: stringResource(R.string.polish_about_unavailable)
-        val split = version.indexOf('-', (version.length / 2).coerceAtLeast(0))
-        Column(horizontalAlignment = Alignment.End) {
-          AboutDetailValue(if (split > 0) version.substring(0, split) else version)
-          if (split > 0) Text(version.substring(split + 1), style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceSecondary,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      })
-    details.rustVersion?.takeIf(String::isNotBlank)?.let { version ->
-      Os4InsetDivider(start = 16.dp)
-      BasicComponent(
-        title = stringResource(R.string.polish_about_rust),
-        endActions = { AboutDetailValue(version) },
-      )
-    }
-    details.flutterVersion?.takeIf(String::isNotBlank)?.let { version ->
-      Os4InsetDivider(start = 16.dp)
-      BasicComponent(
-        title = stringResource(R.string.polish_about_flutter),
-        endActions = { AboutDetailValue(version) },
-      )
-    }
+    BasicComponent(
+      title = stringResource(R.string.environment_details_title),
+      summary = summary,
+      insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+      onClick = onOpenEnvironment,
+      interactionSource = press,
+      modifier = Modifier.glassPress(press).testTag("about.environment"),
+      startAction = {
+        Os4IconBadge(
+          icon = MiuixIcons.Symbol.MyDevice.toCachedImageVector(),
+          tint = Os4BadgePalette.Purple,
+          size = 32.dp,
+          cornerRadius = 9.dp,
+          iconSize = 17.dp,
+        )
+      },
+      endActions = { Os4TrailingChevron() },
+    )
   }
 }
 
-internal data class AboutDeviceDetails(val marketName: String, val launcherVersion: String?,
-  val rustVersion: String?, val flutterVersion: String?)
+internal data class AboutDeviceDetails(
+  val marketName: String,
+  val launcherVersion: String?,
+  val rustVersion: String?,
+  val launcherBuild: LauncherBuildVersions = LauncherBuildVersions(),
+  val launcherVersionCode: Long? = null,
+  val launcherMinSdk: Int? = null,
+  val launcherTargetSdk: Int? = null,
+  val launcherCompileSdk: Int? = null,
+  val securityPatch: String? = null,
+  val kernelVersion: String? = null,
+  val systemRuntime: SystemRuntimeVersions = SystemRuntimeVersions(),
+)
 
 internal fun loadAboutDeviceDetails(context: android.content.Context): AboutDeviceDetails {
   val launcher = runCatching { context.packageManager.getPackageInfo("com.miui.home", 0) }.getOrNull()
-  return AboutDeviceDetails(systemProperty("ro.product.marketname").ifBlank { Build.MODEL },
-    launcher?.versionName, systemProperty("rust.runtime_version"),
-    launcher?.applicationInfo?.sourceDir?.let(::launcherFlutterVersion))
+  val appInfo = launcher?.applicationInfo
+  val kernel = systemProperty("ro.kernel.version").ifBlank {
+    runCatching { Os.uname().release.substringBefore('-') }.getOrDefault("")
+  }.ifBlank { null }
+  return AboutDeviceDetails(
+    marketName = systemProperty("ro.product.marketname").ifBlank { Build.MODEL },
+    launcherVersion = launcher?.versionName,
+    rustVersion = systemProperty("rust.runtime_version").ifBlank { null },
+    launcherBuild = appInfo?.sourceDir?.let(LauncherBuildVersions::read) ?: LauncherBuildVersions(),
+    launcherVersionCode = launcher?.longVersionCode,
+    launcherMinSdk = appInfo?.minSdkVersion?.takeIf { it > 0 },
+    launcherTargetSdk = appInfo?.targetSdkVersion?.takeIf { it > 0 },
+    launcherCompileSdk = appInfo?.compileSdkVersion?.takeIf { it > 0 },
+    securityPatch = Build.VERSION.SECURITY_PATCH.takeIf(String::isNotBlank),
+    kernelVersion = kernel,
+    systemRuntime = SystemRuntimeVersions.read(),
+  )
 }
 
 private fun systemProperty(key: String): String = runCatching {
   val property = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
   (property.invoke(null, key) as? String)?.trim().orEmpty()
 }.getOrDefault("")
-
-/** The installed launcher's own build asset, read as data without loading its code. */
-private fun launcherFlutterVersion(path: String): String? = runCatching {
-  ZipFile(File(path)).use { zip ->
-    val entry = zip.getEntry("assets/flutter_assets/assets/debug/flutter-version.txt")
-      ?: return@use null
-    if (entry.size !in 1..128) return@use null
-    val value = zip.getInputStream(entry).use { it.readNBytes(129) }.decodeToString().trim()
-    value.takeIf { it.length in 1..80 && it.matches(Regex("[A-Za-z0-9][A-Za-z0-9.+_-]*")) }
-  }
-}.getOrNull()
-
-@Composable
-private fun AboutDetailValue(value: String) {
-  Text(value, style = MiuixTheme.textStyles.body2,
-    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-    maxLines = 1, overflow = TextOverflow.Ellipsis)
-}

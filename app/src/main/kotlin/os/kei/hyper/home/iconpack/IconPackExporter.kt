@@ -833,14 +833,30 @@ internal class IconPackExporter(private val context: Context, private val limits
       val sizes = alias.paths.values.map { overlay.entrySize(it) ?: -1L }
       if (sizes.any { it < 0 || it > limits.maxEntryBytes || it > budget } ||
         sizes.sum() > budget - copied) continue
+      val manifests = linkedMapOf<String, ByteArray>()
+      var total = sizes.sum()
+      for ((destination, source) in alias.paths) {
+        if (!alias.movesLottie(destination)) continue
+        val original = requireNotNull(overlay.read(source, limits.maxEntryBytes.toInt(), check))
+        val rewritten = CustomIconResources.rekey(source, original, alias.target.packageName, alias.name).second
+        if (!original.contentEquals(rewritten)) {
+          manifests[destination] = rewritten
+          total += rewritten.size - original.size
+        }
+      }
+      if (total > budget - copied || manifests.values.any { it.size > limits.maxXmlBytes }) continue
       var aliasCopied = false
       for ((destination, source) in alias.paths) {
-        if (overlay.putAlias(destination, source, limits.maxEntryBytes.toInt(), check)) {
+        val manifest = manifests[destination]
+        if (manifest != null) {
+          overlay.putInMemory(destination, manifest)
+          aliasCopied = true
+        } else if (overlay.putAlias(destination, source, limits.maxEntryBytes.toInt(), check)) {
           aliasCopied = true
         }
       }
       if (aliasCopied) addedAliases[alias.name] = alias.target.packageName
-      copied += sizes.sum()
+      copied += total
     }
     return addedAliases
   }
@@ -932,18 +948,19 @@ internal class IconPackExporter(private val context: Context, private val limits
     }
     require(previous == null || previous.style == manifestStyle) { "Use the original pack to change a generated fallback" }
     // The outer export already expanded offline targets and resolved their ownership.
-    val overlayPaths = overlay.paths().asSequence()
-    val outerLegacy = NativeIconShapeConfig.hasLegacyStyle(overlayPaths)
-    val outerConfig = if (outerLegacy) null else overlay.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES, check)
-    val outerMaskPath = NativeIconShapeConfig.fullMask(outerConfig)
+    val outerConfig = overlay.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES, check)
+      ?: if (NativeIconShapeConfig.PATH in overlay.paths()) byteArrayOf() else null
+    val outerLegacy = NativeIconShapeConfig.usesLegacyStyle(overlay.paths(), outerConfig)
+    val effectivePolicy = maskPolicy ?: IconMaskPolicy.snapshot(context)
+    val effectiveMaskPath = NativeIconShapeConfig.fullMask(effectivePolicy.complete(outerConfig, outerLegacy))
     val fallbackPolicy = when {
       outerLegacy -> IconMaskPolicy.original()
-      outerMaskPath != null -> {
-        val digest = MessageDigest.getInstance("SHA-256").digest(outerMaskPath.toByteArray(Charsets.UTF_8))
+      effectiveMaskPath != null -> {
+        val digest = MessageDigest.getInstance("SHA-256").digest(effectiveMaskPath.toByteArray(Charsets.UTF_8))
           .joinToString("") { "%02x".format(it) }
-        IconMaskPolicy(IconMaskMode.CUSTOM, CustomIconMask(outerMaskPath, "archive", digest))
+        IconMaskPolicy(IconMaskMode.CUSTOM, CustomIconMask(effectiveMaskPath, "archive", digest))
       }
-      else -> maskPolicy ?: IconMaskPolicy.snapshot(context)
+      else -> effectivePolicy
     }
     val day = export(fallback, missing, false, size, style, installedOnly = true,
       maskPolicy = fallbackPolicy, preservedPackages = preservedPackages, recommendedMappings = recommendedMappings,
@@ -1034,9 +1051,10 @@ internal class IconPackExporter(private val context: Context, private val limits
     val renderer = preopenedRenderer ?: requireNotNull(ownedRenderer)
     try {
       val config = overlay.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES, check)
+        ?: if (NativeIconShapeConfig.PATH in overlay.paths()) byteArrayOf() else null
       val shape = (maskPolicy ?: IconMaskPolicy.snapshot(context)).resolve(
         config,
-        NativeIconShapeConfig.hasLegacyStyle(overlay.paths().asSequence()),
+        NativeIconShapeConfig.usesLegacyStyle(overlay.paths(), config),
       )
       val previous = overlay.read(SystemIconFallbackManifest.PATH, SystemIconFallbackManifest.MAX_BYTES, check)
         ?.let(SystemIconFallbackManifest::decode)

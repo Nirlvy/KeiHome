@@ -15,7 +15,7 @@
     <string name="custom_icons_choose_pack">选择图标包</string>
     <string name="custom_icons_choose_icon">选择图标</string>
     <string name="custom_icons_search">搜索</string>
-    <string name="custom_icons_reapply">修改后，请重新应用当前图标包使设置生效。</string>
+    <string name="custom_icons_reapply">请重新应用图标包，桌面、状态栏和通知中心的图标才会更新。</string>
     <string name="custom_icons_remove">移除自定义</string>
     <string name="custom_icons_empty">还没有自定义图标，切换到“未自定义”即可选择应用。</string>
     <string name="custom_icons_count">%1$d 个图标</string>

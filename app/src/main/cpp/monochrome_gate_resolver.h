@@ -24,6 +24,8 @@ struct MonochromeGatePatch {
     uint32_t replacement_instruction;
 };
 
+class IndexedArm64Image;
+
 // Setup-time, read-only, bounded structural resolution. No symbols, build IDs,
 // file hashes, Dart object reads/calls, global state or retained Dart references.
 // Exactly one proven candidate is required. Failure clears *out and returns a
@@ -32,4 +34,5 @@ struct MonochromeGatePatch {
 // and must compare expected_instruction again when applying the patch.
 bool ResolveMonochromeGate(const MonochromeGateImageView& image,
                            MonochromeGatePatch* out,
-                           const char** rejection = nullptr);
+                           const char** rejection = nullptr,
+                           const IndexedArm64Image* index = nullptr);

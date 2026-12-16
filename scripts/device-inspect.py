@@ -475,6 +475,65 @@ def cmd_prefs(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def parse_tombstones_output(output: str) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.rsplit(None, 2)
+        if len(parts) != 3:
+            continue
+        path, mtime_raw, size_raw = parts
+        try:
+            mtime = int(mtime_raw)
+            size = int(size_raw)
+        except ValueError:
+            continue
+        entries.append(
+            {
+                "name": Path(path).name,
+                "path": path,
+                "mtime": mtime,
+                "size": size,
+            }
+        )
+    entries.sort(key=lambda item: (item["mtime"], item["name"]), reverse=True)
+    return entries
+
+
+def cmd_tombstones(args: argparse.Namespace) -> dict[str, Any]:
+    limit = clamp_int(args.limit, 1, 100)
+    crash_lines = clamp_int(args.crash_lines, 1, 2000)
+    regex = compile_pattern(args.pattern, args.ignore_case)
+
+    shell_cmd = (
+        f"ls -1t /data/tombstones/tombstone_* 2>/dev/null | head -n {limit} "
+        "| while IFS= read -r f; do stat -c '%n %Y %s' \"$f\" 2>/dev/null; done"
+    )
+    res = run_adb(
+        ["shell", "timeout", "15", "su", "-c", shell_cmd],
+        serial=args.serial,
+        timeout=20,
+        check=False,
+    )
+    assert isinstance(res.stdout, str)
+    files = parse_tombstones_output(res.stdout)
+
+    crash_adb = ["logcat", "-d", "-b", "crash"]
+    if args.since:
+        crash_adb.extend(["-T", args.since])
+    else:
+        crash_adb.extend(["-t", str(crash_lines)])
+    crash_res = run_adb(crash_adb, serial=args.serial, timeout=20, check=False)
+    assert isinstance(crash_res.stdout, str)
+    crash_filtered = filter_lines(crash_res.stdout.splitlines(), regex, args.max_matches)
+    return {
+        "files": files,
+        "crash_buffer": crash_filtered,
+    }
+
+
 def query_displays(serial: str | None) -> list[dict[str, str]]:
     res = run_adb(
         ["shell", "timeout", "10", "dumpsys", "SurfaceFlinger", "--display-id"],
@@ -583,6 +642,21 @@ def format_text(subcommand: str, data: dict[str, Any]) -> str:
         header = "# " + " ".join(header_parts)
         return "\n".join([header, *data["lines"]])
 
+    if subcommand == "tombstones":
+        lines = [f"Tombstones ({len(data['files'])}):"]
+        if not data["files"]:
+            lines.append("  <none>")
+        else:
+            for item in data["files"]:
+                lines.append(f"  {item['name']}\tmtime={item['mtime']}\tsize={item['size']}")
+        crash = data["crash_buffer"]
+        lines.append(f"Crash buffer (matched={crash['matched_lines']}/{crash['total_lines']}):")
+        if not crash["lines"]:
+            lines.append("  <no matching lines>")
+        else:
+            lines.extend(crash["lines"])
+        return "\n".join(lines)
+
     if subcommand == "screenshot":
         if "displays" in data:
             displays = data["displays"]
@@ -658,6 +732,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_prefs.add_argument("-i", "--ignore-case", action="store_true", help="Case-insensitive regex")
     p_prefs.add_argument("--max-matches", type=int, default=120, help="Max returned lines")
     p_prefs.set_defaults(handler=cmd_prefs)
+
+    p_tombstones = subparsers.add_parser(
+        "tombstones",
+        parents=[common],
+        help="Bounded /data/tombstones/ inventory (root) and crash logcat buffer snapshot",
+    )
+    p_tombstones.add_argument("--limit", type=int, default=20, help="Max tombstone files to list (1..100)")
+    p_tombstones.add_argument("--crash-lines", type=int, default=200, help="Recent crash buffer lines (1..2000)")
+    p_tombstones.add_argument("--since", default=None, help="Timestamp passed to logcat -b crash -T")
+    p_tombstones.add_argument("--pattern", default=None, help="Python regex filter for crash buffer")
+    p_tombstones.add_argument("-i", "--ignore-case", action="store_true", help="Case-insensitive regex")
+    p_tombstones.add_argument("--max-matches", type=int, default=80, help="Max returned crash lines")
+    p_tombstones.set_defaults(handler=cmd_tombstones)
 
     p_shot = subparsers.add_parser(
         "screenshot", parents=[common], help="Capture PNG screenshot via adb exec-out"

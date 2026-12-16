@@ -24,6 +24,10 @@ struct LauncherGlassMaterialProfile {
     uint16_t reserved;
     size_t darkTarget;   // native TRUE/light wallpaper; historical OEM filter name
     size_t lightTarget;  // native FALSE/other wallpaper
+    // New closures subscribe once, then branch independently for local/shared glass.
+    size_t sharedBranch;
+    uint32_t sharedBranchWord;
+    size_t sharedLightTarget;
     size_t nativeJoin;
     uint32_t controllerSlot; // byte offset in [x26 + 0x78] field table
     uint32_t controllerSourceCount;
@@ -68,7 +72,8 @@ struct LauncherGlassMaterialProfile {
 // All addresses in the result are relative to image.base.
 bool ResolveLauncherGlassMaterial(const IconHighlightImage& image,
         const LauncherLabelProfile& labels, LauncherGlassMaterialProfile* out,
-        const char** rejection = nullptr, const DockGlassRefreshProfile* pristine_refresh = nullptr);
+        const char** rejection = nullptr, const DockGlassRefreshProfile* pristine_refresh = nullptr,
+        const Arm64DartEntryIndex* index = nullptr);
 
 enum LauncherGlassMaterialChooseKind : uint32_t {
     // FolderBlurUtils' light/press layer, not the separate resting folder blur.
@@ -207,7 +212,8 @@ struct LauncherGlassMaterialFolderRefreshProfile {
 bool ResolveLauncherGlassMaterialFolderRefresh(const IconHighlightImage& image,
         const LauncherGlassMaterialProfile& material,
         LauncherGlassMaterialFolderRefreshProfile* out,
-        const char** rejection = nullptr);
+        const char** rejection = nullptr,
+        const Arm64DartEntryIndex* index = nullptr);
 
 // Wallpaper semantic polarity: TRUE means applied LIGHT wallpaper, not dark
 // wallpaper or necessarily darker pixels. safeAppliedLightWallpaper returns

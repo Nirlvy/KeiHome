@@ -92,11 +92,12 @@ internal fun resolveAppIconProvenance(
   val pkg = row.app.packageName
   val matchedName = row.entry?.nativeName
   val preserved = row.installed && pkg in generation?.preservedIconPackages.orEmpty()
-  val customApplied = row.installed && row.entry != null && customSelection != null &&
-    generation?.customIconIdentity != null && (
-      source?.mappingProvenancePresent != true ||
-        (matchedName != null && (matchedName in source.customAppliedNames || pkg in source.customAppliedNames))
-      )
+  // A package can still use a published custom icon after the saved choices change.
+  // Only trust an exact provenance record or a verified legacy selection snapshot.
+  val customApplied = row.installed && !row.stockModFallback && !preserved && matchedName != null && generation?.customIconIdentity != null &&
+    if (source.mappingProvenancePresent) {
+      matchedName in source.customAppliedNames
+    } else customSelection != null
   val extraApplied = if (row.installed && row.entry != null && !row.stockModFallback) {
     if (source?.extraProvenancePresent == true) {
       matchedName != null && (matchedName in source.extraAppliedNames || pkg in source.extraAppliedNames)
@@ -142,6 +143,7 @@ internal fun resolveAppIconProvenance(
     else -> IconOriginKind.APK_ORIGINAL
   }
 
+  val shaped = customApplied && matchedName in source.shapedNames
   val rules = buildList {
     when (origin) {
       IconOriginKind.PRESERVED_ORIGINAL -> add(KeiHomeTriggeredRule.PRESERVED_ORIGINAL)
@@ -175,8 +177,8 @@ internal fun resolveAppIconProvenance(
     if (actuallyInset) {
       add(KeiHomeTriggeredRule.MONET_FULL_BLEED_INSET)
     }
-    if (!preserved && generation?.completeSystemIconConfig == true &&
-      generation.iconMaskIdentity != "original" && source?.hasShapeMaskConfig != false) {
+    if (!shaped && !preserved && generation?.completeSystemIconConfig == true &&
+      generation.iconMaskIdentity != "original" && source.hasShapeMaskConfig != false) {
       add(KeiHomeTriggeredRule.ICON_SHAPE_MASK)
     }
     if (staticAppearanceEnabled &&
@@ -193,8 +195,8 @@ internal fun resolveAppIconProvenance(
     }
   }
 
-  val maskIdentity = if (!preserved && generation?.completeSystemIconConfig == true &&
-    generation.iconMaskIdentity != "original" && source?.hasShapeMaskConfig != false) {
+  val maskIdentity = if (!shaped && !preserved && generation?.completeSystemIconConfig == true &&
+    generation.iconMaskIdentity != "original" && source.hasShapeMaskConfig != false) {
     generation.iconMaskIdentity
   } else null
 

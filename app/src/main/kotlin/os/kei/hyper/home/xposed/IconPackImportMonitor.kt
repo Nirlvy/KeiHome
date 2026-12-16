@@ -1,7 +1,6 @@
 package os.kei.hyper.home.xposed
 
 import os.kei.hyper.home.iconpack.IconPackBudgets
-import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -46,7 +45,13 @@ internal class IconPackImportMonitor(
   /** Themes replaced the archive after the transition; Home must reload icons in place. */
   private val onAppearanceReplaced: () -> Unit = {},
   /** Ends Home's process for a user so a new engine reads every icon; returns a status. */
-  private val onLauncherRebuild: (userId: Int) -> String = { "unavailable" },
+  private val onLauncherRebuild: (userId: Int, stillDue: () -> Boolean) -> String = { _, _ -> "unavailable" },
+  /** Prunes stale system_server DRM registrations after Themes deletes superseded icon packs. */
+  private val onPruneConvertedRegistrations: (
+    deletedLocalIds: Set<String>,
+    existingLocalIds: Set<String>,
+    protectedLocalIds: Set<String>,
+  ) -> Int = { _, _, _ -> 0 },
 ) {
   private val importLifecycle = RestartableMonitor<Context>(::ImportWatch, onFailure)
   private val appearanceLifecycle = RestartableMonitor<Context>(::AppearanceWatch, onFailure)
@@ -71,13 +76,16 @@ internal class IconPackImportMonitor(
   }
 
   /** The active icons archive changed; rebuild Home at the next screen-off ([LauncherRebuildSchedule]). */
-  fun requestLauncherRebuild() = requestLauncherRebuild(urgent = false)
+  fun requestLauncherRebuild() = requestLauncherRebuild(structural = false)
 
-  private fun requestLauncherRebuild(urgent: Boolean) =
-    appearanceLifecycle.withWorker { (it as AppearanceWatch).requestLauncherRebuild(urgent) }
+  private fun requestLauncherRebuild(structural: Boolean) =
+    appearanceLifecycle.withWorker { (it as AppearanceWatch).requestLauncherRebuild(structural) }
 
   private fun requestAppearanceSyncUnconditional() =
     appearanceLifecycle.withWorker { (it as AppearanceWatch).requestAppearanceSync() }
+
+  private fun requestPostApplyPrune(delayMs: Long = POST_APPLY_PRUNE_DELAY_MS) =
+    importLifecycle.withWorker { (it as ImportWatch).requestPostApplyPrune(delayMs) }
 
   fun stop() {
     importLifecycle.stop()
@@ -105,6 +113,7 @@ internal class IconPackImportMonitor(
     private val registrations = MonitorRegistrations()
     override val cleanupComplete get() = registrations.complete
     private val rebuild = LauncherRebuildSchedule()
+    private val restoreToken = Any()
 
     /** Active and staged identities from the latest sync; the watcher ignores them. */
     private var ownKeys: Set<AppearanceFileKey> = emptySet()
@@ -114,11 +123,12 @@ internal class IconPackImportMonitor(
 
     private fun interactive(): Boolean = base.getSystemService(PowerManager::class.java)?.isInteractive != false
 
-    fun requestLauncherRebuild(urgent: Boolean) {
+    fun requestLauncherRebuild(structural: Boolean) {
       if (closed) return
       handler.post {
         if (closed) return@post
-        rebuild.archiveReplaced(interactive(), urgent)?.let(::scheduleRebuild)
+        val delay = rebuild.archiveReplaced(interactive(), structural)
+        if (delay == null) handler.removeCallbacks(rebuildLauncher) else scheduleRebuild(delay)
       }
     }
 
@@ -128,11 +138,22 @@ internal class IconPackImportMonitor(
     }
 
     private val rebuildLauncher = Runnable {
-      if (closed || !rebuild.due(interactive())) return@Runnable
+      if (closed || !rebuild.pending) return@Runnable
       try {
-        val user = ActivityManager::class.java.getMethod("getCurrentUser").invoke(null) as Int
-        val status = onLauncherRebuild(user)
+        val user = NativeMonetPlatformMembers.currentUser.invoke(null) as Int
+        val restore = if (interactive()) null else try {
+          LauncherTaskReturn.capture(base, user)
+        } catch (failure: Exception) {
+          onAppearanceStatus("Home task unavailable: ${failure.javaClass.simpleName}")
+          null
+        }
+        val status = onLauncherRebuild(user) {
+          !closed && rebuild.due(interactive())
+        }
         if (!status.startsWith("restarted")) rebuild.retry()
+        else if (restore != null) {
+          scheduleHomeRestore(restore, user, RESTORE_DELAYS_MS, 0)
+        }
         onAppearanceStatus("Launcher rebuild after the icon archive change: $status")
       } catch (failure: Exception) {
         rebuild.retry()
@@ -141,27 +162,28 @@ internal class IconPackImportMonitor(
       }
     }
 
-    /**
-     * Themes writes the applied archive before it sends its theme change. Swapping the copy in
-     * as soon as the write lands lets Home's own reload open the copy instead of the original.
-     */
-    private val themeDirectory = object : FileObserver(
-      File(ThemeAppearanceVariants.ACTIVE).parentFile!!,
-      CLOSE_WRITE or MOVED_TO,
+    private fun scheduleHomeRestore(
+      restore: LauncherTaskReturn,
+      user: Int,
+      delays: LongArray,
+      attempt: Int,
     ) {
-      override fun onEvent(event: Int, path: String?) {
-        if (closed || path != File(ThemeAppearanceVariants.ACTIVE).name) return
-        handler.post {
-          if (closed || !hasAppearanceVariants()) return@post
-          // Our own swaps (pre-dispatch rename, Themes sync) land on a key we already know. A
-          // sync now could still read the old night bit and swap back.
-          val key = try {
-            android.system.Os.lstat(ThemeAppearanceVariants.ACTIVE).let(AppearanceFileKey::of)
-          } catch (_: android.system.ErrnoException) { null }
-          if (key != null && key in ownKeys) return@post
-          requestAppearanceSync(APPLIED_ARCHIVE_SYNC_DELAY_MS)
+      if (attempt >= delays.size) return
+      handler.postDelayed({
+        if (closed || interactive()) return@postDelayed
+        try {
+          val outcome = restore.restoreIfUncovered {
+            NativeMonetPlatformMembers.currentUser.invoke(null) == user && !closed && !interactive()
+          }
+          when (outcome) {
+            HomeRestoreOutcome.RESTORED -> onAppearanceStatus("Restored rebuilt Home while asleep")
+            HomeRestoreOutcome.WAIT -> scheduleHomeRestore(restore, user, delays, attempt + 1)
+            HomeRestoreOutcome.ABORT -> Unit
+          }
+        } catch (failure: Exception) {
+          onAppearanceStatus("Home restore skipped: ${failure.javaClass.simpleName}")
         }
-      }
+      }, restoreToken, delays[attempt])
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -169,10 +191,12 @@ internal class IconPackImportMonitor(
         if (closed) return
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> rebuild.screenOff()?.let(::scheduleRebuild)
-          // Never rebuild in front of the user; the change waits for the next screen-off.
+          // Never reorder tasks or run ordinary drawer rebuilds in front of the user; structural
+          // MAML <-> static rebuilds stay due so Home cannot render blank icons.
           Intent.ACTION_SCREEN_ON -> {
-            handler.removeCallbacks(rebuildLauncher)
-            rebuild.screenOn()
+            handler.removeCallbacksAndMessages(restoreToken)
+            val delay = rebuild.screenOn()
+            if (delay == null) handler.removeCallbacks(rebuildLauncher) else scheduleRebuild(delay)
           }
         }
       }
@@ -196,7 +220,7 @@ internal class IconPackImportMonitor(
         return@Runnable
       }
       try {
-        val user = ActivityManager::class.java.getMethod("getCurrentUser").invoke(null) as Int
+        val user = NativeMonetPlatformMembers.currentUser.invoke(null) as Int
         val context = userContext(base, user)
         if (context.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return@Runnable
         val night = currentNightMode() ?: return@Runnable
@@ -206,7 +230,7 @@ internal class IconPackImportMonitor(
         onAppearancePrepared(result.prepared)
         if (result.replaced) {
           onAppearanceReplaced()
-          requestLauncherRebuild(urgent = result.afterApply)
+          requestLauncherRebuild(structural = result.structural)
         }
         // Themes replaced the archive while the copy was written, typically during its own apply.
         // Its configuration change may already have been coalesced into this run, so try again.
@@ -248,6 +272,7 @@ internal class IconPackImportMonitor(
         }
         // Startup, hot reload and reboot: reconcile the active archive with registered copies.
         requestAppearanceSync()
+        requestPostApplyPrune(POST_APPLY_PRUNE_DELAY_MS)
         try {
           base.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -256,8 +281,29 @@ internal class IconPackImportMonitor(
           registrations.own { base.unregisterReceiver(screenReceiver) }
         } catch (failure: Exception) { if (!closed) onFailure(failure) }
         try {
-          themeDirectory.startWatching()
-          registrations.own { themeDirectory.stopWatching() }
+          // Themes writes the applied archive before sending its theme change. Share one
+          // process-wide FileObserver per directory so SurfaceAppearanceObserver cannot clobber
+          // this watch's inotify slot.
+          val activeFile = File(ThemeAppearanceVariants.ACTIVE)
+          val stopThemeWatch = SharedDirectoryObserver.process.watch(
+            activeFile.parentFile!!,
+            FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO,
+          ) { _, path ->
+            if (closed || path != activeFile.name) return@watch
+            handler.post {
+              if (closed) return@post
+              // Our own swaps (pre-dispatch rename, Themes sync) land on a key we already know.
+              // A sync now could still read the old night bit and swap back.
+              val key = try {
+                android.system.Os.lstat(ThemeAppearanceVariants.ACTIVE).let(AppearanceFileKey::of)
+              } catch (_: android.system.ErrnoException) { null }
+              if (key != null && key in ownKeys) return@post
+              requestPostApplyPrune(POST_APPLY_PRUNE_DELAY_MS)
+              if (!hasAppearanceVariants()) return@post
+              requestAppearanceSync(APPLIED_ARCHIVE_SYNC_DELAY_MS)
+            }
+          }
+          registrations.own(stopThemeWatch)
         } catch (failure: Exception) { if (!closed) onFailure(failure) }
       }
     }
@@ -289,6 +335,8 @@ internal class IconPackImportMonitor(
     private var authorization: IconAutoApplyAuthorization? = null
     private var deliveryRetryToken: String? = null
     private var deliveryRetries = 0
+    private val pendingPruneFile = File("/data/system/keihome-icon-imports/pending-prune-v1.json")
+    private var pendingPruneRetries = 0
     private val retryDelivery = Runnable { if (!closed) request() }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> request() }
 
@@ -297,6 +345,138 @@ internal class IconPackImportMonitor(
       handler.removeCallbacks(retryDelivery)
       handler.removeCallbacks(import)
       handler.postDelayed(import, 100)
+    }
+
+    fun requestPostApplyPrune(delayMs: Long = POST_APPLY_PRUNE_DELAY_MS, retry: Boolean = false) {
+      if (closed) return
+      handler.post {
+        if (closed) return@post
+        if (!retry) pendingPruneRetries = 0
+        handler.removeCallbacks(postApplyPrune)
+        handler.postDelayed(postApplyPrune, delayMs)
+      }
+    }
+
+    /**
+     * Phase 1 (post-import) cleanup: removes superseded non-active KeiHome copies immediately
+     * while strictly protecting both [importedLocalId] and the currently active pack. If the
+     * active pack is not yet [importedLocalId], records a durable pending marker so Phase 2
+     * cleans up the previous active copy right after the user (or auto-apply) applies it.
+     */
+    private fun pruneAfterImport(context: Context, importedLocalId: String) {
+      try {
+        val currentIdentity = NativeIconPackManager.identity(context)
+        val activeLocalId = currentIdentity?.localId
+        val keepLocalIds = linkedSetOf(importedLocalId).apply {
+          if (!activeLocalId.isNullOrBlank()) add(activeLocalId)
+        }
+        if (activeLocalId != importedLocalId) {
+          val _ = runCatching {
+            PendingPostApplyPrune.writeFile(
+              pendingPruneFile,
+              PendingPostApplyPrune(
+                targetLocalId = importedLocalId,
+                previousActiveLocalId = activeLocalId,
+                createdAtMs = System.currentTimeMillis(),
+              ),
+            )
+          }
+        } else {
+          PendingPostApplyPrune.deleteFile(pendingPruneFile)
+        }
+        val pruned = NativeIconPackManager.pruneSupersededIcons(
+          context = context,
+          keepLocalIds = keepLocalIds,
+          activeLocalId = activeLocalId,
+          activeHash = currentIdentity?.hash,
+        )
+        val systemPruned = onPruneConvertedRegistrations(
+          pruned.deletedLocalIds,
+          pruned.remainingExistingLocalIds,
+          keepLocalIds,
+        )
+        if (pruned.deletedLocalIds.isNotEmpty() || pruned.prunedGrants > 0 ||
+          pruned.prunedVariants > 0 || systemPruned > 0
+        ) {
+          onAppearanceStatus(
+            "Superseded icon cleanup (post-import): deleted=${pruned.deletedLocalIds.size}, " +
+              "grants=${pruned.prunedGrants}, variants=${pruned.prunedVariants}, system=$systemPruned",
+          )
+        }
+      } catch (failure: Exception) {
+        if (failure is InterruptedException) Thread.currentThread().interrupt()
+        else if (!closed) {
+          onAppearanceStatus("Superseded icon cleanup skipped after import: ${failure.message ?: failure.javaClass.simpleName}".take(320))
+        }
+      }
+    }
+
+    /**
+     * Phase 2 (post-apply) cleanup: runs after `/data/system/theme/icons` changes and removes
+     * the now-inactive superseded copy once Themes reports `targetLocalId` as active.
+     */
+    private val postApplyPrune = Runnable {
+      if (closed) return@Runnable
+      val pending = PendingPostApplyPrune.readFile(pendingPruneFile) ?: return@Runnable
+      try {
+        val user = NativeMonetPlatformMembers.currentUser.invoke(null) as Int
+        val context = userContext(base, user)
+        if (context.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return@Runnable
+        val identity = NativeIconPackManager.identity(context)
+        if (identity == null) {
+          if (pendingPruneRetries < POST_APPLY_PRUNE_MAX_RETRIES) {
+            pendingPruneRetries++
+            requestPostApplyPrune(POST_APPLY_PRUNE_RETRY_DELAY_MS, retry = true)
+          }
+          return@Runnable
+        }
+        val now = System.currentTimeMillis()
+        when {
+          identity.localId == pending.targetLocalId -> {
+            val keepLocalIds = setOf(pending.targetLocalId)
+            val pruned = NativeIconPackManager.pruneSupersededIcons(
+              context = context,
+              keepLocalIds = keepLocalIds,
+              activeLocalId = pending.targetLocalId,
+              activeHash = identity.hash,
+            )
+            val systemPruned = onPruneConvertedRegistrations(
+              pruned.deletedLocalIds,
+              pruned.remainingExistingLocalIds,
+              keepLocalIds,
+            )
+            PendingPostApplyPrune.deleteFile(pendingPruneFile)
+            onAppearanceStatus(
+              "Superseded icon cleanup (post-apply): deleted=${pruned.deletedLocalIds.size}, " +
+                "grants=${pruned.prunedGrants}, variants=${pruned.prunedVariants}, system=$systemPruned",
+            )
+          }
+          now - pending.createdAtMs > PENDING_PRUNE_TTL_MS ||
+            (!identity.default && identity.localId != null && identity.localId != pending.previousActiveLocalId) -> {
+            PendingPostApplyPrune.deleteFile(pendingPruneFile)
+          }
+          else -> {
+            // ThemeRuntimeDataProvider may commit the new localId slightly after /data/system/theme/icons
+            // is written; recheck a few times before going idle until the next apply event.
+            if (pendingPruneRetries < POST_APPLY_PRUNE_MAX_RETRIES) {
+              pendingPruneRetries++
+              requestPostApplyPrune(POST_APPLY_PRUNE_RETRY_DELAY_MS, retry = true)
+            }
+          }
+        }
+      } catch (failure: Exception) {
+        if (failure is InterruptedException) Thread.currentThread().interrupt()
+        else if (!closed) {
+          if (failure is ThemePcBridge.UnsupportedContract && failure.retryable &&
+            pendingPruneRetries < POST_APPLY_PRUNE_MAX_RETRIES
+          ) {
+            pendingPruneRetries++
+            requestPostApplyPrune(POST_APPLY_PRUNE_RETRY_DELAY_MS, retry = true)
+          } else {
+            onAppearanceStatus("Superseded icon cleanup deferred after apply: ${failure.message ?: failure.javaClass.simpleName}".take(320))
+          }
+        }
+      }
     }
 
     /**
@@ -343,7 +523,7 @@ internal class IconPackImportMonitor(
         onAppearanceStatus("Fixed-appearance icons removed for $localId: ${result.status}")
         if (result.replaced) {
           onAppearanceReplaced()
-          requestLauncherRebuild(urgent = result.afterApply)
+          requestLauncherRebuild(structural = result.structural)
         }
         // Publish the staging state of whatever archive is applied now.
         requestAppearanceSyncUnconditional()
@@ -374,7 +554,7 @@ internal class IconPackImportMonitor(
       }
       fun isCurrent(): Boolean = !closed && !Thread.currentThread().isInterrupted &&
         IconPackImportProtocol.read(prefs)?.let(request::sameOperation) == true &&
-        ActivityManager::class.java.getMethod("getCurrentUser").invoke(null) == request.userId
+        NativeMonetPlatformMembers.currentUser.invoke(null) == request.userId
       fun forDelivery(report: NativeIconImportReport): NativeIconImportReport? {
         if (!isCurrent()) return null
         val approved = receipt.forDelivery(report, onConvertedImport) { failure -> if (!closed) onFailure(failure) }
@@ -429,7 +609,7 @@ internal class IconPackImportMonitor(
           deliveryRetryToken = request.token
           deliveryRetries = 0
         }
-        val user = ActivityManager::class.java.getMethod("getCurrentUser").invoke(null) as Int
+        val user = NativeMonetPlatformMembers.currentUser.invoke(null) as Int
         if (user != request.userId) return@Runnable
         val context = userContext(base, user)
         requestContext = context
@@ -483,6 +663,7 @@ internal class IconPackImportMonitor(
             } else null
             if (approved != null && approved.imported && approved.convertedReady != false && isCurrent()) {
               registerAppearanceVariants(context, input, request, result)
+              approved.localId?.let { pruneAfterImport(context, it) }
             }
           } else if (stored.imported && retainedStage != null) {
             NativeIconPackManager.cleanupConfirmedImport(input.path, retainedStage)
@@ -542,6 +723,7 @@ internal class IconPackImportMonitor(
         } else null
         if (approved != null && approved.imported && approved.convertedReady != false && isCurrent()) {
           registerAppearanceVariants(context, input, request, result)
+          approved.localId?.let { pruneAfterImport(context, it) }
         }
         if (deliver(report, allowRetry = true)) handled = request
       } catch (failure: Exception) {
@@ -798,6 +980,11 @@ private const val APPEARANCE_SYNC_DELAY_MS = 300L
 private const val APPLIED_ARCHIVE_SYNC_DELAY_MS = 50L
 private const val APPEARANCE_RETRY_DELAY_MS = 1_500L
 private const val APPEARANCE_MAX_RETRIES = 3
+private const val POST_APPLY_PRUNE_DELAY_MS = 1_500L
+private const val POST_APPLY_PRUNE_RETRY_DELAY_MS = 2_500L
+private const val POST_APPLY_PRUNE_MAX_RETRIES = 3
+private const val PENDING_PRUNE_TTL_MS = 7L * 24L * 60L * 60L * 1_000L
+private val RESTORE_DELAYS_MS = longArrayOf(600L, 600L, 800L)
 
 /** Retries transient Themes bridge unavailability while Themes restarts or reloads alongside system_server. */
 internal fun shouldRetryAppearanceSyncFailure(failure: Throwable, retries: Int, maxRetries: Int): Boolean =
@@ -805,8 +992,8 @@ internal fun shouldRetryAppearanceSyncFailure(failure: Throwable, retries: Int, 
 
 /** The global configuration as committed by system_server, not this worker's possibly stale resources. */
 private fun currentNightMode(): Boolean? {
-  val manager = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)
-  val configuration = Class.forName("android.app.IActivityManager").getMethod("getConfiguration")
+  val manager = NativeMonetPlatformMembers.activityManagerService.invoke(null)
+  val configuration = NativeMonetPlatformMembers.configuration
     .invoke(manager) as? Configuration ?: return null
   return when (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) {
     Configuration.UI_MODE_NIGHT_YES -> true

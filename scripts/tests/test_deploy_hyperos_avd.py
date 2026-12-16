@@ -15,7 +15,7 @@ spec.loader.exec_module(deploy)
 
 OLD = "/data/adb/lspd/log/modules_old.log"
 NEW = "/data/adb/lspd/log/modules_new.log"
-ACK = "[os.kei.hyper.home,KeiHomeIconRefresh,x] System-server icon refresh hooks installed"
+ACK = "(system)[os.kei.hyper.home,KeiHomeIconRefresh,x] System-server icon refresh hooks installed"
 
 
 class ModuleLogDeltaTest(unittest.TestCase):
@@ -71,6 +71,8 @@ class ModuleLogDeltaTest(unittest.TestCase):
                 self.assertFalse(deploy.java_reconciliation_complete("\n".join(rows)))
                 rows.append(self.handoff(host, event))
         self.assertTrue(deploy.java_reconciliation_complete("\n".join(rows)))
+        rows[0] = ACK.replace("(system)", "(com.android.systemui)")
+        self.assertFalse(deploy.java_reconciliation_complete("\n".join(rows)))
 
     def test_other_module_acknowledgements_cannot_confirm_our_handoff(self):
         rows = [ACK] + [self.handoff(host, event).replace("os.kei.hyper.home", "another.module")
@@ -144,6 +146,51 @@ class ModuleLogDeltaTest(unittest.TestCase):
                     "stat -c '%n %i %s' /data/adb/lspd/log/modules_*.log": f"{OLD} {inode} {size}",
                     f"tail -c +1 {OLD}": ACK,
                 }))
+
+    def test_spawner_requires_all_four_zero_uid_fields_and_exact_exe(self):
+        with patch.object(deploy, "root", side_effect=[
+            "Name:\thyos_spawner\nPPid:\t1\nUid:\t0\t0\t0\t0\n",
+            "/system_ext/bin/hyos_spawner",
+        ]):
+            deploy.spawner(123)
+        with patch.object(deploy, "root", side_effect=[
+            "Name:\thyos_spawner\nPPid:\t1\nUid:\t0\t1000\t0\t0\n",
+            "/system_ext/bin/hyos_spawner",
+        ]):
+            with self.assertRaisesRegex(RuntimeError, "exact owning root HYOS spawner"):
+                deploy.spawner(123)
+
+    def test_installed_base_apk_path_handles_multiline_pm_path(self):
+        with patch.object(deploy, "adb", return_value="package:/data/app/~~a/base.apk\npackage:/data/app/~~a/split.apk"):
+            self.assertEqual("/data/app/~~a/base.apk", deploy.installed_base_apk_path())
+        with patch.object(deploy, "adb", return_value=""):
+            with self.assertRaisesRegex(RuntimeError, "Cannot verify installed base APK"):
+                deploy.installed_base_apk_path()
+
+    def test_tombstone_diff_and_crash_delta_detection(self):
+        before = {"/data/tombstones/tombstone_00": (100, 1024)}
+        after = {
+            "/data/tombstones/tombstone_00": (100, 1024),
+            "/data/tombstones/tombstone_01": (200, 2048),
+        }
+        self.assertEqual(["/data/tombstones/tombstone_01"], deploy.diff_tombstones(before, after))
+        self.assertEqual([], deploy.diff_tombstones(before, dict(before)))
+        log = (
+            "12-15 10:00:00.000 F DEBUG   : pid: 100 >>> com.miui.home <<<\n"
+            "12-15 10:00:00.001 F DEBUG   : signal 11 (SIGSEGV) in other.app\n"
+            "12-15 10:00:00.002 I/ActivityManager: com.miui.home normal info\n"
+        )
+        hits = deploy.crash_delta_hits(log)
+        self.assertEqual(1, len(hits))
+        self.assertIn("com.miui.home", hits[0])
+
+    def test_rollback_apk_uses_whole_apk_downgrade_install(self):
+        fake_apk = Path("/tmp/fake-keihome-backup.apk")
+        with patch.object(deploy, "adb", return_value="Success") as adb:
+            self.assertEqual("Success", deploy.rollback_apk(fake_apk))
+        adb.assert_called_once_with(
+            "install", "-r", "-d", "--no-streaming", str(fake_apk.resolve()), timeout=120
+        )
 
 
 if __name__ == "__main__":

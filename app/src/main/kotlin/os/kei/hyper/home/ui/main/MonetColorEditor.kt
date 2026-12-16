@@ -249,73 +249,89 @@ internal fun MonetColorEditor(
   }
   val hex = hexField.text.toString()
   val valid = hex.removePrefix("#").let { it.length == 6 && it.toIntOrNull(16) != null } && color ushr 24 == 255
-  Os4DetailsSheet(show = visible, title = title, scrollContent = false, onDismissRequest = { dismiss(onDismiss) },
-    onDismissFinished = { afterDismiss() }) {
-    Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.65f).dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.monet_custom_picker), style = MiuixTheme.textStyles.body2)
-        Os4ViewTabs(items = listOf(stringResource(R.string.monet_custom_grid),
-          stringResource(R.string.monet_custom_sliders)), selectedIndex = mode,
-          onSelect = { mode = it }, modifier = Modifier.testTag("monet.editor.views"))
-        AnimatedContent(
-          targetState = mode,
-          transitionSpec = {
-            (fadeIn(tween(180)) togetherWith fadeOut(tween(130)))
-              .using(SizeTransform(clip = false) { _, _ -> Os4Motion.revealSpring() })
-          },
-          label = "monet-editor-mode",
-        ) { selectedMode ->
-          if (selectedMode == 0) ColorPalette(Color(color), { updateColor(it.toArgb()) },
-            modifier = Modifier.testTag("monet.editor.palette"))
-          else ColorPicker(Color(color), { updateColor(it.toArgb()) },
-            modifier = Modifier.testTag("monet.editor.picker"))
+  Os4DetailsSheet(
+    show = visible,
+    title = title,
+    onDismissRequest = { dismiss(onDismiss) },
+    onDismissFinished = { afterDismiss() },
+    footer = {
+      Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        onReset?.let { reset ->
+          Os4DialogButton(
+            stringResource(R.string.monet_custom_reset),
+            onClick = { dismiss(reset) },
+            enabled = visible,
+            modifier = Modifier.fillMaxWidth().testTag("monet.editor.reset"),
+          )
         }
-        GlassTextField(state = hexField, inputTransformation = InputTransformation {
-          val digits = asCharSequence().toString().removePrefix("#")
-          if (digits.length > 6 || digits.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) {
-            revertAllChanges()
-          }
-        }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters,
-          autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-          label = "#RRGGBB", lineLimits = TextFieldLineLimits.SingleLine,
-          modifier = Modifier.testTag("monet.editor.hex"))
-        Os4AnimatedVisibility(visible = color ushr 24 != 255, label = "monet-opaque-warn") {
-          Text(stringResource(R.string.monet_custom_opaque),
-            color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.footnote1)
-        }
-        if (initialSpec != null) {
-          Text(stringResource(R.string.monet_custom_hct_hint), style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceSecondary)
-          SliderPreference(value = hue.toFloat(), onValueChange = {
-            hue = it.toDouble(); color = MonetTonalSpec(hue, chroma).sample(); writeHex(color)
-          }, title = stringResource(R.string.monet_custom_hue), valueRange = 0f..360f,
-            valueText = String.format(Locale.ROOT, "%.0f°", hue), insideMargin = PaddingValues(0.dp),
-            modifier = Modifier.testTag("monet.editor.hue"))
-          SliderPreference(value = chroma.toFloat(), onValueChange = {
-            chroma = it.toDouble(); color = MonetTonalSpec(hue, chroma).sample(); writeHex(color)
-          }, title = stringResource(R.string.monet_custom_chroma), valueRange = 0f..200f,
-            valueText = String.format(Locale.ROOT, "%.1f", chroma), insideMargin = PaddingValues(0.dp),
-            modifier = Modifier.testTag("monet.editor.chroma"))
-        }
+        Os4DialogActions(listOf(
+          Os4DialogAction(
+            stringResource(R.string.monet_custom_cancel),
+            onClick = { dismiss(onDismiss) },
+            enabled = visible,
+          ),
+          Os4DialogAction(
+            stringResource(R.string.monet_custom_use),
+            enabled = valid && visible,
+            role = GlassDialogButtonRole.Primary,
+            onClick = {
+              val selected = hexField.text.toString().removePrefix("#").toInt(16) or (0xff shl 24)
+              val spec = if (initialSpec == null) null
+                else if (hexField.text.toString() != synchronizedHex) MonetTonalSpec.fromColor(selected)
+                else MonetTonalSpec(hue, chroma)
+              dismiss { onConfirm(selected, spec) }
+            },
+            tag = "monet.editor.confirm",
+          ),
+        ))
       }
-      onReset?.let { reset -> Os4DialogButton(stringResource(R.string.monet_custom_reset),
-        onClick = { dismiss(reset) }, enabled = visible,
-        modifier = Modifier.fillMaxWidth().testTag("monet.editor.reset")) }
-      Os4DialogActions(listOf(
-        Os4DialogAction(stringResource(R.string.monet_custom_cancel), onClick = { dismiss(onDismiss) },
-          enabled = visible),
-        Os4DialogAction(stringResource(R.string.monet_custom_use), enabled = valid && visible,
-          role = GlassDialogButtonRole.Primary,
-          onClick = {
-            val selected = hexField.text.toString().removePrefix("#").toInt(16) or (0xff shl 24)
-            val spec = if (initialSpec == null) null
-              else if (hexField.text.toString() != synchronizedHex) MonetTonalSpec.fromColor(selected)
-              else MonetTonalSpec(hue, chroma)
-            dismiss { onConfirm(selected, spec) }
-          },
-          tag = "monet.editor.confirm")))
+    },
+  ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(stringResource(R.string.monet_custom_picker), style = MiuixTheme.textStyles.body2)
+      Os4ViewTabs(items = listOf(stringResource(R.string.monet_custom_grid),
+        stringResource(R.string.monet_custom_sliders)), selectedIndex = mode,
+        onSelect = { mode = it }, modifier = Modifier.testTag("monet.editor.views"))
+      AnimatedContent(
+        targetState = mode,
+        transitionSpec = {
+          (fadeIn(tween(180)) togetherWith fadeOut(tween(130)))
+            .using(SizeTransform(clip = false) { _, _ -> Os4Motion.revealSpring() })
+        },
+        label = "monet-editor-mode",
+      ) { selectedMode ->
+        if (selectedMode == 0) ColorPalette(Color(color), { updateColor(it.toArgb()) },
+          modifier = Modifier.testTag("monet.editor.palette"))
+        else ColorPicker(Color(color), { updateColor(it.toArgb()) },
+          modifier = Modifier.testTag("monet.editor.picker"))
+      }
+      GlassTextField(state = hexField, inputTransformation = InputTransformation {
+        val digits = asCharSequence().toString().removePrefix("#")
+        if (digits.length > 6 || digits.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) {
+          revertAllChanges()
+        }
+      }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters,
+        autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+        label = "#RRGGBB", lineLimits = TextFieldLineLimits.SingleLine,
+        modifier = Modifier.testTag("monet.editor.hex"))
+      Os4AnimatedVisibility(visible = color ushr 24 != 255, label = "monet-opaque-warn") {
+        Text(stringResource(R.string.monet_custom_opaque),
+          color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.footnote1)
+      }
+      if (initialSpec != null) {
+        Text(stringResource(R.string.monet_custom_hct_hint), style = MiuixTheme.textStyles.footnote1,
+          color = MiuixTheme.colorScheme.onSurfaceSecondary)
+        SliderPreference(value = hue.toFloat(), onValueChange = {
+          hue = it.toDouble(); color = MonetTonalSpec(hue, chroma).sample(); writeHex(color)
+        }, title = stringResource(R.string.monet_custom_hue), valueRange = 0f..360f,
+          valueText = String.format(Locale.ROOT, "%.0f°", hue), insideMargin = PaddingValues(0.dp),
+          modifier = Modifier.testTag("monet.editor.hue"))
+        SliderPreference(value = chroma.toFloat(), onValueChange = {
+          chroma = it.toDouble(); color = MonetTonalSpec(hue, chroma).sample(); writeHex(color)
+        }, title = stringResource(R.string.monet_custom_chroma), valueRange = 0f..200f,
+          valueText = String.format(Locale.ROOT, "%.1f", chroma), insideMargin = PaddingValues(0.dp),
+          modifier = Modifier.testTag("monet.editor.chroma"))
+      }
     }
   }
 }

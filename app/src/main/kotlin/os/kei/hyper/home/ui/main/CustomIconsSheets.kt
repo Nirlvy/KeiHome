@@ -23,6 +23,7 @@ import os.kei.hyper.home.ui.components.Os4ActionDialog
 import os.kei.hyper.home.ui.components.Os4BadgePalette
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
 import os.kei.hyper.home.ui.components.Os4DialogAction
+import os.kei.hyper.home.ui.components.Os4DialogActions
 import os.kei.hyper.home.ui.components.Os4DialogButton
 import os.kei.hyper.home.ui.components.os4InsetSurfaceColor
 import os.kei.hyper.home.ui.components.os4SubtleBorderColor
@@ -127,22 +128,20 @@ internal fun CustomIconsOverlayHost(
           )
         }
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Os4DialogButton(
+      Os4DialogActions(listOf(
+        Os4DialogAction(
           text = stringResource(R.string.custom_icons_remove),
           onClick = { onInspectRemove(item) },
           enabled = inspectionVisible && !state.busy,
           role = GlassDialogButtonRole.Destructive,
-          modifier = Modifier.weight(1f),
-        )
-        Os4DialogButton(
+        ),
+        Os4DialogAction(
           text = stringResource(R.string.custom_icons_edit),
           onClick = { onInspectEdit(item) },
           enabled = inspectionVisible && !state.busy,
           role = GlassDialogButtonRole.Primary,
-          modifier = Modifier.weight(1f),
-        )
-      }
+        ),
+      ))
     }
   }
 

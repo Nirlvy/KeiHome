@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.Context
 import android.os.UserHandle
 import android.service.notification.StatusBarNotification
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +19,13 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class SystemUiNotificationRowReplayDeviceTest {
   open class FakeRow(context: Context) : FrameLayout(context) {
+    val listeners = mutableListOf<View.OnAttachStateChangeListener>()
+    override fun addOnAttachStateChangeListener(listener: View.OnAttachStateChangeListener) {
+      listeners.add(listener)
+    }
+    override fun removeOnAttachStateChangeListener(listener: View.OnAttachStateChangeListener) {
+      listeners.remove(listener)
+    }
     var attached = true
     var reinflations = 0
     var onReinflate: (() -> Unit)? = null
@@ -41,9 +49,10 @@ class SystemUiNotificationRowReplayDeviceTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     var ready = false
     var readyReads = 0
+    var requests = 0
     val replay = SystemUiNotificationRowReplay(
       FakeRow::class.java, FakeRow::class.java.getDeclaredMethod("reInflateViews"), user,
-      { readyReads++; ready })
+      { readyReads++; ready }, { requests++ })
 
     fun binding(depth: Int = 1, row: FakeRow = FakeRow(context)): Binding {
       var parent: FrameLayout = row
@@ -146,27 +155,65 @@ class SystemUiNotificationRowReplayDeviceTest {
     assertEquals(2, application.row.reinflations)
   }
 
-  @Test fun capsWeakStorageAtEightRetainsConsumedRowsAndReclaimsClearedReferences() = onMain {
+  @Test fun capsWeakStorageAtSixtyFourRetainsConsumedRowsAndReclaimsClearedReferences() = onMain {
     val f = Fixture()
-    val bindings = (0..8).map { f.binding() }
-    bindings.take(8).forEach { assertTrue(f.remember(it)) }
+    val bindings = (0..64).map { f.binding() }
+    bindings.take(64).forEach { assertTrue(f.remember(it)) }
     assertFalse(f.remember(bindings.last()))
     val references = weakRows(f.replay)
-    assertEquals(8, references.size)
+    assertEquals(64, references.size)
     references.forEachIndexed { index, reference -> assertSame(bindings[index].row, reference.get()) }
     f.ready = true
-    assertEquals(8, f.replay.replay())
-    bindings.take(8).forEach { assertEquals(1, it.row.reinflations) }
+    assertEquals(64, f.replay.replay())
+    bindings.take(64).forEach { assertEquals(1, it.row.reinflations) }
     bindings.forEach { assertFalse(f.remember(it)) }
     assertEquals(0, f.replay.replay())
     assertEquals(0, bindings.last().row.reinflations)
 
     references.first().clear()
     assertTrue(f.remember(bindings.last()))
-    assertEquals(8, weakRows(f.replay).size)
+    assertEquals(64, weakRows(f.replay).size)
     assertEquals(1, f.replay.replay())
     assertEquals(1, bindings.last().row.reinflations)
     assertEquals(1, bindings.first().row.reinflations)
+  }
+
+  @Test fun fullReplayRegistryEvictsOnlyDetachedRows() = onMain {
+    val f = Fixture()
+    val bindings = (0..64).map { f.binding() }
+    bindings.take(64).forEach { assertTrue(f.remember(it)) }
+    bindings[17].row.attached = false
+    assertTrue(f.remember(bindings.last()))
+    bindings[17].row.attached = true
+    f.ready = true
+    assertEquals(64, f.replay.replay())
+    bindings.forEachIndexed { i, binding -> assertEquals(if (i == 17) 0 else 1, binding.row.reinflations) }
+  }
+
+  @Test fun pendingRowsWakeOnceAfterAttachAndReleaseListenersOnRetirement() = onMain {
+    val f = Fixture()
+    val binding = f.binding()
+    val row = binding.row
+    f.ready = true
+    assertTrue(f.remember(binding))
+    assertEquals(1, f.replay.replay())
+    row.attached = false
+    f.replay.markPending()
+    repeat(10) { assertEquals(0, f.replay.replay()) }
+    val listener = row.listeners.single()
+    row.attached = true
+    listener.onViewAttachedToWindow(row)
+    assertEquals(1, f.requests)
+    assertTrue(row.listeners.isEmpty())
+    assertEquals(1, f.replay.replay())
+    assertEquals(0, f.replay.replay())
+    row.attached = false
+    f.replay.markPending()
+    f.replay.replay()
+    f.replay.clear()
+    assertTrue(row.listeners.isEmpty())
+    listener.onViewAttachedToWindow(row)
+    assertEquals(1, f.requests)
   }
 
   @Test fun retirementCanClearDuringNativeRebindWithoutLockingOutItsThread() = onMain {

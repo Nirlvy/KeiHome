@@ -7,6 +7,7 @@
 namespace {
 using LabelWord = kh::arm64::WordMask;
 #include "launcher_label_patterns.inc"
+#include "launcher_appearance_patterns.inc"
 #include "launcher_label_variants.inc"
 #include "launcher_label_wrapper_patterns.inc"
 bool Reject(const char** why, const char* text) { if (why) *why = text; return false; }
@@ -28,7 +29,18 @@ bool Matches(const IconHighlightImage& im, size_t pc, const LabelWord (&p)[N]) {
 template<size_t N, typename Predicate>
 size_t FindWhere(const IndexedArm64Image& im, const LabelWord (&p)[N], Predicate accepts) {
     size_t found = 0; bool ambiguous = false;
-    im.VisitCandidates(im.Covers(p, N), [&](size_t pc, uint32_t first) {
+    if (im.Covers(p, N)) {
+        im.VisitEntries([&](size_t pc, uint32_t third) {
+            if (N >= 3 && (third & p[2].mask) != p[2].word) return true;
+            if (Matches(im, pc, p) && accepts(pc)) {
+                if (found) { ambiguous = true; return false; }
+                found = pc;
+            }
+            return true;
+        });
+        return ambiguous ? 0 : found;
+    }
+    im.VisitCandidates(false, [&](size_t pc, uint32_t first) {
         if ((first & p[0].mask) == p[0].word && Matches(im, pc, p) && accepts(pc)) {
             if (found) { ambiguous = true; return false; }
             found = pc;
@@ -55,7 +67,7 @@ bool NoInteriorBranches(const IconHighlightImage& im, const size_t* starts, size
     for (size_t i = 0; i < im.range_count; ++i) {
         const auto& r = im.ranges[i]; if (!r.executable) continue;
         for (size_t pc = r.begin; pc + 4 <= r.end; pc += 4) {
-            const uint32_t w = Word(im, pc); int64_t n = 0; unsigned bits = 0;
+            const uint32_t w = kh::arm64::ReadWordUnchecked(im, pc); int64_t n = 0; unsigned bits = 0;
             if ((w & 0x7c000000u) == 0x14000000u) { n = w & 0x3ffffff; bits = 26; }
             else if ((w & 0xff000010u) == 0x54000000u || (w & 0x7e000000u) == 0x34000000u) {
                 n = w >> 5 & 0x7ffff; bits = 19;
@@ -101,7 +113,17 @@ bool MatchesExpandedChangeEvent(const IndexedArm64Image& im, size_t at) {
 size_t FindExpandedChangeEvent(const IndexedArm64Image& im) {
     size_t found = 0;
     bool ambiguous = false;
-    im.VisitCandidates(im.Covers(kLabelChangeEventExpanded, 3), [&](size_t at, uint32_t first) {
+    if (im.Covers(kLabelChangeEventExpanded, 3)) {
+        im.VisitEntries([&](size_t at, uint32_t third) {
+            if ((third & kLabelChangeEventExpanded[2].mask) != kLabelChangeEventExpanded[2].word ||
+                    !MatchesExpandedChangeEvent(im, at)) return true;
+            if (found) { ambiguous = true; return false; }
+            found = at;
+            return true;
+        });
+        return ambiguous ? 0 : found;
+    }
+    im.VisitCandidates(false, [&](size_t at, uint32_t first) {
         if (first != kLabelChangeEventExpanded[0].word || !MatchesExpandedChangeEvent(im, at)) return true;
         if (found) { ambiguous = true; return false; }
         found = at;
@@ -256,7 +278,7 @@ bool ResolveLauncherLabels(const IconHighlightImage& source, LauncherLabelProfil
     for (size_t r = 0; r < im.range_count; ++r) {
         if (!im.ranges[r].executable) continue;
         for (size_t at = im.ranges[r].begin; at + 12 <= im.ranges[r].end; at += 4) {
-            if ((Word(im, at) & 0xffe0001fu) != 0xd2800002u) continue;
+            if ((kh::arm64::ReadWordUnchecked(im, at) & 0xffe0001fu) != 0xd2800002u) continue;
             const uint32_t tag = AllocationTag(im, at);
             if (!tag || tag >> 12 != ticker_cid) continue;
             if (p.ticker_tag || (tag & 0xfff) != 0x21c)
@@ -369,22 +391,27 @@ bool ResolveLauncherLabels(const IconHighlightImage& source, LauncherLabelProfil
     p.widget_slot = Field(Word(im, p.allocation_call + 8));
     p.style_slot = Field(Word(im, p.allocation_call + 16));
     for (size_t at = p.allocation_call + 24; at < p.allocation_call + 0x60; at += 4) {
-        if (Word(im, at) == 0x93417c90u && Word(im, at + 4) == 0x1e620200u) {
-            if (max_lines) return Reject(why, "ambiguous text line field");
-            max_lines = at;
-            for (size_t before = at - 32; before + 4 < at; before += 4) {
-                if (Word(im, before) != 0xd37ff824u || Word(im, before + 4) != 0xb8037004u ||
-                        (Word(im, before - 4) & 0xffe00fffu) != 0xf84003a1u) continue;
-                if (p.lines_slot) return Reject(why, "ambiguous maximum-lines producer");
-                p.lines_slot = Field(Word(im, before - 4));
-            }
+        // Dart may swap x1 and x4. Prove the whole maximum-lines chain together.
+        const bool swapped = Word(im, at) == 0x93417c30u;
+        if ((!swapped && Word(im, at) != 0x93417c90u) || Word(im, at + 4) != 0x1e620200u) continue;
+        if (max_lines) return Reject(why, "ambiguous text line field");
+        max_lines = at;
+        p.lines_in_x1 = swapped;
+        for (size_t before = at - 32; before + 4 < at; before += 4) {
+            if (Word(im, before) != (swapped ? 0xd37ff881u : 0xd37ff824u) ||
+                    Word(im, before + 4) != (swapped ? 0xb8037001u : 0xb8037004u) ||
+                    (Word(im, before - 4) & 0xffe00fffu) != (swapped ? 0xf84003a4u : 0xf84003a1u)) continue;
+            if (p.lines_slot) return Reject(why, "ambiguous maximum-lines producer");
+            p.lines_slot = Field(Word(im, before - 4));
         }
     }
-    if (!max_lines || Field(Word(im, line_call + 4)) != p.lines_slot ||
+    if (!max_lines || !p.lines_slot || (p.lines_in_x1 && Word(im, max_lines-8) != 0xd37ff881u) ||
+            Field(Word(im, line_call + 4)) != p.lines_slot ||
             (Word(im, line_call + 4) & 0xffe00fffu) != 0xf80003a0u)
         return Reject(why, "line result is not the Text maximum");
     for (size_t at = p.allocation_call + 20; at < max_lines; at += 4) {
         const uint32_t w = Word(im, at);
+        if (p.lines_in_x1 && at >= max_lines - 12) continue;
         const bool stack_load = (w & 0xffe00fffu) == 0xf84003a1u;
         const bool pool_add = (w & 0xffc003ffu) == 0x91400361u;
         const bool pool_load = (w & 0xffc003ffu) == 0xf9400361u || (w & 0xffc003ffu) == 0xf9400021u;
@@ -434,17 +461,72 @@ bool ResolveLauncherLabels(const IconHighlightImage& source, LauncherLabelProfil
         if (slots[i] >= 0 || slots[i] < -frame || (slots[i] & 7)) return Reject(why, "invalid label stack slot");
         for (size_t j = 0; j < i; ++j) if (slots[i] == slots[j]) return Reject(why, "aliased label roots");
     }
-    const uint32_t config_field = inline_lines ? 0x2f : 0x2b;
     const size_t patch_starts[] = {p.cell_call, p.factory_post[0], p.factory_post[1],
             p.cache_post, p.allocation_call + 4, p.lines_tail};
-    if (!p.grid_slot || p.config_rx_field != config_field || p.rx_value_field != 0x13 ||
+    if (!p.grid_slot || (p.config_rx_field != 0x2b && p.config_rx_field != 0x2f) ||
+            p.rx_value_field != 0x13 ||
             !p.ltr_slot || p.width_field != 0x2b || !p.source_width_field ||
             !NoInteriorBranches(im, patch_starts, sizeof(patch_starts) / sizeof(*patch_starts)))
         return Reject(why, "unsupported label fields/patch ingress");
+    // Optional group: never substitute for the inherited label proof on older images.
+    // Only branch between the two native arms. Keep all controller reads and authored layers.
+    size_t title = 0;
+    for (size_t at = p.builder + 0x80; at < line_call; at += 4) {
+        const size_t target = Call(im, at);
+        if (!target || !Matches(im, target, kTitleColor)) continue;
+        if (title) { title = 0; break; }
+        title = target;
+    }
+    if (title) {
+        const auto adaptive = Find(im, kAdaptiveMask);
+        const auto big = Find(im, kBigStyle);
+        const auto clip = big ? Call(im, big + 0xc4) : 0;
+        if (adaptive && big && clip && Matches(im, clip, kBigClip) &&
+                Call(im, adaptive + 0x3c) && Call(im, big + 0x134)) {
+            p.title_color_gate = title + 0x4c;
+            p.adaptive_mask_gate = adaptive + 0x34;
+            p.big_clip_gate = big + 0xbc;
+
+            // The closure chooses +0xb first, opposite to ShortcutIconWidget.
+            // Both paths must use the same theme controller, fallback colors, Rx
+            // getter, shadow predicate and native shadow builder. No Dart calls
+            // or Dart object allocations are introduced by the optional gates.
+            const size_t need = Call(im, p.builder + 0x2f0);
+            const size_t build = Call(im, p.builder + 0x404);
+            if (need && build && Matches(im, need, kNormalShadow) &&
+                    Matches(im, p.builder + 0x2e8, kAppShadowGate) &&
+                    Matches(im, p.builder + 0x3f4, kAppShadowJoin)) {
+                const size_t folder = FindWhere(im, kFolderTextClosure, [&](size_t start) {
+                    const size_t gate = start + 0x68;
+                    return Matches(im, gate - 8, kFolderThemeChoice) &&
+                        Call(im, gate - 4) == p.value &&
+                        Call(im, gate + 0x20) == Call(im, title + 0x3c) &&
+                        Call(im, gate + 0x68) == Call(im, title + 0x3c) &&
+                        Word(im, gate + 0x3c) == Word(im, title + 0x9c) &&
+                        Word(im, gate + 0x40) == Word(im, title + 0xa0) &&
+                        Word(im, gate + 0x84) == Word(im, title + 0x68) &&
+                        Word(im, gate + 0x88) == Word(im, title + 0x6c) &&
+                        Matches(im, gate + 0x238, kFolderShadowGate) &&
+                        Call(im, gate + 0x244) == need &&
+                        Matches(im, gate + 0x2e4, kFolderShadowJoin) &&
+                        Call(im, gate + 0x2f0) == build;
+                });
+                if (folder) {
+                    p.folder_color_gate = folder + 0x68;
+                    p.app_shadow_gate = p.builder + 0x2f4;
+                    p.folder_shadow_gate = p.folder_color_gate + 0x248;
+                }
+            }
+        }
+    }
     p.after_text_init = max_lines;
     for (size_t at = p.builder + 0x300; at < p.builder + 0x600; at += 4) {
         const size_t target = Call(im, at);
-        if (!target || !Matches(im, target, kLabelPrefix)) continue;
+        if (!target || !(Matches(im, target, kLabelPrefix) ||
+                (Word(im, target + 24) == 0xb8473001u &&
+                 kh::arm64::MatchWords(im, target, kLabelPrefix, 6) &&
+                 kh::arm64::MatchWords(im, target + 28, kLabelPrefix + 7,
+                                       sizeof(kLabelPrefix) / sizeof(LabelWord) - 7)))) continue;
         if (p.prefix_helper || (Word(im, at - 4) & 0xffe00fffu) != 0xf84003a1u ||
                 Word(im, at + 0x54) != 0xb8407001u)
             return Reject(why, "prefix title-width contract changed");

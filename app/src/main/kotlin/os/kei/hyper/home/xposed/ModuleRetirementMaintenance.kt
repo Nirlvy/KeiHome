@@ -3,7 +3,7 @@ package os.kei.hyper.home.xposed
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** One finite task per adoption. Platform cache locks must never block the reload callback. */
+/** One finite task per sweep. Platform cache locks must never block the reload callback. */
 internal class ModuleRetirementMaintenance {
   @Volatile private var worker: Thread? = null
   private val cancelSignal = CountDownLatch(1)
@@ -31,6 +31,8 @@ internal class ModuleRetirementMaintenance {
     worker = thread
     thread.start()
   }
+
+  fun isRunning(): Boolean = worker?.isAlive == true
 
   fun awaitStopped(timeoutMillis: Long = 300): Boolean {
     cancelSignal.countDown()

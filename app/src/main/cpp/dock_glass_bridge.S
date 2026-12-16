@@ -39,6 +39,30 @@ kh_dock_gate:
     .global kh_dock_parent_cid
     .hidden kh_dock_parent_clip
     .hidden kh_dock_parent_cid
+    .global kh_dock_themed_clip
+    .hidden kh_dock_themed_clip
+kh_dock_themed_clip:
+    hint #38
+    adr x1, kh_dock_config
+    ldr x1, [x1, #KH_DOCK_ENABLED]
+    ldar w1, [x1]
+    sub w1, w1, #1
+    cbnz w1, .Ldock_parent_stock_clip
+    // Preserve the first (OEM theme) child. Require a nonnegative Smi
+    // length of at least two before reading the appended decoration.
+    ldur x1, [x29, #-40]
+    ldur w1, [x1, #0xb]
+    tbnz w1, #0, .Ldock_parent_stock_clip
+    tbnz w1, #31, .Ldock_parent_stock_clip
+    lsr w1, w1, #2
+    cbz w1, .Ldock_parent_stock_clip
+    ldur x1, [x29, #-40]
+    ldur w1, [x1, #0xf]
+    add x1, x1, x28, lsl #32
+    ldur w1, [x1, #0x13]
+    tbz w1, #0, .Ldock_parent_stock_clip
+    b .Ldock_parent_check_cid
+
 kh_dock_parent_clip:
     hint #38
     adr x1, kh_dock_config
@@ -47,7 +71,7 @@ kh_dock_parent_clip:
     sub w1, w1, #1
     cbnz w1, .Ldock_parent_stock_clip
     // The Stack has not stored children yet. Its proven fp-40 root owns the
-    // completed GrowableList: only the module's painted plate is a SizedBox.
+    // completed legacy GrowableList with the decoration at index zero.
     ldur x1, [x29, #-40]
     ldur w1, [x1, #0xb]
     cbz w1, .Ldock_parent_stock_clip
@@ -55,6 +79,7 @@ kh_dock_parent_clip:
     ldur w1, [x1, #0xf]
     add x1, x1, x28, lsl #32
     ldur w1, [x1, #0xf]
+.Ldock_parent_check_cid:
     add x1, x1, x28, lsl #32
     ldur w1, [x1, #-1]
     ubfx w1, w1, #12, #20

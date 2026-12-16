@@ -433,4 +433,63 @@ class CompletionProbeCoordinatorTest {
       scope.cancel()
     }
   }
+
+  @Test
+  fun darkAppearanceWithDarkDimmingConvergesInUnifiedStageBWithoutLoop() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val pack = samplePack()
+    val darkApplied = matchingBrowserSource(pack = pack).copy(
+      nativeNames = setOf(sampleTarget.packageName),
+      generation = IconGenerationManifest(
+        schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+        considered = setOf(sampleTarget.flattened),
+        completeSystemIconConfig = false,
+        iconMaskIdentity = "original",
+        installedOnly = false,
+        recommendedMappings = RecommendedIconMappings(),
+        darkIconDimming = false,
+        sourceAppearance = IconPackAppearance.DARK,
+      ),
+    )
+    val preferences = MutableStateFlow(
+      AppPreferencesState(
+        iconMaskMode = IconMaskMode.OFF,
+        iconPackAppearance = IconPackAppearance.DARK,
+        darkIconDimming = true,
+      ),
+    )
+    val backend = FakeBackend()
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    try {
+      val coordinator = CompletionProbeCoordinator(
+        scope = scope,
+        browserSource = MutableStateFlow(darkApplied),
+        iconPacks = MutableStateFlow(IconPacksUiState(scanned = true)),
+        preferences = preferences,
+        packageInventoryRevision = MutableStateFlow(0),
+        perfectCatalogKey = MutableStateFlow(null),
+        customMaskDigest = MutableStateFlow(null),
+        customIconRevision = MutableStateFlow(0L),
+        resolveActivePack = { pack },
+        backend = backend,
+        ioDispatcher = dispatcher,
+        debounceMs = 0L,
+      )
+      advanceUntilIdle()
+      assertFalse(
+        "DARK + darkIconDimming must converge cleanly: ${coordinator.iconPackUpdateAssessment.value.diagnosticSummary()}",
+        coordinator.iconPackUpdateNeeded.value,
+      )
+      assertEquals(IconPackUpdateAssessment.UP_TO_DATE, coordinator.iconPackUpdateAssessment.value)
+
+      // Switching back to SYSTEM triggers SettingsChanged(APPEARANCE + DARK_ICON_DIMMING) via Stage B with 0 reprobes.
+      preferences.value = preferences.value.copy(iconPackAppearance = IconPackAppearance.SYSTEM)
+      advanceUntilIdle()
+      assertTrue(coordinator.iconPackUpdateNeeded.value)
+      assertTrue(IconPackUpdateSetting.APPEARANCE in coordinator.iconPackUpdateAssessment.value.settingsChanged)
+      assertEquals(1, backend.packageLoads.get())
+    } finally {
+      scope.cancel()
+    }
+  }
 }

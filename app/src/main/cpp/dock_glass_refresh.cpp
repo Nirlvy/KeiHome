@@ -131,7 +131,8 @@ bool DiscardPrefix(const IconHighlightImage& im, size_t call) {
 
 bool ResolveDockGlassRefresh(const IconHighlightImage& im,
                             const LauncherLabelProfile& labels,
-                            DockGlassRefreshProfile* out, const char** why) {
+                            DockGlassRefreshProfile* out, const char** why,
+                            const Arm64DartEntryIndex* index) {
     if (why) *why = nullptr;
     if (!out) return Reject(why, "missing Dock refresh output");
     *out = {};
@@ -176,22 +177,30 @@ bool ResolveDockGlassRefresh(const IconHighlightImage& im,
             Word(im, p.second_event_call + 16) != 0x8b1c8000u)
         return Reject(why, "Dock second discarded-result logger is ambiguous");
 
-    for (size_t i = 0; i < im.range_count; ++i) {
-        const auto& r = im.ranges[i];
-        if (!r.executable || r.end - r.begin < 0x38) continue;
-        for (size_t at = r.begin; at <= r.end - 0x38; at += 4) {
-            if (Word(im, at) != kRefresh[0].word || !Matches(im, at, kRefresh) ||
-                    Call(im, at + 0x18) != labels.value) continue;
+    // Reuse only the current pristine image. Standalone callers retain a full scan.
+    const IndexedArm64Image fallback(im, 0);
+    const auto& scan = index && index->Owns(im) ? *index : fallback;
+    const char* failure = nullptr;
+    scan.VisitCandidates(scan.Covers(kRefresh, sizeof(kRefresh) / sizeof(kRefresh[0])),
+        [&](size_t at, uint32_t first) {
+            if (first != kRefresh[0].word || !Matches(im, at, kRefresh) ||
+                    Call(im, at + 0x18) != labels.value) return true;
             const size_t add = Call(im, at + 0x24);
             if (Field(Word(im, at + 0xc)) != subject_field ||
                     !Matches(im, add, kStreamAdd) ||
-                    !Matches(im, Call(im, add + 0x54), kNotifyData))
-                return Reject(why, "Dock generic Rx.refresh subject/stream graph changed");
-            if (p.refresh) return Reject(why, "ambiguous Dock generic Rx.refresh");
+                    !Matches(im, Call(im, add + 0x54), kNotifyData)) {
+                failure = "Dock generic Rx.refresh subject/stream graph changed";
+                return false;
+            }
+            if (p.refresh) {
+                failure = "ambiguous Dock generic Rx.refresh";
+                return false;
+            }
             p.refresh = at;
             p.stream_add = add;
-        }
-    }
+            return true;
+        });
+    if (failure) return Reject(why, failure);
     if (!p.refresh) return Reject(why, "missing Dock generic Rx.refresh");
     p.getter_value_call = labels.config + 0x54;
     p.getter_value_expected = Word(im, p.getter_value_call);

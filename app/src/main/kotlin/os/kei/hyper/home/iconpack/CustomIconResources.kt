@@ -68,7 +68,7 @@ internal object CustomIconResources {
       "res/${it.groupValues[1]}/$target"
     }
     if (path.removePrefix("nightmode/").startsWith("layer_animating_icons/")) {
-      text = text.replace("$source.json", "$target.json")
+      text = text.replace(Regex("(?<![A-Za-z0-9_.-])$escaped\\.json(?=[\"'\\s<]|$)")) { "$target.json" }
     }
     return text.toByteArray(Charsets.UTF_8)
   }

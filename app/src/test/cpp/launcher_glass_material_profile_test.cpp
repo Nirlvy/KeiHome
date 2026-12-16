@@ -454,7 +454,7 @@ SourceSeed Run(const char* fileName, const char* oracleName) {
     Check(ok, "production material resolver accepts actual AOT");
     Check(p.closure == expected["closure"] && p.build == expected["build"] &&
             p.valueCall == expected["value_call"] && p.valueOriginal == expected["value"] &&
-            p.valueReturnPc == p.branch && p.branch == expected["branch"], "closure/Rx call graph");
+            p.valueReturnPc == p.valueCall + 4 && p.branch == expected["branch"], "closure/Rx call graph");
     Check(p.lightTarget == expected["light"] && p.darkTarget == expected["dark"] &&
             p.resultRegister == 0 && p.boolBit == 4, "native material branch polarity");
     Check(p.controllerSlot == expected["wallpaper_slot"] &&
@@ -518,7 +518,7 @@ SourceSeed Run(const char* fileName, const char* oracleName) {
             "material cache uses another late-field sentinel");
     wordCase(p.closure + 0x5c, Read<uint32_t>(b, p.closure + 0x5c) + 0x4000u,
             "Wallpaper Rx field differs from colorMode setter");
-    wordCase(p.closure + 0xc8, Bl(p.closure + 0xc8, p.valueOriginal),
+    wordCase(p.closure + (p.sharedBranch ? 0x160 : 0xc8), Bl(p.closure + (p.sharedBranch ? 0x160 : 0xc8), p.valueOriginal),
             "light cache uses unrelated late initializer");
     wordCase(p.returnPc, 0x10000011, "PC-relative replay instruction rejected");
     wordCase(p.returnPc + 4, 0xaa0003e2, "logger result no longer discarded");

@@ -12,6 +12,7 @@ struct DockGlassProfile {
     size_t mode_post, mode_stackmap;
     // Mapped source proof sites; not part of the assembly/config ABI.
     size_t stack_paint, push_clip_rect, stack_create, stack_constructor, stack_clip_load;
+    bool theme_precedes_glass;
     size_t parent_clip_store; // STUR w1,[x0,#1b]; next LDUR x1 kills scratch x1
     uint32_t mode_post_expected, ink_metrics_field, ink_width_field, ink_top_field, cell_height_field, no_word_rx_field, no_word_suppress_rx_field;
     uint32_t gate_expected, background_expected, outer_expected, mode_slot;

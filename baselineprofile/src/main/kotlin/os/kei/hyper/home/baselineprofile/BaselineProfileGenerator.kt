@@ -38,6 +38,7 @@ class BaselineProfileGenerator {
       includeInStartupProfile = true,
     ) {
       pressHome()
+      SystemClock.sleep(500)
       startActivityAndWait()
       ensureMainScreenReady()
       // HyperOS 4 sets dalvik.vm.ps-min-first-save-ms=8000; keep the process alive past 8s total before SIGUSR1.
@@ -54,6 +55,7 @@ class BaselineProfileGenerator {
       includeInStartupProfile = false,
     ) {
       pressHome()
+      SystemClock.sleep(500)
       startActivityAndWait()
       ensureMainScreenReady()
 
@@ -71,8 +73,9 @@ class BaselineProfileGenerator {
       scrollVertical(down = false)
 
       selectTab("Apps|应用|アプリ")
-      SystemClock.sleep(400)
+      SystemClock.sleep(500)
       scrollVertical(down = true, steps = 16)
+      openFirstAppDetailSheet()
       scrollVertical(down = false, steps = 16)
 
       selectTab("Icon packs|图标包|アイコン")
@@ -83,8 +86,12 @@ class BaselineProfileGenerator {
       selectTab("Home|桌面|ホーム")
       scrollVertical(down = true)
       scrollVertical(down = false)
+      openAndReturn(
+        Pattern.compile("Appearance|桌面外观|外観"),
+        scrollPasses = 2,
+      )
       val darkMode = Pattern.compile("Dark mode settings|深色模式设置|ダークモード設定")
-      findOrScrollDown(darkMode).click()
+      findOrScroll(darkMode).click()
       awaitSubpageBackButton("Dark mode settings")
       openAndReturn(Pattern.compile("Wallpaper|壁纸|壁紙"),
         Pattern.compile("Dim wallpaper in Dark mode|深色模式下调暗壁纸|ダークモードで壁紙を暗くする"))
@@ -94,12 +101,35 @@ class BaselineProfileGenerator {
         Pattern.compile("Adapt splash backgrounds|启动遮罩夜间适配|起動画面の夜間対応"))
       device.pressBack()
       device.waitForIdle()
+      SystemClock.sleep(400)
+    }
+  }
 
+  @Test
+  fun settingsAndPerformanceJourneys() {
+    rule.collect(
+      packageName = packageName,
+      maxIterations = 3,
+      stableIterations = 2,
+      includeInStartupProfile = false,
+    ) {
+      pressHome()
+      SystemClock.sleep(500)
+      startActivityAndWait()
+      ensureMainScreenReady()
+
+      // Keep Settings (including About -> Notices / Environment) early in the process lifetime so
+      // every screen falls well inside ART's post-startup profile-sampling window.
       selectTab("Settings|设置|設定")
       scrollVertical(down = true)
       scrollVertical(down = false)
+      openAndReturn(Pattern.compile("Theme settings|主题设置|テーマ設定"))
       openAndReturn(Pattern.compile("Release notes|更新日志|更新履歴"))
-      openAboutAndNotices()
+      openAboutEnvironmentAndNotices()
+
+      selectTab("Home|桌面|ホーム")
+      openPerformanceJourneys()
+      openAndReturn(Pattern.compile("Immersive gesture bar|沉浸式手势导航栏|没入型ジェスチャーバー"))
     }
   }
 
@@ -144,14 +174,65 @@ class BaselineProfileGenerator {
     }
   }
 
-  private fun MacrobenchmarkScope.findOrScrollDown(target: Pattern): UiObject2 {
-    var entry = device.findObject(By.pkg(packageName).text(target))
-    if (entry == null) {
-      scrollVertical(down = true)
-      entry = device.findObject(By.pkg(packageName).text(target))
+  private fun MacrobenchmarkScope.openFirstAppDetailSheet() {
+    val monetPillPattern = Pattern.compile("^Monet[^0-9]*$")
+    check(device.wait(Until.hasObject(By.pkg(packageName).text(monetPillPattern)), 6_000)) {
+      "Expected at least one AppCapabilityCard Monet pill on Apps tab"
     }
-    check(entry != null) { "Expected target matching '${target.pattern()}' not found" }
-    return entry
+    val minY = (device.displayHeight * 0.28f).toInt()
+    val maxY = (device.displayHeight * 0.74f).toInt()
+    val cardPill = device.findObjects(By.pkg(packageName).text(monetPillPattern))
+      .firstOrNull { it.visibleBounds.centerY() in minY..maxY }
+    check(cardPill != null) { "No AppCapabilityCard Monet pill found in safe viewport [$minY..$maxY]" }
+    cardPill.click()
+    val comparePattern = Pattern.compile("Compare|对比|比較")
+    check(device.wait(Until.hasObject(By.pkg(packageName).text(comparePattern)), 4_000)) {
+      "Expected AppIconDetailSheet to open with Compare preview tab"
+    }
+    device.waitForIdle()
+    SystemClock.sleep(350)
+    scrollVertical(down = true, steps = 20)
+    device.pressBack()
+    device.waitForIdle()
+    SystemClock.sleep(450)
+  }
+
+  private fun MacrobenchmarkScope.openPerformanceJourneys() {
+    val performance = Pattern.compile("Home screen performance|桌面性能|ホーム画面のパフォーマンス")
+    findOrScroll(performance).click()
+    awaitSubpageBackButton("Home screen performance")
+    openAndReturn(Pattern.compile("Background tasks|后台处理|バックグラウンド処理"))
+    openAndReturn(Pattern.compile("Refresh on demand|按需刷新|表示時に更新"))
+    openAndReturn(Pattern.compile("Simpler transitions|简化过渡|切り替え効果の簡略化"))
+    val diagnostics = Pattern.compile(
+      "Launcher bottlenecks & toggle guide|桌面瓶颈与开关对照|ホーム画面の課題とスイッチ対応表",
+    )
+    findOrScroll(diagnostics).click()
+    device.waitForIdle()
+    SystemClock.sleep(400)
+    scrollVertical(down = true)
+    device.pressBack()
+    device.waitForIdle()
+    SystemClock.sleep(400)
+    device.pressBack()
+    device.waitForIdle()
+    SystemClock.sleep(450)
+    check(device.currentPackageName == packageName) {
+      "Left $packageName after returning from Home screen performance"
+    }
+  }
+
+  private fun MacrobenchmarkScope.findOrScroll(target: Pattern): UiObject2 {
+    device.findObject(By.pkg(packageName).text(target))?.let { return it }
+    repeat(2) {
+      scrollVertical(down = true)
+      device.findObject(By.pkg(packageName).text(target))?.let { return it }
+    }
+    repeat(2) {
+      scrollVertical(down = false)
+      device.findObject(By.pkg(packageName).text(target))?.let { return it }
+    }
+    error("Expected target matching '${target.pattern()}' not found")
   }
 
   private fun MacrobenchmarkScope.awaitSubpageBackButton(label: String) {
@@ -164,11 +245,15 @@ class BaselineProfileGenerator {
     SystemClock.sleep(350)
   }
 
-  private fun MacrobenchmarkScope.openAndReturn(target: Pattern, content: Pattern? = null) {
+  private fun MacrobenchmarkScope.openAndReturn(
+    target: Pattern,
+    content: Pattern? = null,
+    scrollPasses: Int = 1,
+  ) {
     check(device.currentPackageName == packageName) {
       "Expected foreground package $packageName before opening '${target.pattern()}'"
     }
-    val entry = findOrScrollDown(target)
+    val entry = findOrScroll(target)
     entry.click()
     awaitSubpageBackButton(target.pattern())
     if (content != null) {
@@ -176,8 +261,8 @@ class BaselineProfileGenerator {
         "Missing settings content for '${target.pattern()}'"
       }
     }
-    scrollVertical(down = true)
-    scrollVertical(down = false)
+    repeat(scrollPasses) { scrollVertical(down = true) }
+    repeat(scrollPasses) { scrollVertical(down = false) }
     device.pressBack()
     device.waitForIdle()
     SystemClock.sleep(500)
@@ -186,27 +271,24 @@ class BaselineProfileGenerator {
     }
   }
 
-  private fun MacrobenchmarkScope.openAboutAndNotices() {
+  private fun MacrobenchmarkScope.openAboutEnvironmentAndNotices() {
     check(device.currentPackageName == packageName) {
       "Expected foreground package $packageName before opening About"
     }
-    val aboutEntry = findOrScrollDown(Pattern.compile("About|关于|このアプリについて"))
+    val aboutEntry = findOrScroll(Pattern.compile("About|关于|このアプリについて"))
     aboutEntry.click()
     awaitSubpageBackButton("About")
     scrollVertical(down = true)
-    val noticesEntry = findOrScrollDown(Pattern.compile("Open-source notices|开源组件声明|オープンソース表記"))
-    noticesEntry.click()
-    awaitSubpageBackButton("Open-source notices")
-    scrollVertical(down = true)
-    scrollVertical(down = false)
-    device.pressBack()
-    device.waitForIdle()
-    SystemClock.sleep(500)
+    openAndReturn(Pattern.compile("Open-source notices|开源组件声明|オープンソース表記"))
+    openAndReturn(
+      Pattern.compile("Environment & versions|运行环境与版本|動作環境とバージョン"),
+      scrollPasses = 2,
+    )
     device.pressBack()
     device.waitForIdle()
     SystemClock.sleep(500)
     check(device.currentPackageName == packageName) {
-      "Left $packageName after returning from About -> Open-source notices"
+      "Left $packageName after returning from About -> Notices / Environment"
     }
   }
 

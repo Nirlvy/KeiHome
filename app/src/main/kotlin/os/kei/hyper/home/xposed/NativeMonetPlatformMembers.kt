@@ -9,6 +9,8 @@ import java.io.FileDescriptor
 
 /** Cache boot-class members only. User, UID, ownership and process results stay live. */
 internal object NativeMonetPlatformMembers {
+  val activityManagerService by lazy { ActivityManager::class.java.getMethod("getService") }
+  val configuration by lazy { Class.forName("android.app.IActivityManager").getMethod("getConfiguration") }
   val currentUser by lazy { ActivityManager::class.java.getMethod("getCurrentUser") }
   val contextUser by lazy { Context::class.java.getMethod("getUserId") }
   val packageUid by lazy {

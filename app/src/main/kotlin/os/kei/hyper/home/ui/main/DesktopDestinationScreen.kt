@@ -40,6 +40,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun DesktopDestinationScreen(model: HomeViewModel, section: DesktopSection, onBack: () -> Unit,
   navigationPage: String? = null, onOpenNavigationPage: (String) -> Unit = {}) {
   val darkPage = if (section == DesktopSection.DARK_MODE) DarkModePage.entries.find { it.route == navigationPage } else null
+  val performancePage = if (section == DesktopSection.PERFORMANCE) {
+    PerformancePage.entries.find { it.route == navigationPage }
+  } else null
   if (section == DesktopSection.TOOLS || darkPage == DarkModePage.TOOLS) {
     DesktopToolsScreen(model, onBack)
     return
@@ -58,10 +61,11 @@ internal fun DesktopDestinationScreen(model: HomeViewModel, section: DesktopSect
   val refreshing by model.refreshing.collectAsStateWithLifecycle()
   val behavior = MiuixScrollBehavior()
   val backdrop = rememberKeiHomeBlurBackdrop()
-  val pageTag = if (darkPage == null) section.route else "${section.route}.${darkPage.route}"
+  val detail = darkPage?.route ?: performancePage?.route
+  val pageTag = if (detail == null) section.route else "${section.route}.$detail"
   Scaffold(modifier = Modifier.testTag("desktop.page.$pageTag"), backdrop = backdrop, topBar = {
     BlurredBar(backdrop, backdrop != null) {
-      TopAppBar(title = stringResource(darkPage?.title ?: section.title), scrollBehavior = behavior,
+      TopAppBar(title = stringResource(darkPage?.title ?: performancePage?.title ?: section.title), scrollBehavior = behavior,
         color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
         navigationIcon = { IconButton(onClick = onBack) {
           Icon(rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp), stringResource(R.string.pack_back))
@@ -103,7 +107,7 @@ internal fun DesktopDestinationScreen(model: HomeViewModel, section: DesktopSect
           }
         }
         if (section == DesktopSection.PERFORMANCE) {
-          DesktopPerformanceContent(model)
+          DesktopPerformanceContent(model, performancePage) { onOpenNavigationPage(it.route) }
         }
       }
     }

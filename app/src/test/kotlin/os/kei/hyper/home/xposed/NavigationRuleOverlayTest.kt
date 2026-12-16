@@ -356,6 +356,15 @@ class NavigationRuleOverlayTest {
     )
   }
 
+  @Test fun primaryDisplaySystemBarIdAcceptsHyperOsMultiStatusBarBit() {
+    assertTrue(isPrimaryDisplaySystemBarId(0))
+    assertTrue(isPrimaryDisplaySystemBarId(1 shl 24))
+    assertFalse(isPrimaryDisplaySystemBarId(1))
+    assertFalse(isPrimaryDisplaySystemBarId((1 shl 24) or 1))
+    assertFalse(isPrimaryDisplaySystemBarId(2 shl 24))
+    assertFalse(isPrimaryDisplaySystemBarId(-1))
+  }
+
   @Test fun resultsAreScopedByUserAndPackageAndExpireAfterThirtySeconds() {
     var now = 100L
     val cache = NavigationResolutionCache { now }

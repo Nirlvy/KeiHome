@@ -376,6 +376,25 @@ internal class ThemeIconImportRuntime(
       if (failure == null) xposed.log(priority, TAG, message)
       else xposed.log(priority, TAG, message, failure)
     },
+    pruneSupersededIcons = { native, ctx, keepLocalIds, activeLocalId, activeHash ->
+      ThemeSupersededIconPruner.execute(
+        native = native,
+        context = ctx,
+        keepLocalIds = keepLocalIds,
+        activeLocalId = activeLocalId,
+        activeHash = activeHash,
+        inspectSnapshots = grants::inspectLocalIcons,
+        activeAppearanceLocalId = { appearance(it).activeRecordLocalId() },
+        pruneGrants = grants::prune,
+        pruneVariants = { c, deleted, existing, protectedIds ->
+          appearance(c).pruneLocalIds(deleted, existing, protectedIds)
+        },
+        log = { priority, message, failure ->
+          if (failure == null) xposed.log(priority, TAG, message)
+          else xposed.log(priority, TAG, message, failure)
+        },
+      )
+    },
   )
 
   private fun guardedBinder(native: IBinder, context: Context): IBinder =
@@ -397,6 +416,7 @@ internal class ThemeIconImportRuntime(
     const val SYNC_APPEARANCE_VARIANT = 0x004b4804
     const val UNREGISTER_APPEARANCE_VARIANTS = 0x004b4805
     const val OPEN_APPEARANCE_PRIMARY = 0x004b4806
+    const val PRUNE_SUPERSEDED_ICONS = 0x004b4807
     private const val AUTO_APPLY_HOOK_ID = "keihome.theme.icon.auto_apply.v1"
     private const val RIGHTS_HOOK_ID = "keihome.theme.converted_icon.rights.v1"
     private const val DOWNLOAD_RIGHTS_HOOK_ID = "keihome.theme.converted_icon.download_rights.v1"

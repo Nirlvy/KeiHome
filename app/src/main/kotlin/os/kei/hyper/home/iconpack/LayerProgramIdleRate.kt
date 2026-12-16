@@ -24,14 +24,14 @@ import kotlin.math.max
  * - `resume` can arrive alongside `back_home_finish` and keeps its authored commands.
  * - Remaining lifecycle triggers set 0 immediately, with a `pause` trigger added if needed.
  *
- * Only closed programs whose motion is spring `FolmeCommand`s or bounded keyframe `play(a,b)`
+ * Besides the single-player Lottie case, only spring Folme commands or bounded keyframe play
  * commands started by `back_home_finish` are rewritten. `back_home_start` and `back_home_finish`
  * each use a dedicated trigger. Folme configs, commands and keyframe tracks carry only attributes
- * that keep their timing bounded. Time-driven, Lottie, function and rate-controlled programs are returned
- * unchanged (`null`).
+ * that keep their timing bounded. Other time-driven, Lottie, function and rate-controlled
+ * programs are returned unchanged (`null`).
  */
 internal object LayerProgramIdleRate {
-  const val REVISION = "layer-idle-rate-3"
+  const val REVISION = "layer-idle-rate-4"
   const val MAX_BYTES = 64 * 1024
   /** Extra frames after the slowest finish motion has settled. */
   internal const val SETTLE_MARGIN_MS = 250
@@ -42,6 +42,8 @@ internal object LayerProgramIdleRate {
   private val programPath = Regex("(?:nightmode/)?layer_animating_icons/[^/]+/[0-9]+/fancy/manifest\\.xml")
   private val lifecycle = setOf("init", "present", "resume", "pause",
     "back_home_start", "back_home_finish", "back_home_cancel")
+  private val playerRootAttrs = setOf("version", "frameRate", "width", "height", "screenWidth", "resDensity")
+  private val playerAttrs = setOf("name", "src", "x", "y", "w", "h", "align", "alignV", "autoplay", "loop")
   private val passiveTags = setOf("FolmeState", "FolmeConfig", "Group", "Image", "Rectangle", "Var",
     "PositionAnimation", "AlphaAnimation", "Item")
   /** Timer and appearance updaters redraw on their own; frames are not needed between their ticks. */
@@ -66,6 +68,7 @@ internal object LayerProgramIdleRate {
       null
     } ?: return null
     val rateText = root.attrs["frameRate"] ?: return null
+    if (rateText == "0") return normalizeStoppedPlayer(root)?.let(::serialize)
     val rate = rateText.toIntOrNull()?.takeIf { it in 1..120 && it.toString() == rateText } ?: return null
     // Time updaters are allowed only because no attribute may read a time variable (motionByTrigger).
     val updater = root.attrs["useVariableUpdater"]
@@ -101,6 +104,47 @@ internal object LayerProgramIdleRate {
       }
       rewritten.children += commands
     }
+    return serialize(rewritten)
+  }
+
+  // A seek does not complete playback. Raising the rate before goToAndStop can leave every
+  // persistent instance ticking, including copies in the closed app drawer. Preserve the
+  // transition view's start, play and completion commands exactly as authored.
+  private fun normalizeStoppedPlayer(root: Node): Node? {
+    if (root.tag != "Icon" || root.children.size != 2) return null
+    val (commands, player) = root.children
+    if (commands.tag != "ExternalCommands" || commands.attrs.isNotEmpty() || commands.children.size != 3 ||
+      player.tag != "Lottie" || player.attrs["autoplay"] != "false" || player.attrs["loop"] != "0") return null
+    if (!playerRootAttrs.containsAll(root.attrs.keys) || !playerAttrs.containsAll(player.attrs.keys) ||
+      (root.attrs.values + player.attrs.values).any { timeReference.containsMatchIn(it) }) return null
+    val name = player.attrs["name"]?.takeIf { it.isNotBlank() } ?: return null
+    val triggers = player.children.singleOrNull() ?: return null
+    if (triggers.tag != "Triggers" || triggers.attrs.isNotEmpty()) return null
+    val complete = triggers.children.singleOrNull() ?: return null
+    if (!complete.isTrigger("complete") || complete.children.singleOrNull()?.isRate("0") != true) return null
+    val (idle, start, finish) = commands.children
+    if (!idle.isTrigger("init,present,back_home_cancel") || !start.isTrigger("back_home_start") ||
+      !finish.isTrigger("back_home_finish")) return null
+    val rate = idle.children.firstOrNull()?.attrs?.get("rate") ?: return null
+    if (rate != "60" && rate != "120") return null
+    fun Node.matches(command: String, frame: String? = null): Boolean {
+      if (children.size != 2 || !children.first().isRate(rate)) return false
+      val action = children.last()
+      val expected = mutableMapOf("target" to name, "command" to command)
+      if (frame != null) expected["params"] = frame
+      return action.tag == "LottieCommand" && action.attrs == expected && action.children.isEmpty()
+    }
+    if (!idle.matches("goToAndStop", "999") || !start.matches("goToAndStop", "1") ||
+      !finish.matches("play")) return null
+    idle.children[0] = rateCommand(0)
+    return root
+  }
+
+  private fun Node.isTrigger(action: String) = tag == "Trigger" && attrs == mapOf("action" to action)
+  private fun Node.isRate(rate: String) =
+    tag == "FrameRateCommand" && attrs == mapOf("rate" to rate) && children.isEmpty()
+
+  private fun serialize(rewritten: Node): ByteArray? {
     val output = buildString {
       append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
       write(rewritten, 0)

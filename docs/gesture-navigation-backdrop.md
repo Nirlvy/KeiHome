@@ -1,5 +1,25 @@
 # Gesture navigation backdrop investigation
 
+## Peer Bilibili module compatibility: closed-source 漫游X & open-source BBZQ (December 14)
+
+### Closed-source 漫游X (BiliRoamingX closed builds)
+
+- **Observed behavior**: Users running closed-source 漫游X modded Bilibili builds report persistent "injected by LSPosed" warnings whenever `tv.danmaku.bili` is granted in KeiHome's LSPosed scope—even with KeiHome's **Bilibili home tabs** switch turned off, and even when some legacy pure-Java Bilibili Xposed modules coexist without triggering the warning.
+- **Root cause**: Because `tv.danmaku.bili` is declared in `META-INF/xposed/scope.list` (for `staticScope=true` on-demand `requestScope`), enabling KeiHome in LSPosed Manager or selecting recommended scopes can auto-check `tv.danmaku.bili`. Once `tv.danmaku.bili` is in scope, LSPosed injects the Modern API 102 runtime and `dlopen`s `libkeihome_hyos_lsp.so` (`META-INF/xposed/native_init.list`) into `tv.danmaku.bili` (which stays mapped even though `native_init` immediately rejects non-launcher processes and `KeiHomeModule` installs zero Java hooks when the switch is off).
+- **Decision & guidance**: Confirmed that removing/unchecking the optional `tv.danmaku.bili` scope immediately stops the warning while leaving KeiHome's 7 core system scopes unaffected. KeiHome deliberately does not chase closed-source anti-hook detectors; instead, compatibility work focuses on the open-source official-APK Xposed ecosystem (`HSSkyBoy/BBZQ`).
+
+### Open-source BBZQ (`HSSkyBoy/BBZQ`) coexistence audit & fixes
+
+Line-by-line review of `HSSkyBoy/BBZQ` (`master`, API 102, Kotlin) against KeiHome's Bilibili runtime confirmed:
+
+- **Zero overlapping Java hook points**: KeiHome hooks `MainActivityV2.onResume`, `MallAddressTransparentActivity.onResume`, `HomeBottomTabContainer`'s `BoxWithConstraints` footer lambda, and `BiliImageKt.BiliImage`. BBZQ hooks `Application.attach`, `HomeFrameViewModel` / `HomeTabData` constructors, legacy `TabHost.setTabs` / `Garb`, `BaseMainFrameFragment.onViewCreated`, `CustomThemeHook` / `CustomSkinApplier`, `SplashAutoNightHook`, `PageFontScaleHook`, and `DialogBlurBackgroundHook`.
+- **DexKit & Splash coexistence**: Each module loads its own `libdexkit.so` in its own `LspModuleClassLoader` (with KeiHome's `SystemUiMaterialDexKit` private-copy fallback under `code_cache/keihome-material-dexkit/` and separate profile caches `keihome_bili_footer_profile_v1.txt` vs `bbzq_symbol_cache`). BBZQ's `SplashAutoNightHook` (`BaseBrandSplashFragment`) complements KeiHome's SystemUI `SplashBackgroundRuntime` without overlap.
+- **Fix 1 — No re-entrant `disposeComposition()` during BBZQ `CustomSkinApplier` / skin switches (`BilibiliHomeFooterRuntime.kt`)**:
+  - Previously, replacing an active Compose `Binding` inside `observeCompose()` (triggered asynchronously when BBZQ broadcasts `GARB_CHANGE` to apply/re-apply a custom skin or on day/night theme switches) called `releaseCompose()` → `disposeAndRecreateFooterComposition()` synchronously inside Compose's active composition pass, risking `IllegalStateException` or re-entrant `composing != null` observation skips. Similarly, `$HOOK.compose` / `$HOOK.image` failure recovery ran synchronously inside composition, and `wasDetached()` (when switching from an artwork skin to a BBZQ solid custom theme) unnecessarily tore down and rebuilt the bottom tab `AbstractComposeView`.
+  - Introduced `composeEvictionAction(inComposition, evictComposition, hadBinding, composeObserved)` with a persistent `composeObserved` latch: live skin replacement (`observeCompose`) and natural `wasDetached()` transitions release the binding without inline teardown; in-composition error/multi-match aborts defer eviction via `evictComposeTask` (`decor.post`, canceled on `close()`); retirement (`close()`), toggle-off (`!active`), and `failDrawing()` outside composition still evict immediately so API 102 hot reload never retains retired module `Proxy` handlers or ClassLoaders.
+- **Fix 2 — Legacy `tab_background` ±1px inset-edge tolerance (`BilibiliHomeFooterRuntime.kt`)**:
+  - BBZQ's `BottomBarHook.adjustTabBackground` unconditionally adjusts legacy `id/tab_background` height (`(dh * scale).toInt()`) and `imageMatrix` alongside `PageFontScaleHook`. Aligned the legacy `tab_background` placement check with the Compose path by using `isFooterAlignedToInset(..., decor.width, top)` (±1px edge tolerance) instead of strict `0px` equality.
+
 ## Hide gesture handle on Home screen (December 1)
 
 Added the opt-in **Hide gesture handle on Home screen** (`hide_handle_on_launcher`)
@@ -1650,3 +1670,25 @@ all core system hosts succeed.
 - `BilibiliFooterHandoff` extends `CLAIM_FINISH_GRACE_MS` to `1500 ms` and
   `KeiHomeModule` retains `acceptedFooterHandoff` across idempotent retirement
   calls while synchronizing `bilibiliFooter` initialization under `bilibiliLock`.
+
+### Bilibili mall address sheet
+
+On pandora OS4.0.10.0, Bilibili 9.23.0 (APK SHA-256
+`f945a691e3d33961d1373caa5ab42ac16f9d68c0c56fe52223ba52cb4c568247`),
+open `bilibili://mall/compose/address` over MainActivityV2. Starting
+MallAddressTransparentActivity without its route can leave an empty host.
+The translucent window fills 1220 × 2656 while mall_fragment_root_view
+ends at y=2591 in window coordinates. The remaining 65 pixels reveal the
+home skin. Sampling the exposed region cannot reconstruct the sheet color.
+
+BilibiliAddressInset checks the selected package and exact activity,
+full-width root and measured navigation gap. Draw only that gap using
+the host Bg1 color. Skip IME, button navigation, missing resources,
+partial widths and already full-height layouts. Recheck on layout changes
+and release on detach or generation retirement. The home artwork option
+continues to control the home surface separately.
+
+b1219 passed the routed dark and light resting states and a dark open/back
+recording over the skinned home tab. API 102 reported a successful handoff
+with the main process still running. The capture in .artifacts/bili1213/
+is limited to the bottom edge. Do not interact with saved addresses.

@@ -40,11 +40,30 @@ class Fixture:
 
     def role(self, name):
         matches = self.symbols[name]
+        if name == "RenderImage.dispose" and len(matches) > 1:
+            matches = [m for m in matches if m[1] == 0x4c]
+        if name == "Image.dispose" and len(matches) > 1:
+            # Exclude unrelated Image classes by requiring a call from RenderImage.
+            start, size = self.role("RenderImage.dispose")
+            calls = {start + i * 4 + ((w << 6 & 0xffffffff) - (1 << 32 if w & 0x2000000 else 0)) // 16
+                     for i, (w,) in enumerate(struct.iter_unpack("<I", self.read(start, size)))
+                     if w & 0xfc000000 == 0x94000000}
+            matches = [m for m in matches if m[0] in calls]
         assert len(matches) == 1, (name, matches)
+        if name == "UninstallAppHelper._buildShortCutDoBoomAnim":
+            # Anchor the same 64-word guard window to the clone call when a
+            # spill-heavy compiler moves it out of the original prologue.
+            start, length = matches[0]
+            clone, _ = self.role("Image.clone")
+            calls = [i*4 for i, (w,) in enumerate(struct.iter_unpack("<I", self.read(start, length)))
+                     if w & 0xfc000000 == 0x94000000 and
+                     start + i*4 + (((w & 0x3ffffff) ^ 0x2000000) - 0x2000000)*4 == clone]
+            if calls and calls[0] >= 0x100:
+                return start + calls[0] - 0xec, 0x100
         return matches[0]
 
 
-def normalize(words, role, tail_index=65535):
+def normalize(words, role, tail_indices=()):
     out = list(words)
     for i, w in enumerate(words):
         if w & 0xfc000000 == 0x94000000:
@@ -71,7 +90,7 @@ def normalize(words, role, tail_index=65535):
             words[i+3] == 0xd63f03c0):
             out[i] = words[i] & ~0x003ffc00
             out[i+1] = words[i+1] & ~0x003ffc00
-    if tail_index != 65535:
+    for tail_index in tail_indices:
         assert role == 'GuardedClone' and words[tail_index] & 0xfc000000 == 0x14000000
         out[tail_index] &= 0xfc000000
     if role == 'RawUpdate':
@@ -100,10 +119,12 @@ def main():
         row = {'library': str(f.path), 'sha256': hashlib.sha256(f.data).hexdigest(), 'roles': {}}
         for role, name in ROLES:
             pc, size = f.role(name)
-            if role == 'GuardedClone': size = 0x100
+            if role == 'GuardedClone':
+                size = 0x100
             assert 16 <= size <= 2048 and size % 4 == 0
             words = struct.unpack('<'+'I'*(size//4), f.read(pc, size))
             tail_index, tail_digest = 65535, bytes(32)
+            tail_indices = []
             if role == 'GuardedClone':
                 for i, word in enumerate(words):
                     if word & 0xfc000000 != 0x14000000:
@@ -111,8 +132,14 @@ def main():
                     target = pc + i*4 + (((word & 0x3ffffff) ^ 0x2000000) - 0x2000000)*4
                     if pc <= target < pc + size:
                         continue
-                    assert tail_index == 65535, 'review multiple external clone-prefix tails'
+                    if tail_index != 65535:
+                        # Every external tail branch must target the same verified helper.
+                        assert target == previous_tail
+                        tail_indices.append(i)
+                        continue
+                    previous_tail = target
                     tail_index = i
+                    tail_indices.append(i)
                     tail = f.read(target, 32)
                     for op in struct.unpack('<8I', tail):
                         assert not (
@@ -123,7 +150,8 @@ def main():
                             op & 0x3b000000 == 0x18000000
                         ), 'review position-dependent clone-return prefix'
                     tail_digest = hashlib.sha256(tail).digest()
-            normalized = normalize(words, role, tail_index)
+            normalized = normalize(words, role, tail_indices)
+            assert normalized[:2] == list(words[:2]), (role, 'prefix[0..1] must stay pool-independent')
             digest = hashlib.sha256(struct.pack('<'+'I'*len(words), *normalized)).digest()
             shape = (role, len(words), tuple(normalized[:4]), digest, tail_index, tail_digest)
             if shape not in patterns: patterns.append(shape)

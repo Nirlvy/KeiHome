@@ -307,7 +307,7 @@ internal class IconPackRepository(
       val index = validationCache.inspect(record, Build.VERSION.SDK_INT, check).index
       IconPackDescriptor(record.id, index.description.title ?: record.originalName, index.format,
         IconPackSource.Imported(record), index.entries, index.description, index.previews, index.notices, index.directives,
-        colorOsProfile = ColorOsPackProfile.load(record, check))
+        colorOsProfile = ColorOsPackProfile.load(record, check), nativeRenderRevision = index.nativeRenderRevision)
     }
     check()
     synchronized(importedCache) { importedCache[record.id] = descriptor }

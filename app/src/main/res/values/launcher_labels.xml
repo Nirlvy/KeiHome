@@ -9,4 +9,19 @@
     <string name="launcher_labels_pending">Waiting for the home screen to receive this choice…</string>
     <string name="launcher_labels_scope">Add System Framework to the module scope.</string>
     <string name="launcher_labels_retry">Retry</string>
+    <string name="appearance_title_color">App name color</string>
+    <string name="appearance_title_help">Choose the light or dark theme text for better wallpaper contrast.</string>
+    <string name="appearance_light">Light text</string>
+    <string name="appearance_dark">Dark text</string>
+    <string name="appearance_adaptive">Adaptive icon mask</string>
+    <string name="appearance_adaptive_help">Use the launcher’s default mask instead of the theme mask. Reload icons to see changes.</string>
+    <string name="appearance_default_mask">Default mask</string>
+    <string name="appearance_big">Large icon shape</string>
+    <string name="appearance_big_help">Skip extra clipping on supported large icons. Reload icons to see changes.</string>
+    <string name="appearance_keep_shape">Keep original shape</string>
+    <string name="appearance_app_shadow">App name shadow</string>
+    <string name="appearance_folder_color">Folder name color</string>
+    <string name="appearance_folder_shadow">Folder name shadow</string>
+    <string name="appearance_no_shadow">No shadow</string>
+    <string name="appearance_shadow_help">Hide the standard Home screen text shadow. Changes appear when labels redraw.</string>
 </resources>

@@ -81,7 +81,8 @@ The parent compiles dock_glass_refresh.cpp and calls:
 bool ResolveDockGlassRefresh(const IconHighlightImage& image,
                             const LauncherLabelProfile& labels,
                             DockGlassRefreshProfile* out,
-                            const char** why = nullptr);
+                            const char** why = nullptr,
+                            const Arm64DartEntryIndex* index = nullptr);
 ~~~
 
 Pass the complete resolved labels from this same original image, before label
@@ -264,3 +265,16 @@ ordinary getter return preservation; caller-LR and Rx-owner mismatches; revision
 change between event and interceptor; reentrant suppression; a newer revision
 remaining pending; both original return PCs; config layout and relocation; BL
 reach; and prepare-before-label/install-after-label patch ownership.
+
+## Themed Hotseat
+
+Home 1029 builds a populated list before the glass insertion gate. The resolver
+checks the native root save, initial element store, Smi length and append sequence.
+When these match, the parent clip bridge checks the second child after validating
+the list length. The first child stays in the original paint order. Disabled glass,
+a short list or a mismatched decoration keeps the stock clip. The legacy path
+still checks the first child. Fixture positions are offline oracles only.
+
+Pass an entry index to refresh discovery only during the same pristine phase.
+The shared index narrows candidates but does not replace the Rx value, subject,
+stream and uniqueness checks. Standalone calls retain their complete scan.

@@ -27,6 +27,66 @@ import org.junit.Test
 import os.kei.hyper.home.data.LauncherGlassStyle
 
 class NativeMonetClientTest {
+  @Test fun drawerIdleCommandHasAnIndependentCapability() {
+    for (enabled in listOf(false, true)) {
+      val request = NativeMonetProtocol.drawerIdleRequest(enabled)
+      val output = ByteArrayOutputStream()
+      assertFalse(NativeMonetProtocol.exchangeOnEstablished(
+        ByteArrayInputStream(ack()), output, NativeMonetProtocol.DRAWER_BLUR_CAPABILITY, request,
+      ))
+      assertEquals(0, output.size())
+      assertTrue(NativeMonetProtocol.exchangeOnEstablished(
+        ByteArrayInputStream(ack()), output, NativeMonetProtocol.DRAWER_IDLE_CAPABILITY, request,
+      ))
+      assertArrayEquals(words(magic, 1, 17, if (enabled) 1 else 0, 0, 0), output.toByteArray())
+    }
+  }
+
+  @Test fun carouselIdleCommandHasAnIndependentCapability() {
+    for (enabled in listOf(false, true)) {
+      val request = NativeMonetProtocol.carouselIdleRequest(enabled)
+      val output = ByteArrayOutputStream()
+      assertFalse(NativeMonetProtocol.exchangeOnEstablished(
+        ByteArrayInputStream(ack()), output, NativeMonetProtocol.DRAWER_BLUR_CAPABILITY, request,
+      ))
+      assertEquals(0, output.size())
+      assertTrue(NativeMonetProtocol.exchangeOnEstablished(
+        ByteArrayInputStream(ack()), output, NativeMonetProtocol.CAROUSEL_IDLE_CAPABILITY, request,
+      ))
+      assertArrayEquals(words(magic, 1, 18, if (enabled) 1 else 0, 0, 0), output.toByteArray())
+    }
+  }
+
+  @Test fun appearanceRequiresNativeSupportAndDoesNotChangeLegacyLabelMode() {
+    for (options in 0..256) {
+      if (options and 3 == 3 || options and 48 == 48 || options > 255) {
+        assertThrows(IllegalArgumentException::class.java) { NativeMonetProtocol.launcherLabelsRequest(1, options) }
+        continue
+      }
+      val request = NativeMonetProtocol.launcherLabelsRequest(1, options)
+      for (caps in listOf(4, 65540, 65540 or (1 shl 21))) {
+        val output = ByteArrayOutputStream()
+        assertTrue(NativeMonetProtocol.exchangeOnEstablished(ByteArrayInputStream(ack()), output, caps, request))
+        assertArrayEquals(words(magic, 1, 3, 1, if (caps == 4) 0 else if (caps == 65540) options and 15 else options, 0), output.toByteArray())
+      }
+    }
+  }
+
+  @Test fun persistentReadinessRequiresAnExactLiveConfirmation() {
+    val caps = NativeMonetProtocol.PERSISTENT_CHANNEL_CAPABILITY or 1
+    val output = ByteArrayOutputStream()
+    fun confirm(reply: ByteArray, current: Boolean = true) =
+      NativeMonetProtocol.confirmCapabilities(ByteArrayInputStream(reply), output, caps, {}, { current })
+    confirm(ack())
+    assertArrayEquals(words(magic, 1, 0x50494e47, caps, 0, 0), output.toByteArray())
+    output.reset()
+    assertThrows(java.io.IOException::class.java) { confirm(ack(), false) }
+    assertEquals(0, output.size())
+    for (invalid in listOf(words(magic, 1, 1), words(magic, 2, 0), words(0, 1, 0), ByteArray(0))) {
+      assertThrows(java.io.IOException::class.java) { confirm(invalid) }
+    }
+  }
+
   @Test fun independentGlassEncodesAllNinePoliciesAndRequiresBothCapabilitiesBeforeWriting() {
     for (dock in 0..2) for (search in 0..2) {
       val policy = dock or (search shl 2)
@@ -1057,7 +1117,7 @@ class NativeMonetClientTest {
   fun launcherHandshakeDiagnosticReportsRecentsWhiteBackingBitCleanly() {
     val process = NativeMonetProcessIdentity(pid = 1234, startTicks = 5678L)
     assertEquals(
-      "launcher state=READY pid=1234 start=5678 caps=0xffff recentsWb=true",
+      "launcher state=READY pid=1234 start=5678 caps=0x3fffff recentsWb=true",
       formatLauncherHandshakeDiagnostic(
         os.kei.hyper.home.status.NativeRuntimeState.READY,
         process,
@@ -1065,7 +1125,7 @@ class NativeMonetClientTest {
       ),
     )
     assertEquals(
-      "launcher state=READY pid=1234 start=5678 caps=0xbfff recentsWb=false",
+      "launcher state=READY pid=1234 start=5678 caps=0x3fbfff recentsWb=false",
       formatLauncherHandshakeDiagnostic(
         os.kei.hyper.home.status.NativeRuntimeState.READY,
         process,

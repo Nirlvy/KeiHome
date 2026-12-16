@@ -404,6 +404,26 @@ class PublishedIconCompositeMaskDeviceTest {
     }
   }
 
+  @Test fun mixedLayerPackKeepsAuthoredLayersAndClipsCompletedArtwork() {
+    val base = "res/drawable-xxhdpi/com.example.layers/"
+    val files = entries("res/drawable-xxhdpi/icon_mask.png" to png(),
+      base + "0.png" to png(), base + "1.png" to png(color = Color.TRANSPARENT))
+    archive(files) { source, output ->
+      ZipFile(source).use { zip ->
+        val shape = NativeIconShapeConfig.source(zip)
+        assertFalse(shape.legacy)
+        for (policy in listOf(IconMaskPolicy(true), IconMaskPolicy.original())) {
+          assertEquals(NativeAdaptiveIconMask.HYPER_OS4_PATH_DATA,
+            policy.resolve(shape.bytes, shape.legacy)?.pathData)
+        }
+      }
+      assertTrue(PublishedIconCompositeMask.write(source, output, true))
+      val result = read(output)
+      rounded(result.getValue(flat))
+      for ((name, bytes) in files) if (name != flat) assertArrayEquals(bytes, result.getValue(name))
+    }
+  }
+
   @Test fun disabledLegacyMissingAndAuthoredNonFullPoliciesDoNotPublishRewrittenOutput() {
     val variants = listOf(
       entries() to false,

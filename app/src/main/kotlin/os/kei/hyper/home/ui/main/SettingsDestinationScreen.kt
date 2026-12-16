@@ -56,10 +56,18 @@ internal fun SettingsDestinationScreen(model: HomeViewModel, route: String, onBa
     ScopeAuthorizationScreen(model, onBack)
     return
   }
-  if (route == SettingsSection.ABOUT.route || route == "about/environment") {
-    AboutScreen(model, onBack = onBack, onOpenNotices = { onNavigate("notices") },
+  if (route == SettingsSection.ABOUT.route) {
+    AboutScreen(
+      model = model,
+      onBack = onBack,
+      onOpenNotices = { onNavigate("notices") },
       onOpenContributors = { onNavigate("about/contributors") },
-      focusEnvironment = route == "about/environment")
+      onOpenEnvironment = { onNavigate("about/environment") },
+    )
+    return
+  }
+  if (route == "about/environment") {
+    EnvironmentDetailsScreen(model, onBack = onBack)
     return
   }
   if (route == "about/contributors") {

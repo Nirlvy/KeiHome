@@ -13,6 +13,7 @@ import os.kei.hyper.home.status.NavigationBackdropInbox
 /** Short control operations that do not depend on completing an icon sweep. */
 internal class LauncherControlMonitor(
   private val navigationStatus: () -> Pair<Boolean, String>,
+  private val notifyIcon: (Context, String, Long, () -> Boolean) -> Int,
   private val notifyLauncher: (Context, () -> Boolean) -> Int,
   private val wallpaperPreferences: () -> SharedPreferences,
   private val wallpaperSurfaces: () -> WallpaperSurfaceDimming?,
@@ -115,6 +116,11 @@ internal class LauncherControlMonitor(
         if (closed) return@post
         try {
           onReady(context, handler)
+        } catch (failure: Exception) {
+          if (!closed) onFailure(failure)
+        }
+        try {
+          registerSingleIconRefresh(context, handler, registrations, { !closed }, notifyIcon, onFailure)
         } catch (failure: Exception) {
           if (!closed) onFailure(failure)
         }

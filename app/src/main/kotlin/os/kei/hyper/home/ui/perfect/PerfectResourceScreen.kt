@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.tween
@@ -60,7 +65,9 @@ import os.kei.hyper.home.ui.components.Os4ActionDialog
 import os.kei.hyper.home.ui.components.Os4AnimatedVisibility
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
 import os.kei.hyper.home.ui.components.Os4DialogAction
+import os.kei.hyper.home.ui.components.Os4DialogActions
 import os.kei.hyper.home.ui.components.Os4DialogButton
+import os.kei.hyper.home.ui.components.Os4RefreshIconButton
 import os.kei.hyper.home.ui.components.Os4TrailingChevron
 import os.kei.hyper.home.ui.components.OverlayIconCascadingDropdownMenu
 import os.kei.hyper.home.ui.components.Os4ViewTabs
@@ -346,53 +353,70 @@ internal fun PerfectResourceContent(state: PerfectPackState, busy: Boolean,
         }
       }
     }
-    val infoScroll = rememberScrollState()
-    Os4DetailsSheet(showInfo, { showInfo = false }, scrollContent = false, scrollOffset = { infoScroll.value.toFloat() },
-      title = stringResource(R.string.perfect_resource_info)) {
+    Os4DetailsSheet(
+      show = showInfo,
+      onDismissRequest = { showInfo = false },
+      title = stringResource(R.string.perfect_resource_info),
+      endAction = {
+        Os4RefreshIconButton(
+          busy = state.loading || state.checking,
+          enabled = !busy && !cooling,
+          onClick = onCheck,
+          contentDescription = stringResource(R.string.perfect_git_check),
+          modifier = Modifier.testTag("perfect.resources.info.refresh"),
+        )
+      },
+      footer = {
+        Os4DialogButton(
+          text = stringResource(R.string.perfect_resource_close),
+          onClick = { showInfo = false },
+          role = GlassDialogButtonRole.Primary,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+    ) {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(infoScroll),
-          verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PerfectSyncBadges(state, MiuixTheme.colorScheme.primary)
-          }
-          top.yukonga.miuix.kmp.glass.GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              state.remote?.let {
-                Text(stringResource(R.string.perfect_git_remote_revision, it.revision) + "\n" + it.subject,
-                  style = MiuixTheme.textStyles.footnote1)
-              }
-              state.catalog?.let {
-                Text(stringResource(R.string.perfect_resource_local_revision, it.revision),
-                  style = MiuixTheme.textStyles.footnote1,
-                  color = MiuixTheme.colorScheme.onSurfaceSecondary)
-              }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          PerfectSyncBadges(state, MiuixTheme.colorScheme.primary)
+        }
+        top.yukonga.miuix.kmp.glass.GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.remote?.let {
+              Text(stringResource(R.string.perfect_git_remote_revision, it.revision) + "\n" + it.subject,
+                style = MiuixTheme.textStyles.footnote1)
             }
-          }
-          top.yukonga.miuix.kmp.glass.GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text(stringResource(R.string.perfect_resource_cache_size, Formatter.formatFileSize(context, state.cacheBytes)),
-                style = MiuixTheme.textStyles.footnote1)
-              Text(stringResource(R.string.perfect_resource_source_size, Formatter.formatFileSize(context, state.resourceBytes)),
-                style = MiuixTheme.textStyles.footnote1)
-              Text(stringResource(R.string.perfect_git_last_transfer, Formatter.formatFileSize(context, state.catalog?.transferredBytes ?: 0)),
+            state.catalog?.let {
+              Text(stringResource(R.string.perfect_resource_local_revision, it.revision),
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceSecondary)
             }
           }
-          Text(stringResource(R.string.perfect_resource_info_hint), style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceSecondary)
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Os4DialogButton(stringResource(R.string.perfect_icons_source_icons),
-              onClick = { uri.openUri("https://github.com/pzcn/Perfect-Icons-Completion-Project") },
-              modifier = Modifier.weight(1f))
-            Os4DialogButton(stringResource(R.string.perfect_icons_source_packer),
-              onClick = { uri.openUri("https://github.com/YifePlayte/PerfectIconsPacker") },
-              modifier = Modifier.weight(1f))
-          }
-          Text(stringResource(R.string.perfect_icons_attribution), style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceSecondary)
         }
-        Os4DialogButton(stringResource(R.string.perfect_resource_close), { showInfo = false }, Modifier.fillMaxWidth())
+        top.yukonga.miuix.kmp.glass.GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.perfect_resource_cache_size, Formatter.formatFileSize(context, state.cacheBytes)),
+              style = MiuixTheme.textStyles.footnote1)
+            Text(stringResource(R.string.perfect_resource_source_size, Formatter.formatFileSize(context, state.resourceBytes)),
+              style = MiuixTheme.textStyles.footnote1)
+            Text(stringResource(R.string.perfect_git_last_transfer, Formatter.formatFileSize(context, state.catalog?.transferredBytes ?: 0)),
+              style = MiuixTheme.textStyles.footnote1,
+              color = MiuixTheme.colorScheme.onSurfaceSecondary)
+          }
+        }
+        Text(stringResource(R.string.perfect_resource_info_hint), style = MiuixTheme.textStyles.footnote1,
+          color = MiuixTheme.colorScheme.onSurfaceSecondary)
+        Os4DialogActions(listOf(
+          Os4DialogAction(
+            text = stringResource(R.string.perfect_icons_source_icons),
+            onClick = { uri.openUri("https://github.com/pzcn/Perfect-Icons-Completion-Project") },
+          ),
+          Os4DialogAction(
+            text = stringResource(R.string.perfect_icons_source_packer),
+            onClick = { uri.openUri("https://github.com/YifePlayte/PerfectIconsPacker") },
+          ),
+        ))
+        Text(stringResource(R.string.perfect_icons_attribution), style = MiuixTheme.textStyles.footnote2,
+          color = MiuixTheme.colorScheme.onSurfaceSecondary)
       }
     }
   }
@@ -432,7 +456,9 @@ internal fun PerfectResourceContent(state: PerfectPackState, busy: Boolean,
     listState = listState,
     backdrop = backdrop,
     bottomBar = {
-      val modifier = if (bottomBar == null) Modifier.navigationBarsPadding() else Modifier
+      val modifier = if (bottomBar == null) {
+        Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom))
+      } else Modifier
       Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Os4AnimatedVisibility(selecting) {
           Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { selectionToolbar() }

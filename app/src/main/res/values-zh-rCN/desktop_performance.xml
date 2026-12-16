@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="desktop_performance_title">桌面性能</string>
-    <string name="desktop_performance_summary">动态图标共享、异步释放、后台优先级与降帧</string>
+    <string name="desktop_performance_summary">后台处理、按需刷新、模糊过渡与动态图标降帧</string>
 
-    <string name="desktop_perf_status_idle_title">发现 4 项可优化桌面开销</string>
-    <string name="desktop_perf_status_partial_title">桌面性能优化已部分开启</string>
-    <string name="desktop_perf_status_all_title">已开启全部桌面性能优化</string>
     <string name="desktop_perf_status_restart_title">请重启系统桌面以加载新模块</string>
     <string name="desktop_perf_status_checking_title">正在检查桌面性能状态</string>
     <string name="desktop_perf_status_error_title">桌面性能状态读取失败</string>
 
-    <string name="desktop_perf_status_idle_summary">桌面存在 MAML 重复解析、同步释放、后台线程 -20 抢核与静止空转 · 点此查看诊断</string>
-    <string name="desktop_perf_status_active_summary">已开启 %1$d/%2$d 项可选优化，内置热路径已自动生效 · 点此查看诊断详情</string>
     <string name="desktop_perf_status_restart_summary">系统桌面仍在运行更新前的旧版原生模块，重启桌面后即可启用全部实时引擎开关</string>
     <string name="desktop_perf_status_checking_summary">正在读取系统桌面能力与优化开关同步状态…</string>
     <string name="desktop_perf_status_error_summary">无法读取当前桌面性能状态，请刷新或检查 LSPosed 作用域，也可点此查看说明</string>
@@ -26,13 +21,18 @@
     <string name="desktop_perf_pill_share">共享目录</string>
     <string name="desktop_perf_pill_release">异步释放</string>
     <string name="desktop_perf_pill_bg_prio">线程优先级</string>
-    <string name="desktop_perf_pill_idle">静止降帧</string>
-    <string name="desktop_perf_pill_builtin">内置优化 · 已启用</string>
     <string name="desktop_perf_pill_on">已开启</string>
     <string name="desktop_perf_pill_off">已关闭</string>
 
-    <string name="desktop_perf_group_native">桌面引擎实时优化</string>
-    <string name="desktop_perf_group_pack">图标包发布优化</string>
+    <string name="desktop_perf_group_native">实时优化</string>
+    <string name="desktop_perf_background">后台处理</string>
+    <string name="desktop_perf_background_summary">共享主题资源，减少后台任务对桌面动画的干扰</string>
+    <string name="desktop_perf_visibility">按需刷新</string>
+    <string name="desktop_perf_visibility_summary">仅在可见时刷新抽屉图标和轮播卡片</string>
+    <string name="desktop_perf_transitions">简化过渡</string>
+    <string name="desktop_perf_transitions_summary">减少模糊计算，文件夹和抽屉的模糊变化可能不够连贯</string>
+    <string name="desktop_perf_group_status">当前状态</string>
+    <string name="desktop_perf_group_pack">图标包优化 · 重新生成并应用后生效</string>
     <string name="desktop_perf_group_diagnostics">诊断与内置优化</string>
 
     <string name="desktop_perf_maml_share_title">共享 MAML 主题 ZIP 目录</string>
@@ -55,12 +55,12 @@
     <string name="desktop_perf_bg_prio_help">HyperOS 4 桌面的 librust_maml_sdk.so、libapp_launcher.so 与 libresources_frb.so 会将 5 组后台重线程池（maml-init-runti、maml-async-runt、maml-image-asyn、app-frb-pool、theme-frb-*，实机 20+ 线程）硬编码为最高优先级 nice -20，在冷启动或打开文件夹时与主渲染线程 1.ui / 1.raster 1:1 争抢大核。\n\n开启后，KeiHome 按严格白名单仅将上述 5 组后台池降至标准优先级 nice 0（与桌面自身 1.io / launcher-loader 一致），绝不改动 1.ui、1.raster、IplrVk 与 rt-launcher-mai；关闭后立即恢复原优先级。</string>
 
     <string name="desktop_perf_idle_rate_title">动态图标静止降帧</string>
-    <string name="desktop_perf_idle_rate_summary">返回桌面静止后自动降至 0 帧，降低持续渲染功耗</string>
-    <string name="desktop_perf_idle_rate_help">部分触发式 MAML 动态图标（layer_animating_icons 与 fancy_icons）在返回桌面动效结束后仍保持 60 帧空转重绘，持续消耗桌面 GPU/CPU 资源。\n\n开启后，生成或重新应用图标包时会自动规范化符合条件的触发式脚本：仅在返回桌面动效期间保留原帧率，静止后降至 0 帧等待下次触发。切换此开关后，重新生成或应用图标包即可生效。</string>
+    <string name="desktop_perf_idle_rate_summary">让支持的动态图标在静止时停止连续重绘</string>
+    <string name="desktop_perf_idle_rate_help">部分动态图标在初始化或取消返回桌面动画时会停在指定画面，却仍按 60 或 120 帧持续重绘。开启后，支持的图标在静止时降至 0 帧，播放返回动画时保留原帧率。桌面小部件和其他动态内容仍可正常刷新。\n\n更改后，请重新生成图标包或重新导入到主题壁纸并应用。</string>
     <string name="desktop_perf_idle_rate_apply_note">将在下次生成或重新应用图标包时生效</string>
 
     <string name="desktop_perf_entry_bottlenecks_title">桌面瓶颈与开关对照</string>
-    <string name="desktop_perf_entry_bottlenecks_summary">查看 4 项系统桌面性能问题与开启后的改善</string>
+    <string name="desktop_perf_entry_bottlenecks_summary">查看各项开销、适用场景和视觉取舍</string>
     <string name="desktop_perf_entry_builtin_title">内置热路径与默认关闭说明</string>
     <string name="desktop_perf_entry_builtin_summary">C++ 与 Xposed 核心优化已自动生效，本页开关默认关闭</string>
 
@@ -108,4 +108,27 @@
     <string name="runtime_cap_maml_share">MAML 目录共享</string>
     <string name="runtime_cap_maml_release">MAML 异步释放</string>
     <string name="runtime_cap_bg_thread_priority">后台线程优先级治理</string>
+    <string name="desktop_perf_pill_folder_blur">文件夹模糊</string>
+    <string name="desktop_perf_folder_blur_title">简化文件夹模糊过渡</string>
+    <string name="desktop_perf_folder_blur_summary">开合文件夹时，分档更新背景模糊。</string>
+    <string name="desktop_perf_folder_blur_help">仅调整模糊进度，保留图标位移和最终背景。若感觉模糊变化不够连贯，可关闭此项。</string>
+    <string name="desktop_perf_sheet_cap_folder_blur">文件夹模糊 · %1$s</string>
+    <string name="desktop_perf_pill_drawer_blur">抽屉模糊</string>
+    <string name="desktop_perf_drawer_blur_title">简化抽屉模糊过渡</string>
+    <string name="desktop_perf_drawer_blur_summary">上滑或收起抽屉时，减少背景模糊的变化档位。</string>
+    <string name="desktop_perf_drawer_blur_help">适用于抽屉模式的视图模糊动画，保留原有的手势跟随和列表滚动。若感觉模糊变化突兀，可关闭此项。</string>
+    <string name="desktop_perf_sheet_cap_drawer_blur">抽屉模糊 · %1$s</string>
+    <string name="desktop_perf_blur_unavailable">当前系统桌面未找到兼容的模糊动画。</string>
+    <string name="desktop_perf_pill_drawer_idle">抽屉图标</string>
+    <string name="desktop_perf_pill_carousel_idle">轮播卡片</string>
+    <string name="desktop_perf_drawer_idle_title">按需唤醒抽屉图标</string>
+    <string name="desktop_perf_carousel_idle_title">暂停离屏轮播卡片</string>
+    <string name="desktop_perf_drawer_idle_summary">首次加载抽屉时，等动态图标可见后再恢复刷新。</string>
+    <string name="desktop_perf_carousel_idle_summary">仅在桌面页面和轮播卡片都可见时，更新卡片动画。</string>
+    <string name="desktop_perf_drawer_idle_help">减少抽屉关闭时的后台重绘。重启桌面后可验证首次加载。若图标显示异常，请关闭并重启桌面。</string>
+    <string name="desktop_perf_carousel_idle_help">减少小爱建议中隐藏卡片引起的重绘。重启桌面可验证首次加载效果。拖动组件后会暂时恢复系统行为，直到桌面重新创建卡片。</string>
+    <string name="desktop_perf_drawer_idle_unavailable">当前桌面不支持按可见性唤醒抽屉图标。</string>
+    <string name="desktop_perf_carousel_idle_unavailable">当前桌面不支持按页面暂停轮播卡片。</string>
+    <string name="desktop_perf_sheet_cap_drawer_idle">抽屉图标 · %1$s</string>
+    <string name="desktop_perf_sheet_cap_carousel_idle">轮播卡片 · %1$s</string>
 </resources>

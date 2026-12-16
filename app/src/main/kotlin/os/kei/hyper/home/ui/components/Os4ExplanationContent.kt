@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -21,8 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -416,10 +417,17 @@ internal fun Os4ExplanationSheetBody(
   val leadingRailWidth = 18.dp
   val leadStyle = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium)
     .withEditorialLineHeight(1.45f)
-  val cardMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.56f).dp
+  val cardMaxHeight = LocalWindowInfo.current.containerDpSize.height * 0.56f
   val effectiveScroll = scrollState ?: rememberScrollState()
 
-  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(LocalOs4SheetHeaderPadding.current)
+      .windowInsetsPadding(os4SheetBottomSafeInsets())
+      .padding(bottom = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
     GlassCard(
       modifier = Modifier.fillMaxWidth().heightIn(max = cardMaxHeight),
       cornerRadius = 20.dp,

@@ -43,6 +43,7 @@ import os.kei.hyper.home.LocalKeiHomeQuickNav
 import os.kei.hyper.home.R
 import os.kei.hyper.home.data.LauncherPerformanceChoice
 import os.kei.hyper.home.status.LauncherRuntimeCapabilities
+import os.kei.hyper.home.ui.components.LocalOs4SheetHeaderPadding
 import os.kei.hyper.home.ui.components.Os4AnimatedVisibility
 import os.kei.hyper.home.ui.components.Os4BadgePalette
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
@@ -53,14 +54,17 @@ import os.kei.hyper.home.ui.components.Os4ExplanationPointList
 import os.kei.hyper.home.ui.components.Os4IconBadge
 import os.kei.hyper.home.ui.components.Os4InsetDivider
 import os.kei.hyper.home.ui.components.Os4NavigationRow
+import os.kei.hyper.home.ui.components.Os4RefreshIconButton
 import os.kei.hyper.home.ui.components.Os4TrailingChevron
 import os.kei.hyper.home.ui.components.Os4ViewTabs
 import os.kei.hyper.home.ui.components.os4ContentSize
+import os.kei.hyper.home.ui.components.os4SheetHeaderTabHorizontalPadding
 import os.kei.hyper.home.ui.components.rememberOs4PressSource
 import os.kei.hyper.home.ui.components.toCachedImageVector
 import os.kei.hyper.home.ui.theme.LocalKeiHomeDarkTheme
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -71,19 +75,55 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val SYSTEM_LAUNCHER_PACKAGE = "com.miui.home"
 
+internal enum class PerformancePage(
+  val route: String,
+  @param:StringRes val title: Int,
+  @param:StringRes val summary: Int,
+) {
+  BACKGROUND("background", R.string.desktop_perf_background, R.string.desktop_perf_background_summary),
+  VISIBILITY("visibility", R.string.desktop_perf_visibility, R.string.desktop_perf_visibility_summary),
+  TRANSITIONS("transitions", R.string.desktop_perf_transitions, R.string.desktop_perf_transitions_summary),
+}
+
+private class PerformanceOption(
+  val page: PerformancePage,
+  val tag: String,
+  @param:StringRes val label: Int,
+  @param:StringRes val title: Int,
+  @param:StringRes val summary: Int,
+  @param:StringRes val explanation: Int,
+  @param:StringRes val restart: Int,
+  @param:StringRes val unavailable: Int,
+  val supported: Boolean?,
+  val status: DesktopFeatureStatus,
+  val checked: Boolean,
+  @param:StringRes val capability: Int,
+  @param:StringRes val issueTitle: Int = label,
+  @param:StringRes val issueProblem: Int = summary,
+  @param:StringRes val issueToggle: Int = title,
+  @param:StringRes val issueEffect: Int = explanation,
+  val change: (Boolean) -> LauncherPerformanceChoice,
+)
+
 @Composable
-internal fun DesktopPerformanceContent(model: HomeViewModel) {
+internal fun DesktopPerformanceContent(
+  model: HomeViewModel,
+  page: PerformancePage?,
+  onOpen: (PerformancePage) -> Unit,
+) {
   val context = LocalContext.current
   val state by model.launcherPerformance.state.collectAsStateWithLifecycle()
   val framework by model.framework.collectAsStateWithLifecycle()
   val runtime by model.homeScreenRuntime.collectAsStateWithLifecycle()
   val refreshes by model.refreshResults.collectAsStateWithLifecycle()
+  val refreshing by model.refreshing.collectAsStateWithLifecycle()
   val appPreferences by model.preferences.state.collectAsStateWithLifecycle()
   val launcherVersion by rememberLauncherVersionLabel(refreshes[5]?.completedAt)
 
@@ -102,6 +142,10 @@ internal fun DesktopPerformanceContent(model: HomeViewModel) {
   val shareSupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.MAML_ZIP_SHARE)
   val releaseSupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.MAML_ZIP_RELEASE)
   val bgPrioritySupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.BG_THREAD_PRIORITY)
+  val folderBlurSupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.FOLDER_BLUR)
+  val drawerBlurSupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.DRAWER_BLUR)
+  val drawerIdleSupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.DRAWER_IDLE)
+  val carouselIdleSupported = desktopCapability(runtime, now, version, LauncherRuntimeCapabilities.CAROUSEL_IDLE)
   val launcherNeedsRestart = launcherNeedsRestartAfterUpdate(
     launcherStartTicks = report?.launcherStartTicks,
     ticksPerSecond = ticksPerSecond,
@@ -129,10 +173,88 @@ internal fun DesktopPerformanceContent(model: HomeViewModel) {
     effectiveChoice.bgThreadPriority,
     refreshes[5],
   )
-  val needsRestartPrompt =
-    shareStatus == DesktopFeatureStatus.RESTART_REQUIRED ||
-      releaseStatus == DesktopFeatureStatus.RESTART_REQUIRED ||
-      bgPriorityStatus == DesktopFeatureStatus.RESTART_REQUIRED
+  val folderBlurStatus = rememberDesktopOperationStatus(
+    if (framework.readFailed) DesktopFeatureStatus.READ_FAILED
+    else desktopFolderBlurStatus(state, runtime, inScope, now, version, scopeChecking, launcherNeedsRestart),
+    effectiveChoice.folderBlur,
+    refreshes[5],
+  )
+  val drawerBlurStatus = rememberDesktopOperationStatus(
+    if (framework.readFailed) DesktopFeatureStatus.READ_FAILED
+    else desktopDrawerBlurStatus(state, runtime, inScope, now, version, scopeChecking, launcherNeedsRestart),
+    effectiveChoice.drawerBlur,
+    refreshes[5],
+  )
+  val drawerIdleStatus = rememberDesktopOperationStatus(
+    if (framework.readFailed) DesktopFeatureStatus.READ_FAILED
+    else desktopDrawerIdleStatus(state, runtime, inScope, now, version, scopeChecking, launcherNeedsRestart),
+    effectiveChoice.drawerIdle,
+    refreshes[5],
+  )
+  val carouselIdleStatus = rememberDesktopOperationStatus(
+    if (framework.readFailed) DesktopFeatureStatus.READ_FAILED
+    else desktopCarouselIdleStatus(state, runtime, inScope, now, version, scopeChecking, launcherNeedsRestart),
+    effectiveChoice.carouselIdle,
+    refreshes[5],
+  )
+  val options = listOf(
+    PerformanceOption(
+      PerformancePage.BACKGROUND, "maml-share", R.string.desktop_perf_pill_share,
+      R.string.desktop_perf_maml_share_title, R.string.desktop_perf_maml_share_summary,
+      R.string.desktop_perf_maml_share_help, R.string.desktop_perf_maml_share_restart,
+      R.string.desktop_perf_maml_share_unavailable, shareSupported, shareStatus,
+      effectiveChoice.mamlZipShare, R.string.desktop_perf_sheet_cap_share,
+      R.string.desktop_perf_issue_share_title, R.string.desktop_perf_issue_share_problem,
+      R.string.desktop_perf_issue_share_toggle, R.string.desktop_perf_issue_share_effect,
+    ) { effectiveChoice.copy(mamlZipShare = it) },
+    PerformanceOption(
+      PerformancePage.BACKGROUND, "maml-release", R.string.desktop_perf_pill_release,
+      R.string.desktop_perf_maml_release_title, R.string.desktop_perf_maml_release_summary,
+      R.string.desktop_perf_maml_release_help, R.string.desktop_perf_maml_release_restart,
+      R.string.desktop_perf_maml_release_unavailable, releaseSupported, releaseStatus,
+      effectiveChoice.mamlZipRelease, R.string.desktop_perf_sheet_cap_release,
+      R.string.desktop_perf_issue_release_title, R.string.desktop_perf_issue_release_problem,
+      R.string.desktop_perf_issue_release_toggle, R.string.desktop_perf_issue_release_effect,
+    ) { effectiveChoice.copy(mamlZipRelease = it) },
+    PerformanceOption(
+      PerformancePage.BACKGROUND, "bg-priority", R.string.desktop_perf_pill_bg_prio,
+      R.string.desktop_perf_bg_prio_title, R.string.desktop_perf_bg_prio_summary,
+      R.string.desktop_perf_bg_prio_help, R.string.desktop_perf_bg_prio_restart,
+      R.string.desktop_perf_bg_prio_unavailable, bgPrioritySupported, bgPriorityStatus,
+      effectiveChoice.bgThreadPriority, R.string.desktop_perf_sheet_cap_bg_prio,
+      R.string.desktop_perf_issue_bg_prio_title, R.string.desktop_perf_issue_bg_prio_problem,
+      R.string.desktop_perf_issue_bg_prio_toggle, R.string.desktop_perf_issue_bg_prio_effect,
+    ) { effectiveChoice.copy(bgThreadPriority = it) },
+    PerformanceOption(
+      PerformancePage.VISIBILITY, "drawer-idle", R.string.desktop_perf_pill_drawer_idle,
+      R.string.desktop_perf_drawer_idle_title, R.string.desktop_perf_drawer_idle_summary,
+      R.string.desktop_perf_drawer_idle_help, R.string.desktop_perf_bg_prio_restart,
+      R.string.desktop_perf_drawer_idle_unavailable, drawerIdleSupported, drawerIdleStatus,
+      effectiveChoice.drawerIdle, R.string.desktop_perf_sheet_cap_drawer_idle,
+    ) { effectiveChoice.copy(drawerIdle = it) },
+    PerformanceOption(
+      PerformancePage.VISIBILITY, "carousel-idle", R.string.desktop_perf_pill_carousel_idle,
+      R.string.desktop_perf_carousel_idle_title, R.string.desktop_perf_carousel_idle_summary,
+      R.string.desktop_perf_carousel_idle_help, R.string.desktop_perf_bg_prio_restart,
+      R.string.desktop_perf_carousel_idle_unavailable, carouselIdleSupported, carouselIdleStatus,
+      effectiveChoice.carouselIdle, R.string.desktop_perf_sheet_cap_carousel_idle,
+    ) { effectiveChoice.copy(carouselIdle = it) },
+    PerformanceOption(
+      PerformancePage.TRANSITIONS, "folder-blur", R.string.desktop_perf_pill_folder_blur,
+      R.string.desktop_perf_folder_blur_title, R.string.desktop_perf_folder_blur_summary,
+      R.string.desktop_perf_folder_blur_help, R.string.desktop_perf_bg_prio_restart,
+      R.string.desktop_perf_blur_unavailable, folderBlurSupported, folderBlurStatus,
+      effectiveChoice.folderBlur, R.string.desktop_perf_sheet_cap_folder_blur,
+    ) { effectiveChoice.copy(folderBlur = it) },
+    PerformanceOption(
+      PerformancePage.TRANSITIONS, "drawer-blur", R.string.desktop_perf_pill_drawer_blur,
+      R.string.desktop_perf_drawer_blur_title, R.string.desktop_perf_drawer_blur_summary,
+      R.string.desktop_perf_drawer_blur_help, R.string.desktop_perf_bg_prio_restart,
+      R.string.desktop_perf_blur_unavailable, drawerBlurSupported, drawerBlurStatus,
+      effectiveChoice.drawerBlur, R.string.desktop_perf_sheet_cap_drawer_blur,
+    ) { effectiveChoice.copy(drawerBlur = it) },
+  )
+  val needsRestartPrompt = options.any { it.status == DesktopFeatureStatus.RESTART_REQUIRED }
 
   var showDiagnostics by remember { mutableStateOf(false) }
   var diagnosticsTab by remember { mutableIntStateOf(0) }
@@ -141,73 +263,86 @@ internal fun DesktopPerformanceContent(model: HomeViewModel) {
     showDiagnostics = true
   }
 
-  DesktopPerformanceStatusCard(
-    shareEnabled = effectiveChoice.mamlZipShare,
-    releaseEnabled = effectiveChoice.mamlZipRelease,
-    bgPriorityEnabled = effectiveChoice.bgThreadPriority,
-    idleRateEnabled = appPreferences.dynamicIconIdleRate,
-    shareStatus = shareStatus,
-    releaseStatus = releaseStatus,
-    bgPriorityStatus = bgPriorityStatus,
-    needsRestart = needsRestartPrompt,
-    onOpenDiagnostics = { openDiagnostics(0) },
-    onRefresh = { model.refresh(5, DesktopSection.PERFORMANCE) },
-  )
+  val group = if (page == null) options else options.filter { it.page == page }
+  if (page == null) {
+    PerformanceSettingsGroup(R.string.desktop_perf_group_native) {
+      Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+        PerformancePage.entries.forEachIndexed { index, target ->
+          if (index > 0) Os4InsetDivider()
+          val (icon, tint) = when (target) {
+            PerformancePage.BACKGROUND -> MiuixIcons.Symbol.Rocket.toCachedImageVector() to Os4BadgePalette.Blue
+            PerformancePage.VISIBILITY -> actionIcon(PageActionIcon.APPS) to Os4BadgePalette.Teal
+            PerformancePage.TRANSITIONS -> actionIcon(PageActionIcon.CUSTOMIZE) to Os4BadgePalette.Orange
+          }
+          val targetOptions = options.filter { it.page == target }
+          Os4NavigationRow(
+            title = stringResource(target.title),
+            summary = stringResource(target.summary),
+            icon = icon,
+            tint = tint,
+            badgeText = performanceBadge(targetOptions),
+            modifier = Modifier.testTag("desktop.performance.open.${target.route}"),
+            onClick = { onOpen(target) },
+          )
+        }
+      }
+    }
+    Os4AnimatedVisibility(visible = needsRestartPrompt, label = "desktop-perf-restart-card") {
+      LauncherRestartNoticeCard(onOpenLauncherSettings = { openLauncherAppInfo(context) })
+    }
 
-  Os4AnimatedVisibility(visible = needsRestartPrompt, label = "desktop-perf-restart-card") {
-    LauncherRestartNoticeCard(onOpenLauncherSettings = { openLauncherAppInfo(context) })
-  }
+    PerformanceSettingsGroup(R.string.desktop_perf_group_pack) {
+      DynamicIconIdleRateCard(
+        enabled = appPreferences.dynamicIconIdleRate,
+        onEnabledChange = model.preferences::setDynamicIconIdleRate,
+      )
+    }
 
-  PerformanceSettingsGroup(R.string.desktop_perf_group_native) {
+    PerformanceSettingsGroup(R.string.desktop_perf_group_diagnostics) {
+      Card(Modifier.fillMaxWidth().os4ContentSize(), insideMargin = PaddingValues(0.dp)) {
+        Column {
+          Os4NavigationRow(
+            title = stringResource(R.string.desktop_perf_entry_bottlenecks_title),
+            summary = stringResource(R.string.desktop_perf_entry_bottlenecks_summary),
+            icon = MiuixIcons.Symbol.Info.toCachedImageVector(),
+            tint = Os4BadgePalette.Blue,
+            modifier = Modifier.testTag("desktop.performance.open.bottlenecks"),
+            onClick = { openDiagnostics(0) },
+          )
+          Os4InsetDivider()
+          Os4NavigationRow(
+            title = stringResource(R.string.desktop_perf_entry_builtin_title),
+            summary = stringResource(R.string.desktop_perf_entry_builtin_summary),
+            icon = MiuixIcons.Symbol.Ok.toCachedImageVector(),
+            tint = Os4BadgePalette.Green,
+            modifier = Modifier.testTag("desktop.performance.open.builtin"),
+            onClick = { openDiagnostics(1) },
+          )
+        }
+      }
+    }
+
+  } else {
+    DesktopPerformanceStatusCard(
+      page = page,
+      options = group,
+      onOpenDiagnostics = { openDiagnostics(0) },
+      onRefresh = { model.refresh(5, DesktopSection.PERFORMANCE) },
+    )
+    if (group.any { it.status == DesktopFeatureStatus.RESTART_REQUIRED }) {
+      LauncherRestartNoticeCard(onOpenLauncherSettings = { openLauncherAppInfo(context) })
+    }
     LauncherMamlPerformanceCard(
+      options = group,
       state = state,
-      effectiveChoice = effectiveChoice,
       inScope = inScope,
       scopeChecking = scopeChecking,
       readFailed = framework.readFailed,
-      shareSupported = shareSupported,
-      releaseSupported = releaseSupported,
-      bgPrioritySupported = bgPrioritySupported,
-      shareStatus = shareStatus,
-      releaseStatus = releaseStatus,
-      bgPriorityStatus = bgPriorityStatus,
       onSave = model.launcherPerformance::save,
       onRetry = {
-        state.pending?.let(model.launcherPerformance::save)
-          ?: model.readLauncherPerformanceSettings()
+        state.pending?.let(model.launcherPerformance::save) ?: model.readLauncherPerformanceSettings()
       },
     )
-  }
-
-  PerformanceSettingsGroup(R.string.desktop_perf_group_pack) {
-    DynamicIconIdleRateCard(
-      enabled = appPreferences.dynamicIconIdleRate,
-      onEnabledChange = model.preferences::setDynamicIconIdleRate,
-    )
-  }
-
-  PerformanceSettingsGroup(R.string.desktop_perf_group_diagnostics) {
-    Card(Modifier.fillMaxWidth().os4ContentSize(), insideMargin = PaddingValues(0.dp)) {
-      Column {
-        Os4NavigationRow(
-          title = stringResource(R.string.desktop_perf_entry_bottlenecks_title),
-          summary = stringResource(R.string.desktop_perf_entry_bottlenecks_summary),
-          icon = MiuixIcons.Symbol.Info.toCachedImageVector(),
-          tint = Os4BadgePalette.Blue,
-          modifier = Modifier.testTag("desktop.performance.open.bottlenecks"),
-          onClick = { openDiagnostics(0) },
-        )
-        Os4InsetDivider()
-        Os4NavigationRow(
-          title = stringResource(R.string.desktop_perf_entry_builtin_title),
-          summary = stringResource(R.string.desktop_perf_entry_builtin_summary),
-          icon = MiuixIcons.Symbol.Ok.toCachedImageVector(),
-          tint = Os4BadgePalette.Green,
-          modifier = Modifier.testTag("desktop.performance.open.builtin"),
-          onClick = { openDiagnostics(1) },
-        )
-      }
-    }
   }
 
   DesktopPerformanceDiagnosticsSheet(
@@ -217,14 +352,11 @@ internal fun DesktopPerformanceContent(model: HomeViewModel) {
     onDismissRequest = { showDiagnostics = false },
     launcherVersion = launcherVersion,
     launcherPid = report?.launcherPid,
-    shareStatus = shareStatus,
-    releaseStatus = releaseStatus,
-    bgPriorityStatus = bgPriorityStatus,
-    shareEnabled = effectiveChoice.mamlZipShare,
-    releaseEnabled = effectiveChoice.mamlZipRelease,
-    bgPriorityEnabled = effectiveChoice.bgThreadPriority,
-    idleRateEnabled = appPreferences.dynamicIconIdleRate,
-    needsRestart = needsRestartPrompt,
+    options = group,
+    idleRateEnabled = appPreferences.dynamicIconIdleRate.takeIf { page == null },
+    needsRestart = group.any { it.status == DesktopFeatureStatus.RESTART_REQUIRED },
+    refreshing = 5 in refreshing || framework.checking || runtime.checking,
+    onRefresh = { model.refresh(5, DesktopSection.PERFORMANCE) },
     onOpenLauncherSettings = { openLauncherAppInfo(context) },
   )
 }
@@ -287,223 +419,111 @@ private fun LauncherRestartNoticeCard(onOpenLauncherSettings: () -> Unit) {
 }
 
 @Composable
+private fun performanceBadge(options: List<PerformanceOption>): String {
+  return when (performanceGroupStatus(options.map { it.status })) {
+    DesktopFeatureStatus.ERROR -> stringResource(R.string.desktop_status_error)
+    DesktopFeatureStatus.RESTART_REQUIRED -> stringResource(R.string.desktop_perf_status_restart_pill)
+    DesktopFeatureStatus.OUT_OF_SCOPE -> stringResource(R.string.desktop_status_not_ready)
+    DesktopFeatureStatus.UNAVAILABLE -> stringResource(R.string.desktop_status_unavailable)
+    DesktopFeatureStatus.ACCEPTED -> {
+      val available = options.filter { it.status == DesktopFeatureStatus.ACCEPTED }
+      "${available.count { it.checked }}/${available.size}"
+    }
+    else -> stringResource(R.string.desktop_connection_checking)
+  }
+}
+
+@Composable
 private fun DesktopPerformanceStatusCard(
-  shareEnabled: Boolean,
-  releaseEnabled: Boolean,
-  bgPriorityEnabled: Boolean,
-  idleRateEnabled: Boolean,
-  shareStatus: DesktopFeatureStatus,
-  releaseStatus: DesktopFeatureStatus,
-  bgPriorityStatus: DesktopFeatureStatus,
-  needsRestart: Boolean,
+  page: PerformancePage,
+  options: List<PerformanceOption>,
   onOpenDiagnostics: () -> Unit,
   onRefresh: () -> Unit,
 ) {
-  val nativeStatuses = listOf(shareStatus, releaseStatus, bgPriorityStatus)
-  val hasError = nativeStatuses.any {
-    it == DesktopFeatureStatus.ERROR ||
-      it == DesktopFeatureStatus.READ_FAILED ||
-      it == DesktopFeatureStatus.TIMED_OUT
-  }
-  val isChecking = !hasError && nativeStatuses.any {
-    it == DesktopFeatureStatus.CHECKING ||
-      it == DesktopFeatureStatus.LOADING ||
-      it == DesktopFeatureStatus.SAVING ||
-      it == DesktopFeatureStatus.PENDING
-  }
-  val shareUsable = shareStatus != DesktopFeatureStatus.UNAVAILABLE && shareStatus != DesktopFeatureStatus.RESTART_REQUIRED
-  val releaseUsable = releaseStatus != DesktopFeatureStatus.UNAVAILABLE && releaseStatus != DesktopFeatureStatus.RESTART_REQUIRED
-  val bgPriorityUsable = bgPriorityStatus != DesktopFeatureStatus.UNAVAILABLE && bgPriorityStatus != DesktopFeatureStatus.RESTART_REQUIRED
-  val enabledCount = listOf(
-    shareEnabled && shareUsable,
-    releaseEnabled && releaseUsable,
-    bgPriorityEnabled && bgPriorityUsable,
-    idleRateEnabled,
-  ).count { it }
-  val totalAvailable = listOf(shareUsable, releaseUsable, bgPriorityUsable, true).count { it }
-
-  val tone = when {
-    hasError -> StatusTone.ERROR
-    isChecking -> StatusTone.CHECKING
-    needsRestart -> StatusTone.WARNING
-    enabledCount > 0 -> StatusTone.READY
+  val status = performanceGroupStatus(options.map { it.status })
+  val restart = status == DesktopFeatureStatus.RESTART_REQUIRED
+  val error = status == DesktopFeatureStatus.ERROR
+  val checking = status == DesktopFeatureStatus.CHECKING
+  val tone = when (status) {
+    DesktopFeatureStatus.ERROR -> StatusTone.ERROR
+    DesktopFeatureStatus.CHECKING -> StatusTone.CHECKING
+    DesktopFeatureStatus.ACCEPTED -> StatusTone.READY
     else -> StatusTone.WARNING
   }
-  val title = stringResource(
-    when {
-      hasError -> R.string.desktop_perf_status_error_title
-      isChecking -> R.string.desktop_perf_status_checking_title
-      needsRestart -> R.string.desktop_perf_status_restart_title
-      enabledCount == 0 -> R.string.desktop_perf_status_idle_title
-      enabledCount >= totalAvailable -> R.string.desktop_perf_status_all_title
-      else -> R.string.desktop_perf_status_partial_title
-    },
-  )
-  val summary = when {
-    hasError -> stringResource(R.string.desktop_perf_status_error_summary)
-    isChecking -> stringResource(R.string.desktop_perf_status_checking_summary)
-    needsRestart -> stringResource(R.string.desktop_perf_status_restart_summary)
-    enabledCount == 0 -> stringResource(R.string.desktop_perf_status_idle_summary)
-    else -> stringResource(R.string.desktop_perf_status_active_summary, enabledCount, totalAvailable)
-  }
-
   StatusOverviewCard(
-    title = title,
-    summary = summary,
+    title = stringResource(when {
+      error -> R.string.desktop_perf_status_error_title
+      restart -> R.string.desktop_perf_status_restart_title
+      checking -> R.string.desktop_perf_status_checking_title
+      status == DesktopFeatureStatus.UNAVAILABLE -> R.string.desktop_status_unavailable
+      status == DesktopFeatureStatus.OUT_OF_SCOPE -> R.string.desktop_status_not_ready
+      else -> R.string.desktop_perf_group_status
+    }),
+    summary = stringResource(when {
+      error -> R.string.desktop_perf_status_error_summary
+      restart -> R.string.desktop_perf_status_restart_summary
+      checking -> R.string.desktop_perf_status_checking_summary
+      else -> page.summary
+    }),
     details = emptyList(),
     tone = tone,
     onRefresh = onRefresh,
     onOpen = onOpenDiagnostics,
     actionLabel = stringResource(R.string.desktop_perf_status_open_action),
-    modifier = Modifier.testTag("desktop.status.performance"),
+    modifier = Modifier.testTag("desktop.status.performance.${page.route}"),
     badgeContent = {
-      val onText = stringResource(R.string.desktop_perf_pill_on)
-      val offText = stringResource(R.string.desktop_perf_pill_off)
-      MetadataPill(
-        desktopStatusBadge(
-          stringResource(R.string.desktop_perf_pill_share),
-          if (shareEnabled) onText else offText,
-          shareStatus,
-        ),
-        desktopPillColor(shareStatus),
-        Modifier.testTag("desktop.performance.share.status"),
-      )
-      MetadataPill(
-        desktopStatusBadge(
-          stringResource(R.string.desktop_perf_pill_release),
-          if (releaseEnabled) onText else offText,
-          releaseStatus,
-        ),
-        desktopPillColor(releaseStatus),
-        Modifier.testTag("desktop.performance.release.status"),
-      )
-      MetadataPill(
-        desktopStatusBadge(
-          stringResource(R.string.desktop_perf_pill_bg_prio),
-          if (bgPriorityEnabled) onText else offText,
-          bgPriorityStatus,
-        ),
-        desktopPillColor(bgPriorityStatus),
-        Modifier.testTag("desktop.performance.bg-priority.status"),
-      )
-      MetadataPill(
-        stringResource(
-          R.string.desktop_status_badge,
-          stringResource(R.string.desktop_perf_pill_idle),
-          if (idleRateEnabled) onText else offText,
-        ),
-        if (idleRateEnabled) desktopStatusColor(StatusTone.READY)
-        else MiuixTheme.colorScheme.onSurfaceSecondary,
-        Modifier.testTag("desktop.performance.idle.status"),
-      )
-      MetadataPill(
-        stringResource(R.string.desktop_perf_pill_builtin),
-        desktopStatusColor(StatusTone.READY),
-        Modifier.testTag("desktop.performance.builtin.status"),
-      )
+      options.forEach { option ->
+        val value = stringResource(if (option.checked) R.string.desktop_perf_pill_on else R.string.desktop_perf_pill_off)
+        MetadataPill(
+          desktopStatusBadge(stringResource(option.label), value, option.status),
+          desktopPillColor(option.status),
+          Modifier.testTag("desktop.performance.${option.tag}.status"),
+        )
+      }
     },
   )
 }
 
 @Composable
 private fun LauncherMamlPerformanceCard(
+  options: List<PerformanceOption>,
   state: LauncherPerformanceUiState,
-  effectiveChoice: LauncherPerformanceChoice,
   inScope: Boolean,
   scopeChecking: Boolean,
   readFailed: Boolean,
-  shareSupported: Boolean?,
-  releaseSupported: Boolean?,
-  bgPrioritySupported: Boolean?,
-  shareStatus: DesktopFeatureStatus,
-  releaseStatus: DesktopFeatureStatus,
-  bgPriorityStatus: DesktopFeatureStatus,
   onSave: (LauncherPerformanceChoice) -> Unit,
   onRetry: () -> Unit,
 ) {
-  val shareEnabled = desktopControlEnabled(
-    inScope = inScope,
-    saving = state.saving,
-    unavailable = state.unavailable,
-    hasSaved = state.saved != null,
-    supported = shareSupported,
-    scopeChecking = scopeChecking,
-  )
-  val releaseEnabled = desktopControlEnabled(
-    inScope = inScope,
-    saving = state.saving,
-    unavailable = state.unavailable,
-    hasSaved = state.saved != null,
-    supported = releaseSupported,
-    scopeChecking = scopeChecking,
-  )
-  val bgPriorityEnabled = desktopControlEnabled(
-    inScope = inScope,
-    saving = state.saving,
-    unavailable = state.unavailable,
-    hasSaved = state.saved != null,
-    supported = bgPrioritySupported,
-    scopeChecking = scopeChecking,
-  )
-
   Card(Modifier.fillMaxWidth().os4ContentSize(), insideMargin = PaddingValues(0.dp)) {
     Column {
-      Os4ExplainedSwitchPreference(
-        title = stringResource(R.string.desktop_perf_maml_share_title),
-        summary = when {
-          readFailed -> stringResource(R.string.theme_effects_read_failed)
-          scopeChecking -> stringResource(R.string.scope_loading)
-          !inScope -> stringResource(R.string.desktop_perf_maml_share_scope)
-          shareStatus == DesktopFeatureStatus.RESTART_REQUIRED ->
-            stringResource(R.string.desktop_perf_maml_share_restart)
-          shareSupported == false -> stringResource(R.string.desktop_perf_maml_share_unavailable)
-          else -> stringResource(R.string.desktop_perf_maml_share_summary)
-        },
-        explanation = stringResource(R.string.desktop_perf_maml_share_help),
-        checked = effectiveChoice.mamlZipShare,
-        enabled = shareEnabled,
-        tag = "desktop.performance.maml-share",
-        onCheckedChange = { checked -> onSave(effectiveChoice.copy(mamlZipShare = checked)) },
-      )
-      DesktopSettingProgress(shareStatus, tag = "desktop.performance.maml-share.progress")
-      Os4InsetDivider(start = 16.dp)
-      Os4ExplainedSwitchPreference(
-        title = stringResource(R.string.desktop_perf_maml_release_title),
-        summary = when {
-          readFailed -> stringResource(R.string.theme_effects_read_failed)
-          scopeChecking -> stringResource(R.string.scope_loading)
-          !inScope -> stringResource(R.string.desktop_perf_maml_share_scope)
-          releaseStatus == DesktopFeatureStatus.RESTART_REQUIRED ->
-            stringResource(R.string.desktop_perf_maml_release_restart)
-          releaseSupported == false -> stringResource(R.string.desktop_perf_maml_release_unavailable)
-          else -> stringResource(R.string.desktop_perf_maml_release_summary)
-        },
-        explanation = stringResource(R.string.desktop_perf_maml_release_help),
-        checked = effectiveChoice.mamlZipRelease,
-        enabled = releaseEnabled,
-        tag = "desktop.performance.maml-release",
-        onCheckedChange = { checked -> onSave(effectiveChoice.copy(mamlZipRelease = checked)) },
-      )
-      DesktopSettingProgress(releaseStatus, tag = "desktop.performance.maml-release.progress")
-      Os4InsetDivider(start = 16.dp)
-      Os4ExplainedSwitchPreference(
-        title = stringResource(R.string.desktop_perf_bg_prio_title),
-        summary = when {
-          readFailed -> stringResource(R.string.theme_effects_read_failed)
-          scopeChecking -> stringResource(R.string.scope_loading)
-          !inScope -> stringResource(R.string.desktop_perf_maml_share_scope)
-          bgPriorityStatus == DesktopFeatureStatus.RESTART_REQUIRED ->
-            stringResource(R.string.desktop_perf_bg_prio_restart)
-          bgPrioritySupported == false -> stringResource(R.string.desktop_perf_bg_prio_unavailable)
-          else -> stringResource(R.string.desktop_perf_bg_prio_summary)
-        },
-        explanation = stringResource(R.string.desktop_perf_bg_prio_help),
-        checked = effectiveChoice.bgThreadPriority,
-        enabled = bgPriorityEnabled,
-        tag = "desktop.performance.bg-priority",
-        onCheckedChange = { checked -> onSave(effectiveChoice.copy(bgThreadPriority = checked)) },
-      )
-      DesktopSettingProgress(bgPriorityStatus, tag = "desktop.performance.bg-priority.progress")
+      options.forEachIndexed { index, option ->
+        if (index > 0) Os4InsetDivider(start = 16.dp)
+        val tag = "desktop.performance.${option.tag}"
+        Os4ExplainedSwitchPreference(
+          title = stringResource(option.title),
+          summary = stringResource(when {
+            readFailed -> R.string.theme_effects_read_failed
+            scopeChecking -> R.string.scope_loading
+            !inScope -> R.string.desktop_perf_maml_share_scope
+            option.status == DesktopFeatureStatus.RESTART_REQUIRED -> option.restart
+            option.supported == false -> option.unavailable
+            else -> option.summary
+          }),
+          explanation = stringResource(option.explanation),
+          checked = option.checked,
+          enabled = desktopControlEnabled(
+            inScope = inScope,
+            saving = state.saving,
+            unavailable = state.unavailable,
+            hasSaved = state.saved != null,
+            supported = option.supported,
+            scopeChecking = scopeChecking,
+          ),
+          tag = tag,
+          onCheckedChange = { onSave(option.change(it)) },
+        )
+        DesktopSettingProgress(option.status, tag = "$tag.progress")
+      }
       Os4AnimatedVisibility(visible = state.failed && inScope, label = "launcher-perf-retry") {
         Column {
           Os4InsetDivider(start = 16.dp)
@@ -586,14 +606,11 @@ private fun DesktopPerformanceDiagnosticsSheet(
   onDismissRequest: () -> Unit,
   launcherVersion: String?,
   launcherPid: Int?,
-  shareStatus: DesktopFeatureStatus,
-  releaseStatus: DesktopFeatureStatus,
-  bgPriorityStatus: DesktopFeatureStatus,
-  shareEnabled: Boolean,
-  releaseEnabled: Boolean,
-  bgPriorityEnabled: Boolean,
-  idleRateEnabled: Boolean,
+  options: List<PerformanceOption>,
+  idleRateEnabled: Boolean?,
   needsRestart: Boolean,
+  refreshing: Boolean,
+  onRefresh: () -> Unit,
   onOpenLauncherSettings: () -> Unit,
 ) {
   val tabs = listOf(
@@ -605,6 +622,7 @@ private fun DesktopPerformanceDiagnosticsSheet(
   val builtinScroll = rememberScrollState()
   val activeScroll = if (activeTab == 0) issuesScroll else builtinScroll
   var pendingOpenLauncherSettings by remember { mutableStateOf(false) }
+  val tabInset = os4SheetHeaderTabHorizontalPadding(24.dp)
   Os4DetailsSheet(
     show = show,
     onDismissRequest = onDismissRequest,
@@ -618,20 +636,37 @@ private fun DesktopPerformanceDiagnosticsSheet(
     scrollContent = false,
     scrollOffset = { activeScroll.value.toFloat() },
     modifier = Modifier.testTag("desktop.performance.diagnostics"),
+    endAction = {
+      Os4RefreshIconButton(
+        busy = refreshing,
+        onClick = onRefresh,
+        contentDescription = stringResource(R.string.status_refresh),
+        modifier = Modifier.testTag("desktop.performance.diagnostics.refresh"),
+      )
+    },
     headerBottomContent = {
       Os4ViewTabs(
         items = tabs,
         selectedIndex = activeTab,
         onSelect = onSelectTab,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = tabInset),
+      )
+    },
+    footer = {
+      Os4DialogButton(
+        text = stringResource(R.string.desktop_perf_sheet_done),
+        onClick = onDismissRequest,
+        role = GlassDialogButtonRole.Primary,
+        modifier = Modifier.fillMaxWidth(),
       )
     },
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .weight(1f, fill = false)
-        .verticalScroll(activeScroll),
+        .verticalScroll(activeScroll)
+        .padding(LocalOs4SheetHeaderPadding.current)
+        .padding(bottom = 12.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Crossfade(
@@ -639,42 +674,53 @@ private fun DesktopPerformanceDiagnosticsSheet(
         label = "desktop-perf-sheet-tab",
       ) { tab ->
         if (tab == 0) {
+          val multiGroup = options.map { it.page }.distinct().size > 1
           Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PerformanceIssueCard(
-              title = R.string.desktop_perf_issue_share_title,
-              problem = R.string.desktop_perf_issue_share_problem,
-              toggle = R.string.desktop_perf_issue_share_toggle,
-              effect = R.string.desktop_perf_issue_share_effect,
-              pillText = nativeIssuePillText(shareStatus, shareEnabled),
-              pillColor = nativeIssuePillColor(shareStatus, shareEnabled),
-            )
-            PerformanceIssueCard(
-              title = R.string.desktop_perf_issue_release_title,
-              problem = R.string.desktop_perf_issue_release_problem,
-              toggle = R.string.desktop_perf_issue_release_toggle,
-              effect = R.string.desktop_perf_issue_release_effect,
-              pillText = nativeIssuePillText(releaseStatus, releaseEnabled),
-              pillColor = nativeIssuePillColor(releaseStatus, releaseEnabled),
-            )
-            PerformanceIssueCard(
-              title = R.string.desktop_perf_issue_bg_prio_title,
-              problem = R.string.desktop_perf_issue_bg_prio_problem,
-              toggle = R.string.desktop_perf_issue_bg_prio_toggle,
-              effect = R.string.desktop_perf_issue_bg_prio_effect,
-              pillText = nativeIssuePillText(bgPriorityStatus, bgPriorityEnabled),
-              pillColor = nativeIssuePillColor(bgPriorityStatus, bgPriorityEnabled),
-            )
-            PerformanceIssueCard(
-              title = R.string.desktop_perf_issue_idle_title,
-              problem = R.string.desktop_perf_issue_idle_problem,
-              toggle = R.string.desktop_perf_issue_idle_toggle,
-              effect = R.string.desktop_perf_issue_idle_effect,
-              pillText = stringResource(
-                if (idleRateEnabled) R.string.desktop_perf_pill_on else R.string.desktop_perf_pill_off,
-              ),
-              pillColor = if (idleRateEnabled) desktopStatusColor(StatusTone.READY)
-              else MiuixTheme.colorScheme.onSurfaceSecondary,
-            )
+            if (multiGroup) {
+              PerformancePage.entries.forEach { groupPage ->
+                val groupOptions = options.filter { it.page == groupPage }
+                if (groupOptions.isNotEmpty()) {
+                  SmallTitle(
+                    text = stringResource(groupPage.title),
+                    insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                  )
+                  groupOptions.forEach { option ->
+                    PerformanceIssueCard(
+                      title = option.issueTitle,
+                      problem = option.issueProblem,
+                      toggle = option.issueToggle,
+                      effect = option.issueEffect,
+                      pillText = nativeIssuePillText(option.status, option.checked),
+                      pillColor = nativeIssuePillColor(option.status, option.checked),
+                    )
+                  }
+                }
+              }
+            } else {
+              options.forEach { option ->
+                PerformanceIssueCard(
+                  title = option.issueTitle,
+                  problem = option.issueProblem,
+                  toggle = option.issueToggle,
+                  effect = option.issueEffect,
+                  pillText = nativeIssuePillText(option.status, option.checked),
+                  pillColor = nativeIssuePillColor(option.status, option.checked),
+                )
+              }
+            }
+            if (idleRateEnabled != null) {
+              PerformanceIssueCard(
+                title = R.string.desktop_perf_issue_idle_title,
+                problem = R.string.desktop_perf_issue_idle_problem,
+                toggle = R.string.desktop_perf_issue_idle_toggle,
+                effect = R.string.desktop_perf_issue_idle_effect,
+                pillText = stringResource(
+                  if (idleRateEnabled) R.string.desktop_perf_pill_on else R.string.desktop_perf_pill_off,
+                ),
+                pillColor = if (idleRateEnabled) desktopStatusColor(StatusTone.READY)
+                else MiuixTheme.colorScheme.onSurfaceSecondary,
+              )
+            }
           }
         } else {
           Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -705,7 +751,7 @@ private fun DesktopPerformanceDiagnosticsSheet(
                   dotSize = 4.dp,
                   textAlpha = 0.88f,
                 )
-                Os4InsetDivider(start = 0.dp)
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                 Text(
                   text = stringResource(R.string.desktop_perf_sheet_default_policy),
                   style = MiuixTheme.textStyles.footnote1.copy(lineHeight = 18.sp, lineBreak = LineBreak.Paragraph),
@@ -722,52 +768,38 @@ private fun DesktopPerformanceDiagnosticsSheet(
               Column(Modifier.fillMaxWidth()) {
                 Column(
                   modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                   Text(
                     text = stringResource(R.string.desktop_perf_sheet_runtime_heading),
                     style = MiuixTheme.textStyles.subtitle.copy(fontWeight = FontWeight.SemiBold),
                     color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 6.dp),
                   )
-                  Text(
-                    text = stringResource(
-                      R.string.desktop_perf_sheet_launcher_version,
-                      launcherVersion ?: stringResource(R.string.desktop_connection_version_unknown),
-                    ),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                  DashboardDetail(
+                    title = stringResource(R.string.desktop_tools_launcher),
+                    value = launcherVersion ?: stringResource(R.string.desktop_connection_version_unknown),
                   )
                   if (launcherPid != null && launcherPid > 0) {
-                    Text(
-                      text = stringResource(R.string.desktop_perf_sheet_launcher_pid, launcherPid.toString()),
-                      style = MiuixTheme.textStyles.body2,
-                      color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    DashboardDetailDivider()
+                    DashboardDetail(
+                      title = "PID",
+                      value = launcherPid.toString(),
                     )
                   }
-                  Text(
-                    text = stringResource(
-                      R.string.desktop_perf_sheet_cap_share,
-                      hookCapabilityText(shareStatus),
-                    ),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                  )
-                  Text(
-                    text = stringResource(
-                      R.string.desktop_perf_sheet_cap_release,
-                      hookCapabilityText(releaseStatus),
-                    ),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                  )
-                  Text(
-                    text = stringResource(
-                      R.string.desktop_perf_sheet_cap_bg_prio,
-                      hookCapabilityText(bgPriorityStatus),
-                    ),
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
-                  )
+                  options.forEach { option ->
+                    DashboardDetailDivider()
+                    val capTone = when {
+                      option.status == DesktopFeatureStatus.RESTART_REQUIRED -> desktopStatusColor(StatusTone.WARNING)
+                      option.supported == true -> desktopStatusColor(StatusTone.READY)
+                      else -> MiuixTheme.colorScheme.onSurfaceSecondary
+                    }
+                    DashboardDetail(
+                      title = stringResource(option.label),
+                      value = hookCapabilityText(option.supported, option.status),
+                      pillColor = capTone,
+                    )
+                  }
                 }
                 if (needsRestart) {
                   Os4InsetDivider(start = 16.dp)
@@ -791,12 +823,6 @@ private fun DesktopPerformanceDiagnosticsSheet(
         }
       }
     }
-    Os4DialogButton(
-      text = stringResource(R.string.desktop_perf_sheet_done),
-      onClick = onDismissRequest,
-      role = GlassDialogButtonRole.Primary,
-      modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-    )
   }
 }
 
@@ -868,12 +894,11 @@ private fun nativeIssuePillColor(status: DesktopFeatureStatus, enabled: Boolean)
 }
 
 @Composable
-private fun hookCapabilityText(status: DesktopFeatureStatus): String = stringResource(
-  when (status) {
-    DesktopFeatureStatus.RESTART_REQUIRED -> R.string.desktop_perf_sheet_cap_restart
-    DesktopFeatureStatus.UNAVAILABLE -> R.string.desktop_perf_sheet_cap_unsupported
-    DesktopFeatureStatus.ACCEPTED, DesktopFeatureStatus.PENDING, DesktopFeatureStatus.SAVING ->
-      R.string.desktop_perf_sheet_cap_supported
+private fun hookCapabilityText(supported: Boolean?, status: DesktopFeatureStatus): String = stringResource(
+  when {
+    status == DesktopFeatureStatus.RESTART_REQUIRED -> R.string.desktop_perf_sheet_cap_restart
+    supported == true -> R.string.desktop_perf_sheet_cap_supported
+    supported == false -> R.string.desktop_perf_sheet_cap_unsupported
     else -> R.string.desktop_perf_sheet_cap_unknown
   },
 )

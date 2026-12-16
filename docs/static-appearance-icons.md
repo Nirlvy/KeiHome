@@ -144,20 +144,35 @@ is rebuilt, and KeiHome has no code inside Home's process on a normal device.
 therefore rebuilds Home through `ActivityManagerInternal.killProcess`, which records the exit
 and lets the system start Home again:
 
-- **After a dark/light switch:** at the next screen-off, once the screen has stayed off for
+- **After a dark/light switch (`light <-> dark`):** at the next screen-off, once the screen has stayed off for
   3 s. A screen that turns on earlier cancels the attempt until the following screen-off.
-  The workspace, Dock and folders already changed through the batch; the rebuild completes
-  the drawer. Home returns to its first page, which the user does not see.
-- **After an import is applied:** at once. Themes' own theme change has just reloaded Home
-  with the system-following original. A sync that replaces that original
-  (`applied … after apply`) or restores it during an opt-out reimport is urgent.
-- system_server watches `/data/system/theme` (`CLOSE_WRITE`, `MOVED_TO` on `icons`) and syncs
-  50 ms after Themes writes the archive, instead of waiting for a later event. Events whose
+  Both copies have the same MAML selector structure, so the workspace, Dock and folders already
+  changed cleanly through the batch; the rebuild only completes drawer-only icons. Home returns
+  to its first page, which the user does not see.
+- **After a structural `primary <-> light/dark` swap (post-apply, post-reboot recovery, Monet
+  pause/resume, or opt-out unregistration):** at once, regardless of lock-screen or wake state.
+  Replacing the primary archive with a flattened copy deletes hundreds of `fancy_icons/` MAML
+  directories while Home's running engine still classifies those entries as `MamlIconWidget`s;
+  deferring the rebuild (including behind Keyguard right after boot) leaves those icons completely
+  blank until Home restarts. A failed rebuild still falls back to the next screen-off so it cannot
+  spin-loop.
+- `system_server` shares a single generation-scoped `FileObserver` (`SharedDirectoryObserver`) on
+  `/data/system/theme` across `IconPackImportMonitor` and `RecentTaskAppIconRuntime` (Android's
+  `FileObserver.ObserverThread` maps `wfd -> WeakReference`, so two raw observers on the same
+  directory in one process clobber each other). `IconPackImportMonitor` syncs 50 ms after Themes
+  writes the archive, and `LauncherActivityConfigHook` resolves `MiuiConfiguration.themeChangedFlags`
+  past the `IMiuiConfiguration` interface type as a second trigger on `CONFIG_THEME`. Events whose
   archive identity matches the last sync's active or staged copy are our own swaps and are
   ignored; a sync then could still read the old night bit.
 - A primary that the store placed for the live palette is remembered by identity in Themes'
   private directory. Turning the palette off is an ordinary switch, not an applied import.
 - A failed rebuild (no launcher uid or service) is retried at the next screen-off.
+- On Home 1029 the old Home activity can finish without saved state. Its replacement
+  starts behind the previously covered app. If the main display was on the desktop,
+  the worker checks once after 600 ms for a new, unique launcher task. It restores
+  that task only if the old one vanished, the immediately underlying task now leads,
+  and the same user is still asleep. Waking cancels the callback. A foreground app,
+  unknown task metadata or a changed stack prevents restoration. No Home intent is sent.
 - An import without the option that removes a pack's copies also removes them from the
   framework validator, so syncs stop once no pack uses copies.
 - After a real theme change, Home was observed to ignore later pokes until it restarted. The
@@ -355,3 +370,22 @@ Follow-up on 2026-11-25 with 115000805–115000808 on the same phone:
   archive (see [maml-launcher-performance.md](maml-launcher-performance.md)).
 - Survive a real `ValidateThemeTask` with each copy active, and a reboot.
 - Palette on/off transitions with flattened palette selectors.
+
+### Returning from keyguard on Home 1029
+
+With a real pair of light and dark icon archives, check both starting tasks after a
+mode switch. On Pandora, killing the sleeping Home removed its activity without saved
+state. The replacement appeared behind the previous app, so checking only the new PID
+missed a visible regression. Check the resumed activity after dismissal as well.
+
+- On the desktop, wake before the three-second delay. The original PID and desktop
+  should survive. Sleep again for seven seconds. Expect one rebuild, a fresh Home task
+  and the desktop on dismissal. Repeat in the opposite mode.
+- With an app foregrounded, let the rebuild complete in each mode. That app must remain
+  foregrounded. No task restoration should run in these two cases.
+- Compare the moving transition separately from the settled desktop. The wallpaper can
+  precede the icons and clock. Check for another disappearance after they settle.
+
+These checks passed on OS4.0.10.0.XBLCNXM with the system dismissal of an uncredentialed
+keyguard. Biometric unlock and a wake racing the creation of the replacement task are
+outside this check. Restoration is best effort and never scheduled again after wake.

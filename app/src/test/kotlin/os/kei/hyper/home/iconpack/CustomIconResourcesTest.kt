@@ -100,4 +100,17 @@ class CustomIconResourcesTest {
     val retargeted = CustomIconResources.retarget(captured, names)
     assertEquals(3, retargeted.size)
   }
+
+  @Test fun rekeyLottieManifestAnchorsStemAndEscapesDollarSign() {
+    val manifest = """<Icon><Lottie src="com.source.json"/><Lottie src="other_com.source.json"/></Icon>""".toByteArray()
+    val (_, rewritten) = CustomIconResources.rekey(
+      "layer_animating_icons/com.source/0/fancy/manifest.xml",
+      manifest,
+      "com.source",
+      "com.target#com.outer.Main\$Inner",
+    )
+    val xml = rewritten.toString(Charsets.UTF_8)
+    assertTrue(xml.contains("""src="com.target#com.outer.Main${'$'}Inner.json""""))
+    assertTrue(xml.contains("""src="other_com.source.json""""))
+  }
 }

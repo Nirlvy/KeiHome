@@ -66,6 +66,7 @@ def inspect(version, entry, launcher_root, binary):
     assert phone_end - phone == int(entry.get("phone_size", "0x4c0"), 16)
     expected = {
         "phone": phone,
+        "glass_child": int(entry.get("theme_child", False)),
         "bg": background_call,
         "outer": outer_call,
         "mode": symbol("BlurCapabilityCheckerImpl.computeMode")[0],

@@ -48,7 +48,7 @@ bool PrepareLauncherGlassMaterialForVerifiedImage(const VerifiedDartImage& verif
     const char* why = nullptr;
     if (pristine_labels) labels = *pristine_labels;
     else if (!ResolveLauncherLabelState(image, &labels, &why, index)) return Reject(why);
-    if (!ResolveLauncherGlassMaterial(image, labels, &gProfile, &why, pristine_refresh))
+    if (!ResolveLauncherGlassMaterial(image, labels, &gProfile, &why, pristine_refresh, index))
         return Reject(why);
     if (!ResolveLauncherGlassSearchCapsule(image, gProfile, &gExtra, &why))
         return Reject(why);
@@ -72,10 +72,13 @@ bool InstallPreparedLauncherGlassMaterial() {
         size_t lightScheme, darkScheme;
         uint64_t policyShift;
     };
-    Choice choices[1 + kLauncherGlassMaterialExtraChooseCapacity]{};
+    Choice choices[2 + kLauncherGlassMaterialExtraChooseCapacity]{};
     choices[0] = {p.branch, p.branchWord, p.darkTarget, p.lightTarget, 0u};
-    const size_t count = 1 + gExtra.count;
-    if (count > 1 + kLauncherGlassMaterialExtraChooseCapacity)
+    const size_t dockCount = p.sharedBranch ? 2 : 1;
+    if (p.sharedBranch) choices[1] = {p.sharedBranch, p.sharedBranchWord,
+        p.sharedBranch + 4, p.sharedLightTarget, 0u};
+    const size_t count = dockCount + gExtra.count;
+    if (count > 2 + kLauncherGlassMaterialExtraChooseCapacity)
         return Reject("native material scope capacity");
     for (size_t i = 0; i < gExtra.count; ++i) {
         const auto& site = gExtra.sites[i];
@@ -88,7 +91,7 @@ bool InstallPreparedLauncherGlassMaterial() {
             case kLauncherGlassMaterialFolderDefaultColors: shift = 0u; break;
             default: return Reject("native material policy role");
         }
-        choices[i + 1] = {site.branch, site.word,
+        choices[i + dockCount] = {site.branch, site.word,
             site.lightSchemeTarget, site.darkSchemeTarget, shift};
     }
     const size_t length = size_t(kh_glass_material_end - kh_glass_material_begin);
@@ -106,7 +109,7 @@ bool InstallPreparedLauncherGlassMaterial() {
         munmap(arena, bytes);
         return Reject(why);
     };
-    uint32_t entryBranches[1 + kLauncherGlassMaterialExtraChooseCapacity]{};
+    uint32_t entryBranches[2 + kLauncherGlassMaterialExtraChooseCapacity]{};
     const auto local = int64_t(Offset(kh_glass_material_taken)) -
                        int64_t(Offset(kh_glass_material_original));
     LauncherGlassMaterialConfig config{

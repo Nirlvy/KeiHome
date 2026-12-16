@@ -15,7 +15,7 @@
     <string name="custom_icons_choose_pack">Choose icon pack</string>
     <string name="custom_icons_choose_icon">Choose icon</string>
     <string name="custom_icons_search">Search</string>
-    <string name="custom_icons_reapply">Changes take effect after applying your icon pack again.</string>
+    <string name="custom_icons_reapply">Reapply your icon pack to update the home screen, status bar and notification shade.</string>
     <string name="custom_icons_remove">Remove custom icon</string>
     <string name="custom_icons_empty">No custom icons yet. Switch to Not customized to choose an app.</string>
     <string name="custom_icons_count">%1$d icons</string>

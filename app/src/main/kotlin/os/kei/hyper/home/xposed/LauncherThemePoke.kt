@@ -1,6 +1,7 @@
 package os.kei.hyper.home.xposed
 
 import android.content.res.Configuration
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Tells only HyperOS Home that its icon theme changed, so it reopens `/data/system/theme/icons`.
@@ -37,34 +38,55 @@ internal object LauncherThemePoke {
   /** A poke reached Home in this system_server, so Home's sequence may be ahead of the global one. */
   val ahead: Boolean get() = delivered > 0
 
+  // Descriptors live with this module generation. Never retain a service, process or lock.
+  private val service by lazy { Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java) }
+  private val extraField by lazy { Configuration::class.java.getField("extraConfig") }
+  // ClassValue stores the value on the host Class. A module-defined descriptor there
+  // roots its loader for the life of system_server. Only the generation owns these maps.
+  private val controllers = ConcurrentHashMap<Class<*>, Controller>()
+  private class Controller(type: Class<*>) {
+    private val base = ancestor(type, "com.android.server.wm.WindowProcessController")
+    val configuration = type.getMethod("getConfiguration")
+    val last = base.getDeclaredField("mLastReportedConfiguration").apply { isAccessible = true }
+    val dispatch = base.getDeclaredMethod("dispatchConfiguration", Configuration::class.java).apply { isAccessible = true }
+    val state by lazy { base.getDeclaredMethod("getReportedProcState").apply { isAccessible = true } }
+  }
+  private val managers = ConcurrentHashMap<Class<*>, Manager>()
+  private class Manager(type: Class<*>) {
+    private val base = ancestor(type, "com.android.server.wm.ActivityTaskManagerService")
+    val lock = base.getDeclaredField("mGlobalLock").apply { isAccessible = true }
+    val lookup = base.getDeclaredMethod("getProcessController", String::class.java, Int::class.javaPrimitiveType)
+      .apply { isAccessible = true }
+  }
+  private val extraConfigs = ConcurrentHashMap<Class<*>, ExtraConfig>()
+  private class ExtraConfig(type: Class<*>) {
+    val sequence = type.getField("themeChanged")
+    val flags = type.getField("themeChangedFlags")
+  }
+
   /** Takes the WM global lock. A caller may hold the UiModeManager lock (UiMode -> WM), no WM lock. */
   fun poke(launcherUid: Int): String {
     if (launcherUid < 0) return "no-launcher-uid"
-    val atms = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+    val atms = service
       .invoke(null, "activity_task") ?: return "no-atms"
-    val atmsClass = ancestor(atms.javaClass, "com.android.server.wm.ActivityTaskManagerService")
-    val lock = atmsClass.getDeclaredField("mGlobalLock").apply { isAccessible = true }.get(atms)!!
-    val lookup = atmsClass.getDeclaredMethod("getProcessController", String::class.java, Int::class.javaPrimitiveType)
-      .apply { isAccessible = true }
-    synchronized(lock) {
-      val process = lookup.invoke(atms, LAUNCHER, launcherUid) ?: return "no-process"
-      val processClass = ancestor(process.javaClass, "com.android.server.wm.WindowProcessController")
-      val config = Configuration(process.javaClass.getMethod("getConfiguration").invoke(process) as Configuration)
-      val reported = processClass.getDeclaredField("mLastReportedConfiguration")
-        .apply { isAccessible = true }.get(process) as Configuration
-      val extraField = Configuration::class.java.getField("extraConfig")
+    val manager = managers[atms.javaClass] ?: managers.computeIfAbsent(atms.javaClass, ::Manager)
+    synchronized(manager.lock.get(atms)!!) {
+      val process = manager.lookup.invoke(atms, LAUNCHER, launcherUid) ?: return "no-process"
+      val controller = controllers[process.javaClass] ?: controllers.computeIfAbsent(process.javaClass, ::Controller)
+      val config = Configuration(controller.configuration.invoke(process) as Configuration)
+      val reported = controller.last.get(process) as Configuration
       val extra = extraField.get(config) ?: return "no-miui-config"
-      val sequence = extra.javaClass.getField("themeChanged")
-      val flags = extra.javaClass.getField("themeChangedFlags")
+      val extraConfig = extraConfigs[extra.javaClass] ?: extraConfigs.computeIfAbsent(extra.javaClass, ::ExtraConfig)
+      val sequence = extraConfig.sequence
+      val flags = extraConfig.flags
       val last = synchronized(reported) { extraField.get(reported)?.let(sequence::getInt) } ?: 0
       val next = maxOf(sequence.getInt(extra), last, delivered) + 1
       sequence.setInt(extra, next)
       flags.setLong(extra, NO_RESTART_FLAG)
-      processClass.getDeclaredMethod("dispatchConfiguration", Configuration::class.java)
-        .apply { isAccessible = true }.invoke(process, config)
+      controller.dispatch.invoke(process, config)
       delivered = next
       val state = runCatching {
-        processClass.getDeclaredMethod("getReportedProcState").apply { isAccessible = true }.invoke(process)
+        controller.state.invoke(process)
       }.getOrNull()
       return "sent theme=$next procState=$state"
     }
@@ -76,17 +98,19 @@ internal object LauncherThemePoke {
    * `ActivityManagerInternal.killProcess`, which records the exit and allows the restart.
    * Takes the ActivityManager lock; call it from a worker that holds no system lock.
    */
-  fun restart(launcherUid: Int, userId: Int, reason: String): String {
+  fun restart(launcherUid: Int, userId: Int, reason: String, stillDue: () -> Boolean): String {
     if (launcherUid < 0) return "no-launcher-uid"
     val uid = userId * PER_USER_RANGE + launcherUid % PER_USER_RANGE
-    val ams = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+    val ams = service
       .invoke(null, "activity") ?: return "no-ams"
     val loader = ams.javaClass.classLoader
     val internal = Class.forName("android.app.ActivityManagerInternal", false, loader)
     val service = Class.forName("com.android.server.LocalServices", false, loader)
       .getMethod("getService", Class::class.java).invoke(null, internal) ?: return "no-ami"
-    internal.getMethod("killProcess", String::class.java, Int::class.javaPrimitiveType, String::class.java)
-      .invoke(service, LAUNCHER, uid, reason)
+    val kill = internal.getMethod("killProcess", String::class.java, Int::class.javaPrimitiveType, String::class.java)
+    // Service lookups can overlap wake-up. Check immediately before dispatch.
+    if (!stillDue()) return "deferred-screen-transition"
+    kill.invoke(service, LAUNCHER, uid, reason)
     return "restarted uid=$uid"
   }
 

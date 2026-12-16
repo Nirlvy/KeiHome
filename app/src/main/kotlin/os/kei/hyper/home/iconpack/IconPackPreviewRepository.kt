@@ -370,10 +370,11 @@ internal class IconPackRenderer(
       return PreviewConfig(null, false)
     return try {
       when (val source = pack.source) {
-        is IconPackSource.Builtin -> PreviewConfig(
-          if (NativeIconShapeConfig.PATH in source.record.paths)
-            source.record.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES) else null,
-          NativeIconShapeConfig.hasLegacyStyle(source.record.paths.asSequence()))
+        is IconPackSource.Builtin -> {
+          val bytes = if (NativeIconShapeConfig.PATH in source.record.paths)
+            source.record.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES) else null
+          PreviewConfig(bytes, NativeIconShapeConfig.usesLegacyStyle(source.record.paths, bytes))
+        }
         is IconPackSource.Installed -> PreviewConfig(null, false)
         else -> {
           val file = when (source) {
@@ -384,13 +385,8 @@ internal class IconPackRenderer(
             else -> error("Unsupported native source")
           }
           ZipFile(file).use { zip ->
-            val legacy = NativeIconShapeConfig.hasLegacyStyle(
-              zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name })
-            val bytes = zip.getEntry(NativeIconShapeConfig.PATH)?.let { item ->
-              require(item.size in 1..NativeIconShapeConfig.MAX_BYTES.toLong())
-              zip.getInputStream(item).use { it.readNBytes(NativeIconShapeConfig.MAX_BYTES + 1) }
-            }
-            PreviewConfig(bytes, legacy)
+            val config = NativeIconShapeConfig.source(zip)
+            PreviewConfig(config.bytes, config.legacy)
           }
         }
       }

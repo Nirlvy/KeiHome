@@ -185,4 +185,30 @@ class ThemeAppearanceVariantsTest {
       root.deleteRecursively()
     }
   }
+
+  @Test fun appearanceSyncFlagsEveryStructuralPrimaryTransitionAndExcludesLightDarkSwaps() {
+    for (structuralStatus in listOf(
+      "applied dark ${ThemeAppearanceVariants.FROM_PRIMARY}",
+      "applied light ${ThemeAppearanceVariants.FROM_PRIMARY}",
+      "applied dark ${ThemeAppearanceVariants.STRUCTURAL_CHANGE}",
+      "applied light ${ThemeAppearanceVariants.STRUCTURAL_CHANGE}",
+      "applied primary ${ThemeAppearanceVariants.STRUCTURAL_CHANGE}",
+      "applied primary",
+      "applied primary; unregistered",
+    )) {
+      val sync = NativeIconPackManager.AppearanceSync(structuralStatus, null)
+      assertTrue("Expected replaced for '$structuralStatus'", sync.replaced)
+      assertTrue("Expected structural for '$structuralStatus'", sync.structural)
+    }
+    for (ordinaryStatus in listOf("applied dark", "applied light", "applied dark; staging failed: IOException")) {
+      val sync = NativeIconPackManager.AppearanceSync(ordinaryStatus, null)
+      assertTrue("Expected replaced for '$ordinaryStatus'", sync.replaced)
+      assertFalse("Expected non-structural for '$ordinaryStatus'", sync.structural)
+    }
+    for (nonReplacedStatus in listOf("unchanged dark", "unmanaged", "theme-changed", "missing dark")) {
+      val sync = NativeIconPackManager.AppearanceSync(nonReplacedStatus, null)
+      assertFalse("Expected not replaced for '$nonReplacedStatus'", sync.replaced)
+      assertFalse("Expected non-structural for '$nonReplacedStatus'", sync.structural)
+    }
+  }
 }

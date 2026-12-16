@@ -134,11 +134,11 @@ internal class SystemUiMaterialControlCenterFeature(
           }
         } finally { lifecycle.leave() }
       })
-      profile.callers.forEach { xposed.deoptimize(it) }
+      val deoptimized = deoptimizeCallers("material gate", profile.callers)
       xposed.log(
         Log.INFO, TAG,
         "Dynamic material profile ready: ${profile.themedGate.name} -> ${profile.capabilityGate.name}; " +
-          "callers=${profile.callers.size} enabled=${enabled.get()}",
+          "callers=${profile.callers.size} deoptimized=$deoptimized enabled=${enabled.get()}",
       )
       true
     }
@@ -224,8 +224,12 @@ internal class SystemUiMaterialControlCenterFeature(
         if (tile.icon.invoke(owner) !== icon) return@afterNative
         if (prepareTileBackground(tile, icon)) tile.updateResources.invoke(icon)
       })
-      background.callers.forEach { xposed.deoptimize(it) }
-      xposed.log(Log.INFO, TAG, "Control center real-tile background geometry follows native resources")
+      val bgDeoptimized = deoptimizeCallers("control center tile background", background.callers)
+      xposed.log(
+        Log.INFO,
+        TAG,
+        "Control center real-tile background geometry follows native resources (deoptimized=$bgDeoptimized)",
+      )
     }
     tile.backgroundCacheUnavailableReason?.let { xposed.log(Log.INFO, TAG, it) }
     profile.slider?.let { slider ->
@@ -238,12 +242,34 @@ internal class SystemUiMaterialControlCenterFeature(
         slider.updateResources.invoke(owner)
         sliderRevisions[owner] = revision
       })
-      slider.callers.forEach { xposed.deoptimize(it) }
-      xposed.log(Log.INFO, TAG, "Control center slider resources refresh before native blend changes")
+      val sliderDeoptimized = deoptimizeCallers("control center slider", slider.callers)
+      xposed.log(
+        Log.INFO,
+        TAG,
+        "Control center slider resources refresh before native blend changes (deoptimized=$sliderDeoptimized)",
+      )
     }
     profile.sliderUnavailableReason?.let { xposed.log(Log.INFO, TAG, it) }
-    profile.callers.forEach { xposed.deoptimize(it) }
-    xposed.log(Log.INFO, TAG, "Control center materials refresh at the native STARTED boundary")
+    val ccDeoptimized = deoptimizeCallers("control center refresh", profile.callers)
+    xposed.log(
+      Log.INFO,
+      TAG,
+      "Control center materials refresh at the native STARTED boundary (deoptimized=$ccDeoptimized)",
+    )
+  }
+
+  private fun deoptimizeCallers(stage: String, callers: Collection<Method>): String {
+    val failed = callers.filterNot { xposed.deoptimize(it) }
+    val succeeded = callers.size - failed.size
+    if (failed.isNotEmpty()) {
+      xposed.log(
+        Log.WARN,
+        TAG,
+        "Caller deoptimization incomplete for $stage ($succeeded/${callers.size}): " +
+          failed.joinToString { "${it.declaringClass.simpleName}.${it.name}" },
+      )
+    }
+    return "$succeeded/${callers.size}"
   }
 
   private fun refreshControlCenterOwnerIfStarted(profile: SystemUiControlCenterRefreshProfile, owner: Any) {

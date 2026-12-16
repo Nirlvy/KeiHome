@@ -304,9 +304,10 @@ internal fun ReleaseNotesScreen(
         }
       }
       if (isUpgrade) {
+        val upgradeBottomInset = insets.calculateBottomPadding()
         Box(
           Modifier.fillMaxSize().drawWithCache {
-            val fadeHeight = (actionClearance + 24.dp).toPx().coerceAtMost(size.height)
+            val fadeHeight = (upgradeBottomInset + actionClearance + 24.dp).toPx().coerceAtMost(size.height)
             val start = size.height - fadeHeight
             val fade = Brush.verticalGradient(
               listOf(surface.copy(alpha = 0f), surface.copy(alpha = 0.6f), surface),

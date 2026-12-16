@@ -169,8 +169,9 @@ program only when its picture can change solely through lifecycle triggers:
   and `fromSpeed`, so delays, callbacks and unknown attributes are excluded;
 - every keyframe track is commanded at `init`.
 
-Time-driven, Lottie, function, binder and rate-controlled programs are left
-unchanged. The rewrite does the following:
+At the time of this investigation, time-driven, Lottie, function, binder and
+rate-controlled programs were left unchanged. Revision 4 adds a separate
+[stopped Lottie case](launcher-idle-rendering.md). The original rewrite works as follows.
 
 - The root `frameRate` becomes 0.
 - `back_home_start` raises the source rate.

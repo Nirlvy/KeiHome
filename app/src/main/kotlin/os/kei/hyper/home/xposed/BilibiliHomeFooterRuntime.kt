@@ -39,7 +39,7 @@ import os.kei.hyper.home.status.BilibiliArtworkInbox
 import os.kei.hyper.home.status.BilibiliArtworkOutcome
 import os.kei.hyper.home.status.BilibiliInstallation
 
-/** Owns only the extra drawing in Bilibili's main window. */
+/** Owns the home artwork and the separate mall address gesture strip. */
 internal class BilibiliHomeFooterRuntime(
   private val xposed: XposedInterface,
   private val home: Class<out Activity>,
@@ -54,10 +54,42 @@ internal class BilibiliHomeFooterRuntime(
   )
   private var preferences: SharedPreferences? = null
   private var session: FooterSession? = null
+  private val addresses = mutableMapOf<Activity, BilibiliAddressInset>()
+
+  private fun addressEnabled() = runCatching {
+    preferences?.let { NavigationBackdropPreferences.read(it).includes(PACKAGE, Process.myUid()) } == true
+  }.getOrDefault(false)
+
+  private fun attachAddress(activity: Activity) {
+    if (retired || activity.isFinishing || activity.isDestroyed || activity.packageName != PACKAGE ||
+      activity.javaClass.name != BilibiliAddressInset.HOST || activity in addresses) return
+    runCatching {
+      preferenceSource()
+      val inset = BilibiliAddressInset(activity) { addresses.remove(activity) }
+      addresses[activity] = inset
+      inset.attach(addressEnabled())
+    }.onFailure {
+      addresses[activity]?.close()
+      xposed.log(Log.WARN, TAG, "Address gesture inset unavailable", it)
+    }
+  }
+
+  private fun preferenceSource() = preferences ?: xposed.getRemotePreferences(NavigationBackdropPreferences.GROUP).also {
+    it.registerOnSharedPreferenceChangeListener(listener)
+    preferences = it
+  }
+
   private val retired: Boolean
     get() = retirement.isRetired
   private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-    main.post { if (!retired) session?.updateSelection() }
+    main.post {
+      if (retired) return@post
+      session?.updateSelection()
+      if (addresses.isNotEmpty()) {
+        val enabled = addressEnabled()
+        addresses.values.forEach { it.select(enabled) }
+      }
+    }
   }
 
   private var composing: FooterSession? = null
@@ -75,6 +107,13 @@ internal class BilibiliHomeFooterRuntime(
         if (activity != null && home.isInstance(activity)) attachSafely(activity)
       }
     }
+    runCatching {
+      val address = loader.loadClass(BilibiliAddressInset.HOST).asSubclass(Activity::class.java)
+      val method = address.getDeclaredMethod("onResume")
+      hookMethod("$HOOK.address", method, remaining) { chain ->
+        chain.proceed().also { (chain.thisObject as? Activity)?.let(::attachAddress) }
+      }
+    }.onFailure { xposed.log(Log.INFO, TAG, "Optional address host unavailable", it) }
     if (compose != null) installCompose(compose, remaining)
   }
 
@@ -96,7 +135,7 @@ internal class BilibiliHomeFooterRuntime(
           chain.proceed()
         } finally {
           composing = null
-          if (matchedImages > 1) current.releaseCompose()
+          if (matchedImages > 1) current.releaseCompose(inComposition = true, evictComposition = true)
         }
       }
       hookMethod("$HOOK.image", compose.image, remaining) { chain ->
@@ -112,7 +151,7 @@ internal class BilibiliHomeFooterRuntime(
               current.observeCompose(compose, args)
             }
           }.onFailure {
-            current.releaseCompose()
+            current.releaseCompose(inComposition = true, evictComposition = true)
             Log.w(TAG, "Compose footer observation unavailable", it)
           }.getOrNull()
         } else null
@@ -146,6 +185,10 @@ internal class BilibiliHomeFooterRuntime(
       if (retired) return@post
       val prior = previous?.activity()
       val roots = android.view.inspector.WindowInspector.getGlobalWindowViews()
+      roots.forEach { root ->
+        val content = root.findViewById<android.view.ViewGroup>(android.R.id.content)
+        content?.getChildAt(0)?.context?.let(::contextActivity)?.let(::attachAddress)
+      }
       val activity = prior?.takeIf { home.isInstance(it) && it.window.peekDecorView() in roots }
         ?: roots.firstNotNullOfOrNull { root ->
           if (!root.isAttachedToWindow || !root.isShown) return@firstNotNullOfOrNull null
@@ -201,10 +244,7 @@ internal class BilibiliHomeFooterRuntime(
       return
     }
     try {
-      val source = preferences ?: xposed.getRemotePreferences(NavigationBackdropPreferences.GROUP).also {
-        it.registerOnSharedPreferenceChangeListener(listener)
-        preferences = it
-      }
+      val source = preferenceSource()
       session?.close()
       composeScope = null
       session = FooterSession(activity, source, assumeStarted, { outcome ->
@@ -231,6 +271,7 @@ internal class BilibiliHomeFooterRuntime(
       preferences?.unregisterOnSharedPreferenceChangeListener(listener)
       preferences = null
       main.removeCallbacksAndMessages(null)
+      addresses.values.toList().forEach { it.close() }
       session?.close()
       composeScope = null
       captured
@@ -277,6 +318,7 @@ internal class BilibiliHomeFooterRuntime(
     private var image: ImageView? = null
     private var binding: BilibiliComposeFooter.Binding? = null
     private var composeArtwork: BitmapDrawable? = null
+    private var composeObserved = false
     private var closed = false
     private var active = false
     private var drawingFailed = false
@@ -284,6 +326,11 @@ internal class BilibiliHomeFooterRuntime(
     private var outcome: BilibiliArtworkOutcome? = null
     private var fallbackPosted = false
     private var pendingRebind: (() -> Unit)? = null
+    private val evictComposeTask = Runnable {
+      if (!closed && binding == null && composeObserved) {
+        disposeAndRecreateFooterComposition()
+      }
+    }
     private val rebindFrame2 = Runnable {
       if (!observesCompose || !started || binding != null || !decor.isAttachedToWindow) return@Runnable
       runCatching {
@@ -382,22 +429,31 @@ internal class BilibiliHomeFooterRuntime(
       val request = args[0] ?: return null
       val observed = binding?.takeIf { it.request == request }
         ?: profile.Binding(request, decor::invalidate) { decor.post(failDrawingTask) }.also {
-          releaseCompose()
+          // Live recomposition (e.g. BBZQ custom skin GARB_CHANGE or day/night theme swap)
+          // replaces this BiliImage slot in place; never dispose the active composition mid-pass.
+          releaseCompose(inComposition = true, evictComposition = false)
           binding = it
         }
+      composeObserved = true
+      decor.removeCallbacks(evictComposeTask)
       return observed.observe(args)
     }
 
-    fun releaseCompose() {
+    fun releaseCompose(inComposition: Boolean = false, evictComposition: Boolean = true) {
       val hadBinding = binding != null
       binding?.release()
       binding = null
       composeArtwork = null
-      if (hadBinding) {
-        // Evict module-loaded Proxy InvocationHandlers from Bilibili's Compose LayoutNode and
-        // SlotTable immediately (including when backgrounded or disabled), so retired ClassLoaders
-        // are not pinned until MainActivityV2 returns to foreground or is destroyed.
-        disposeAndRecreateFooterComposition()
+      decor.removeCallbacks(evictComposeTask)
+      when (composeEvictionAction(inComposition, evictComposition, hadBinding, composeObserved)) {
+        ComposeEvictionAction.IMMEDIATE -> {
+          // Evict module-loaded Proxy InvocationHandlers from Bilibili's Compose LayoutNode and
+          // SlotTable immediately (including when backgrounded or disabled), so retired ClassLoaders
+          // are not pinned until MainActivityV2 returns to foreground or is destroyed.
+          disposeAndRecreateFooterComposition()
+        }
+        ComposeEvictionAction.DEFERRED -> decor.post(evictComposeTask)
+        ComposeEvictionAction.NONE -> Unit
       }
       decor.invalidate()
     }
@@ -410,9 +466,12 @@ internal class BilibiliHomeFooterRuntime(
         if (!tabs.isAttachedToWindow) return
         if (owner.getMethod("getHasComposition").invoke(tabs) == true) {
           owner.getMethod("disposeComposition").invoke(tabs)
+          composeObserved = false
           if (!activity.isDestroyed && !activity.isFinishing) {
             owner.getMethod("createComposition").invoke(tabs)
           }
+        } else {
+          composeObserved = false
         }
       }.onFailure { Log.d(TAG, "Footer composition could not be detached during cleanup", it) }
     }
@@ -458,7 +517,7 @@ internal class BilibiliHomeFooterRuntime(
       decor.getLocationInWindow(decorPosition)
       val compose = binding
       val bitmap = compose?.bitmap
-      if (compose?.wasDetached() == true) releaseCompose()
+      if (compose?.wasDetached() == true) releaseCompose(evictComposition = false)
       if (compose === binding && compose != null && bitmap != null &&
         !bitmap.isRecycled && compose.bounds(visibleRect)
       ) {
@@ -517,8 +576,13 @@ internal class BilibiliHomeFooterRuntime(
       source.getLocationInWindow(sourcePosition)
       val x = sourcePosition[0] - decorPosition[0]
       val y = sourcePosition[1] - decorPosition[1]
-      if (x + visibleRect.left != 0 || x + visibleRect.right != decor.width ||
-        y + visibleRect.bottom != top
+      if (!isFooterAlignedToInset(
+          x + visibleRect.left,
+          x + visibleRect.right,
+          y + visibleRect.bottom,
+          decor.width,
+          top,
+        )
       ) return clearArtwork()
 
       val applied = legacyPlacement
@@ -639,6 +703,7 @@ internal class BilibiliHomeFooterRuntime(
       decor.removeCallbacks(rebindFrame1)
       decor.removeCallbacks(rebindFrame2)
       decor.removeCallbacks(failDrawingTask)
+      decor.removeCallbacks(evictComposeTask)
       stopDrawing()
       cancelFallback()
       if (active && started) setOutcome(BilibiliArtworkOutcome.WAITING)
@@ -760,7 +825,7 @@ internal class BilibiliHomeFooterRuntime(
         }
       }
       val home = if (byIntent.size == 1) {
-        byIntent.single().getMethodInstance(loader).declaringClass.asSubclass(Activity::class.java)
+        byIntent.single().reflectMethod(loader).declaringClass.asSubclass(Activity::class.java)
       } else {
         // Tier 2: Known home activity host carrying the tab-routing protocol.
         Class.forName("tv.danmaku.bili.MainActivityV2", false, loader).asSubclass(Activity::class.java)
@@ -812,6 +877,20 @@ internal fun isFooterAlignedToInset(left: Int, right: Int, bottom: Int, decorWid
   kotlin.math.abs(left) <= 1 &&
     kotlin.math.abs(right - decorWidth) <= 1 &&
     kotlin.math.abs(bottom - insetTop) <= 1
+
+internal enum class ComposeEvictionAction { NONE, IMMEDIATE, DEFERRED }
+
+internal fun composeEvictionAction(
+  inComposition: Boolean,
+  evictComposition: Boolean,
+  hadBinding: Boolean,
+  composeObserved: Boolean,
+): ComposeEvictionAction = when {
+  !hadBinding && !composeObserved -> ComposeEvictionAction.NONE
+  !evictComposition -> ComposeEvictionAction.NONE
+  inComposition -> ComposeEvictionAction.DEFERRED
+  else -> ComposeEvictionAction.IMMEDIATE
+}
 
 /**
  * Owned, timeout-expiring reporter worker for Bilibili artwork status.

@@ -37,7 +37,7 @@ with io.BytesIO(artifact) as stream:
     table = elf.get_section_by_name('.symtab')
     assert table is not None, 'Use the unstripped CMake output; hidden bridge symbols are required'
     syms = {symbol.name: symbol['st_value'] for symbol in table.iter_symbols()}
-    required = ('template', 'gate', 'parent_clip', 'parent_cid', 'background', 'config', 'end', 'payload_end', 'refresh_begin', 'refresh_event', 'refresh_value', 'refresh_config', 'refresh_end', 'mode_post', 'mode_replay', 'mode_config')
+    required = ('template', 'gate', 'parent_clip', 'themed_clip', 'parent_cid', 'background', 'config', 'end', 'payload_end', 'refresh_begin', 'refresh_event', 'refresh_value', 'refresh_config', 'refresh_end', 'mode_post', 'mode_replay', 'mode_config')
     missing = [name for name in required if 'kh_dock_' + name not in syms]
     assert not missing, f'Missing production payload symbols: {missing}'
     origin, payload_end = (syms['kh_dock_template'], syms['kh_dock_payload_end'])
@@ -871,7 +871,7 @@ cases += 1
 # Execute the extra parent store through its authenticated native continuation.
 # Every register other than the proven-dead x1, all SIMD state, flags and stack
 # remain unchanged. Native continuation restores x1 and initializes children.
-def parent_clip_case(enabled, nzcv, heap_high, first_tag=SIZED, empty=False):
+def parent_clip_case(enabled, nzcv, heap_high, first_tag=SIZED, empty=False, themed=False, length=4, second_tag=SIZED):
     u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
     heap = heap_high << 32
     for at, size in ((CODE,8192),(POLICY,4096),(POOL,4096),(END,4096),(STACK-4096,8192),(heap+0x100000,4096)):
@@ -898,6 +898,12 @@ def parent_clip_case(enabled, nzcv, heap_high, first_tag=SIZED, empty=False):
     u.mem_write(child+0xf,struct.pack('<I',array&0xffffffff))
     u.mem_write(array+0xf,struct.pack('<I',first&0xffffffff))
     u.mem_write(first-1,struct.pack('<I',first_tag))
+    if themed:
+        second = heap+0x100901
+        u.mem_write(child+0xb,struct.pack('<I',length))
+        u.mem_write(array+0x13,struct.pack('<I',second & 0xffffffff))
+        u.mem_write(second-1,struct.pack('<I',second_tag))
+        untouched = bytes(u.mem_read(child,0x320))
     put(CODE+entry['config'],POLICY)
     put(CODE+entry['config']+160,0x118)
     put(CODE+entry['config']+280,0x130)
@@ -914,19 +920,26 @@ def parent_clip_case(enabled, nzcv, heap_high, first_tag=SIZED, empty=False):
     u.reg_write(ar.UC_ARM64_REG_NZCV,nzcv)
     before=[u.reg_read(r) for r in X];qbefore=[u.reg_read(r) for r in Q]
     stack_before=bytes(u.mem_read(STACK-4096,8192))
-    u.emu_start(CODE+entry['parent_clip'],END+256,count=100)
+    u.emu_start(CODE+entry['themed_clip' if themed else 'parent_clip'],END+256,count=100)
     assert u.reg_read(ar.UC_ARM64_REG_PC)==END+256
     for i,r in enumerate(X):assert u.reg_read(r)==(child if i==1 else before[i]),i
     assert [u.reg_read(r) for r in Q]==qbefore
     assert u.reg_read(ar.UC_ARM64_REG_NZCV)==nzcv
     assert u.reg_read(ar.UC_ARM64_REG_SP)==STACK+1024
     assert bytes(u.mem_read(STACK-4096,8192))==stack_before
-    expected=none if enabled==1 and not empty and first_tag==SIZED else original
+    owned = not empty and first_tag==SIZED
+    if themed:
+        assert bytes(u.mem_read(child,0x320)) == untouched
+        owned = 4 <= length < 0x80000000 and not length & 1 and second_tag==SIZED
+    expected=none if enabled==1 and owned else original
     assert struct.unpack('<I',u.mem_read(obj+0x1b,4))[0]==(expected&0xffffffff)
     assert struct.unpack('<I',u.mem_read(obj+0xb,4))[0]==(child&0xffffffff)
 for enabled in (0,1,2,0xffffffff):
     for flags in range(16):
         for heap_high in (1,7):
+            for length,second in ((0,SIZED),(2,SIZED),(4,SIZED),(6,SIZED),(4,BG),(5,SIZED),(0xfffffffe,SIZED)):
+                parent_clip_case(enabled,flags<<28,heap_high,BG,themed=True,length=length,second_tag=second)
+                cases+=1
             for first_tag,empty in ((SIZED,False),(BG,False),(SIZED,True)):
                 parent_clip_case(enabled,flags<<28,heap_high,first_tag,empty)
                 cases+=1

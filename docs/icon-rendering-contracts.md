@@ -183,7 +183,7 @@ across preview, export, and runtime snapshot consumers:
 - `IconMaskPolicy.clipIfExceeds` replaces `canvas.clipPath(...)` in preview,
   export, dynamic Clock/Calendar assets, and `PublishedExtraIcons.composeLayeredDay`
   with single-pass destination alpha clipping (`ColorSpace` preserved).
-- `NativeIconShapeConfig.hasLegacyStyle` guards `PublishedGenericMonet`,
+- `NativeIconShapeConfig.usesLegacyStyle` guards `PublishedGenericMonet`,
   `SurfaceIconSnapshotRenderer`, `CurrentIconPreviewRepository`, and
   `IconPackExporter` so `transform_config.xml` alone determines whether an
   external mask is applied.
@@ -202,6 +202,55 @@ The installed-app scan fingerprints both `overlayPaths` and `resourceDirs` from 
 `ApplicationInfo.dump` output. The effective sequence starts with `overlayPaths`, followed by legacy
 paths that were absent there. Priority changes and fabricated overlay paths therefore participate in
 the disk key. Each profile scan shares file metadata reads across packages for that scan only.
+
+### Mixed native MTZ and icons ZIP archives
+
+[PerfectIconsPacker IconArchives.kt](https://github.com/YifePlayte/PerfectIconsPacker/blob/f91ec957284400d5a28780410a800da20bd0df88/app/src/main/java/io/github/perfecticons/domain/build/IconArchives.kt)
+writes background and foreground to sibling `0.png` and `1.png` resources.
+The 20261210-204122 HyperOS 4 sample (MTZ SHA-256
+`e0013c56afe8f3e41aa61b4f872eaae3725ea94c533b4989da17d4b6c8e0b54b`)
+also contains flat PNGs, dynamic packages, four fallback style assets and
+a complete `IconTransform`. Its nested module hashes to
+`6507ecb0abed0a46648b724202a39974d956cd75cbfe046dd420c0ce4e79d310`.
+
+- The b1191 packaging error `Unsupported static layer resource` came from
+  applying component-name checks to all static resource directories.
+  Preserve paired single resource IDs such as `Wenet` and `sym_def_app_icon`
+  without promoting them to application targets. Continue validating both
+  images and every dynamic module.
+- A style PNG alone cannot disable an explicit layer mask. Require a sibling
+  pair and a simple, unique set of Config elements with SupportLayerIcon true
+  and a nonempty ConfigIconMask. Leave legacy-only, incomplete and filter
+  programs on their existing path. Off preserves authored XML. Auto fills
+  missing contracts. Both keep this sample's mask. Composite the layers
+  before clipping, preserving the original pair for native consumers.
+- Set `KEIHOME_MIXED_LAYER_MTZ` to the original file for
+  `MixedNativePackFixtureTest`. Both archive forms yield 2,480 entries,
+  2,479 with native day layers. The test covers storage, index, admission and
+  shape policy. It does not exercise Android rasterization or publication.
+- Archive receipts cache validation. Reparse the index on a warm read and
+  derive the native rendering revision from the stored module. Include it in
+  both the published source identity and pending component fingerprint.
+  Change the revision when generated pixels or layer handling change. Keep
+  the original archive ID, imported timestamp and mapping choices stable.
+  Only affected mixed packs receive `mixed-layer-mask-1`. To regenerate,
+  use the existing KeiHome entry to import into Themes and apply it.
+- On pandora OS4.0.10.0 / Home 1029, the b1187 entry showed square
+  thumbnails. The b1203 in-place update displayed rounded thumbnails for
+  that same entry (116 matched apps). Both Auto and Off imported and applied
+  from the saved module. The live generation changed from complete to
+  original while the authored path remained effective. Checked launcher
+  home icons and restored the original ColorOS Classic dark variant and
+  mask preference in the initial run.
+- Sidebar follow-up on the same build with Security Center 40001381 and
+  Auto applied confirmed rounded corners in both the shortcut rail and
+  expanded small-window grid, including after a light/dark cycle. On the
+  1220 × 2656 phone, slowly swipe from (1, 1350) to (350, 1340) over 1450 ms
+  and open the grid button. Quick swipes can trigger Back. Inspect the grid
+  separately from Settings, app management, resolver targets, Recents and
+  notification thumbnails. Those sampled surfaces also showed rounded icons.
+  A separate limitation remains for Calendar. The sidebar showed the fixed
+  Tuesday 24 from the author's quiet image, not a live date.
 
 ## Monet coverage and application
 
@@ -322,3 +371,83 @@ preserved targets and the reporter's actual installed source assets.
   `custom-applied` entries alongside `rule`, `extra-applied`, and `shield-*`
   records so UI diagnostics distinguish ported dynamic icons from static ColorOS
   assets and unapplied custom drafts.
+
+### Perfect Hyper browser animation aliases
+
+The original dynamic Hyper ZIP on pandora (SHA-256
+`932f2d64ab6c38cb61ccdb16d5eb7190ee880221531154421b8bcfcc4718ab8a`)
+contains a local browser Lottie file. The b1191 error named the exported
+SplashActivity alias, not the original package. When a native alias moves
+the owner's JSON, rewrite the matching fancy manifest with the same
+resource rekeying used for custom icons. Charge the rewritten bytes to the
+copy budget. Preserve original paths and JSON payloads, including night
+variants, and keep local Lottie validation active. The unmodified saved ZIP
+passed import and application on pandora with original dynamic icons enabled.
+
+### Blank native icons after a background appearance change
+
+On pandora OS4.0.10.0 with Home 801031029 and the Perfect Hyper dynamic pack,
+a background Home startup followed by light → dark before returning to Home
+produced 17 `Failed to load quiet layer image` messages at once. Workspace
+labels and tap targets survived but the icon and dock surfaces were blank.
+The same archive rendered correctly after a fresh foreground start. All 164
+quiet PNG offsets matched between light and dark. Home's QuietLayerImageProvider
+uses ThemeIconLoader and ThemePackage, separate from MAML's archive reader.
+The exact internal reason for an empty read during the transition is unproven.
+
+For a foreign launcher alias, `ForeignTelegramAliases` receives a complete
+icon from the renderer. Keep the exact static fallback and the package-level
+`fancy_icons` selector in final icon coordinates. Creating a one-layer
+`layer_animating_icons` copy sends the same bitmap through adaptive overscan
+again. On Home 1029 this cropped MT Canary, Nnngram and Telegram Beta.
+Keep authored layer programs intact. `telegram-native-closure-2` invalidates
+older native builds on regeneration. Check the three icons alongside their
+regular counterparts after applying the pack, switching appearance and unlocking.
+
+For native publication, PublishedQuietLayers uses a local zero-rate Image
+as the explicit quiet base. It only replaces absent or simple inactive
+plate programs. Preserve quiet PNGs, animated foregrounds, time programs
+and more complex authored modes. Never activate dormant code to obtain a
+fallback. Use an identical sibling image when possible. The native source
+revision `quiet-plate-2` requests regeneration of affected archives. Generated
+PNG plates opt out of minute updates with `useVariableUpdater="none"`. Keep
+the authored foreground, day/night selectors and their update subscriptions intact.
+Regenerate in Themes from the stored pack. No redownload is needed.
+
+The b1226 test kept Home PID 23557 through a background light/dark cycle,
+page traversal and Settings launch/return. No quiet load failures appeared.
+Check both retained and newly mounted pages, including the camera in the
+dock. Unchanged input, final archive identity and captures are under
+`.artifacts/blank1213/`. Set KEIHOME_TEST_QUIET_HYPER to the original
+active.zip for the complete archive regression. The smaller HyperOS4 test
+fixture uses the two dynamic and two static owners expected by the fixture
+test. Measure additional native surface cost separately from ZIP size.
+
+#### Release regression for downloaded Perfect styles
+
+On pandora (OS4.0.10.0, Home 1029, b1226, catalog adf060282775), the
+following six combinations passed the background appearance change.
+All kept original dynamic icons enabled, installed apps only, automatic
+masking and system appearance. The second column is the generator's
+light/dark adaptation setting. It is independent of the system night mode.
+
+| Style | Adaptation | Light archive SHA-256 prefix | Dark archive SHA-256 prefix |
+| --- | --- | --- | --- |
+| Hyper | Off | b107d1e5 | d7fb0d09 |
+| HyperOS4 | Off | fb614878 | 5acbc3d0 |
+| iOS | Off | 04c29f0e | dd48215c |
+| Hyper | On | afbb0860 | a1f8b138 |
+| HyperOS4 | On | 4f8028d6 | 921c1824 |
+| iOS | On | 6a4920c6 | 0a66e8e2 |
+
+For each available style, generate locally and apply through Themes. Check
+the live build source against the local ZIP and wait for the post-apply
+Home rebuild to finish. Start Home in the background and record its PID.
+Switch dark → light → dark. Require distinct active files for light and
+dark, a return to the original dark hash and the same Home PID throughout
+the cycle. Repeat if Home restarted. A cold start can hide a failed read.
+Check launcher logs for quiet layer failures and inspect mounted and newly
+visible icons, the dock and the Settings return animation. Recheck the
+resting layout after returning. Keep local hashes and screenshots with the
+run. The prefixes above identify this run only. Do not hardcode them as
+future expectations. Restore the previous settings and applied archive.

@@ -36,7 +36,6 @@ import os.kei.hyper.home.ui.components.Os4IconBadge
 import os.kei.hyper.home.ui.components.Os4TrailingChevron
 import os.kei.hyper.home.ui.components.os4Clickable
 import os.kei.hyper.home.ui.components.os4ContentSize
-import os.kei.hyper.home.ui.components.rememberOs4PressSource
 import os.kei.hyper.home.ui.theme.LocalKeiHomeDarkTheme
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -44,7 +43,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -55,6 +53,8 @@ internal fun DashboardSheetCard(
   tag: String,
   subtitle: String? = null,
   headerEnd: (@Composable () -> Unit)? = null,
+  sheetStartAction: (@Composable () -> Unit)? = null,
+  sheetEndAction: (@Composable () -> Unit)? = null,
   onOpen: (() -> Unit)? = null,
   openLabel: String? = null,
   footnote: String? = null,
@@ -66,13 +66,11 @@ internal fun DashboardSheetCard(
   var showing by remember { mutableStateOf(false) }
   var openAfterExit by remember { mutableStateOf(false) }
   val openDestination by rememberUpdatedState(onOpen)
-  val pressSource = rememberOs4PressSource()
   val actionLabel = stringResource(R.string.status_sheet_open, title)
   Card(
     Modifier.fillMaxWidth()
       .testTag("$tag.card")
       .os4ContentSize()
-      .glassPress(pressSource)
       .os4Clickable(
         role = Role.Button,
         cornerRadius = CardDefaults.CornerRadius,
@@ -114,6 +112,8 @@ internal fun DashboardSheetCard(
     show = showing,
     title = title,
     modifier = Modifier.testTag("$tag.sheet"),
+    startAction = sheetStartAction,
+    endAction = sheetEndAction,
     onDismissRequest = { showing = false },
     onDismissFinished = {
       if (mounted) {
@@ -123,6 +123,22 @@ internal fun DashboardSheetCard(
         if (open) openDestination?.invoke()
       }
     },
+    footer = if (onOpen != null && openLabel != null) {
+      {
+        Os4DialogButton(
+          text = openLabel,
+          modifier = Modifier.fillMaxWidth().testTag("$tag.settings"),
+          role = GlassDialogButtonRole.Primary,
+          enabled = showing,
+          onClick = {
+            if (showing && !openAfterExit) {
+              openAfterExit = true
+              showing = false
+            }
+          },
+        )
+      }
+    } else null,
   ) {
     GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
       Column(
@@ -141,18 +157,6 @@ internal fun DashboardSheetCard(
     if (!footnote.isNullOrBlank()) {
       DashboardFootnote(footnote, Modifier.padding(horizontal = 4.dp))
     }
-    if (onOpen != null && openLabel != null) Os4DialogButton(
-      text = openLabel,
-      modifier = Modifier.fillMaxWidth().testTag("$tag.settings"),
-      role = GlassDialogButtonRole.Primary,
-      enabled = showing,
-      onClick = {
-        if (showing && !openAfterExit) {
-          openAfterExit = true
-          showing = false
-        }
-      },
-    )
   }
 }
 

@@ -9,14 +9,19 @@
 // patches or reuse it for final publication revalidation.
 class IndexedArm64Image : public IconHighlightImage {
 public:
-    static constexpr size_t kMaxEntries = 65536;
+    static constexpr size_t kMaxEntries = 81920;  // 640 KiB (offset + w2), transient discovery only.
+
+    struct Entry {
+        uint32_t at;
+        uint32_t third;  // Instruction at at + 8 when at + 12 <= range.end; 0 otherwise.
+    };
 
     explicit IndexedArm64Image(const IconHighlightImage& image,
                                size_t capacity = kMaxEntries)
         : IconHighlightImage(image) {
         if (!base || size > UINT32_MAX || !ranges || !capacity ||
             capacity > kMaxEntries) return;
-        entries_ = static_cast<uint32_t*>(malloc(capacity * sizeof(uint32_t)));
+        entries_ = static_cast<Entry*>(malloc(capacity * sizeof(Entry)));
         if (!entries_) return;
         for (size_t i = 0; i < range_count; ++i) {
             const auto& range = ranges[i];
@@ -33,10 +38,19 @@ public:
                     Clear();
                     return;
                 }
-                entries_[count_++] = static_cast<uint32_t>(at);
+                uint32_t third = 0;
+                if (at + 12 <= range.end) memcpy(&third, base + at + 8, sizeof(third));
+                entries_[count_++] = {static_cast<uint32_t>(at), third};
             }
         }
     }
+
+    bool Owns(const IconHighlightImage& image) const {
+        return base == image.base && size == image.size &&
+               ranges == image.ranges && range_count == image.range_count;
+    }
+
+    bool HasEntries() const { return entries_ != nullptr; }
 
     ~IndexedArm64Image() { Clear(); }
     IndexedArm64Image(const IndexedArm64Image&) = delete;
@@ -58,6 +72,33 @@ public:
             mask_lut[mask_indices[1]] == UINT32_MAX && words[1] == kFramePointer;
     }
 
+    // Fast L2-resident iteration over standard Dart frame entries, supplying
+    // both entry offset and cached 3rd instruction so callers filter 95%+ of
+    // functions before touching the backing 30+ MiB image.
+    template <typename Visitor>
+    void VisitEntries(Visitor visit) const {
+        if (entries_) {
+            for (size_t i = 0; i < count_; ++i) {
+                if (!visit(entries_[i].at, entries_[i].third)) return;
+            }
+            return;
+        }
+        if (!base || !ranges || size > UINT32_MAX) return;
+        for (size_t i = 0; i < range_count; ++i) {
+            const auto& range = ranges[i];
+            if (!range.executable || range.begin > range.end ||
+                range.end > size || range.end - range.begin < 8) continue;
+            for (size_t at = range.begin; at <= range.end - 8; at += 4) {
+                uint32_t words[2];
+                memcpy(words, base + at, sizeof(words));
+                if (words[0] != kFrame || words[1] != kFramePointer) continue;
+                uint32_t third = 0;
+                if (at + 12 <= range.end) memcpy(&third, base + at + 8, sizeof(third));
+                if (!visit(at, third)) return;
+            }
+        }
+    }
+
     // Each visit supplies a first word read inside a proved executable extent.
     // Consumers still check the full body, but need not repeat range lookup for
     // every rejected word in a fallback scan.
@@ -65,7 +106,7 @@ public:
     void VisitCandidates(bool indexed, Visitor visit) const {
         if (indexed && entries_) {
             for (size_t i = 0; i < count_; ++i)
-                if (!Visit(entries_[i], visit)) return;
+                if (!visit(entries_[i].at, kFrame)) return;
             return;
         }
         // Allocation failure, index saturation and nonframed/partially masked
@@ -83,7 +124,7 @@ public:
 private:
     static constexpr uint32_t kFrame = 0xa9bf79fd;
     static constexpr uint32_t kFramePointer = 0xaa0f03fd;
-    uint32_t* entries_ = nullptr;
+    Entry* entries_ = nullptr;
     size_t count_ = 0;
 
     template <typename Visitor>
@@ -107,8 +148,7 @@ using Arm64DartEntryIndex = IndexedArm64Image;
 class ResolverEntryIndex {
 public:
     ResolverEntryIndex(const IconHighlightImage& image, const Arm64DartEntryIndex* shared)
-        : shared_(shared && shared->base == image.base && shared->size == image.size &&
-                  shared->ranges == image.ranges && shared->range_count == image.range_count
+        : shared_(shared && shared->Owns(image)
                       ? shared : nullptr),
           local_(image, shared_ ? 0 : IndexedArm64Image::kMaxEntries) {}
     const IndexedArm64Image& image() const { return shared_ ? *shared_ : local_; }

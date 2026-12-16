@@ -117,9 +117,15 @@ internal fun computeIconPackBuildFingerprint(
   extraIconStyle: os.kei.hyper.home.iconpack.ExtraIconStyle =
     os.kei.hyper.home.iconpack.ExtraIconStyle.DEFAULT,
   dynamicIconIdleRate: Boolean = false,
+  nativeRenderRevision: String? = null,
+  nativeFormat: Boolean = false,
 ): String {
   val payload = buildString {
     append("base=").append(SystemIconFallback.baseSourceId(baseSourceId)).append('\n')
+    if (nativeFormat) {
+      append("nativeTelegram=").append(os.kei.hyper.home.iconpack.TelegramChannelIcons.NATIVE_REVISION).append('\n')
+    }
+    nativeRenderRevision?.let { append("nativeRender=").append(it).append('\n') }
     append("appearance=").append(appearance.name).append('\n')
     append("fallback=").append(fallback.name).append('\n')
     append("perfect=").append(perfectSourceHash.orEmpty()).append('\n')
@@ -235,6 +241,16 @@ internal fun currentIconPackSource(
         if (fields.size == 4) "coloros:${fields[1]}:${fields[2]}:${byLegacy.id}" else base
       } else byLegacy.id
       return byLegacy.copy(id = resolvedId, displayName = title ?: byLegacy.displayName)
+    }
+    // Regenerating a standalone Perfect Icons ZIP replaces its SHA-256 while keeping the same
+    // producer and display title. Rebind tracking to the latest copy so updates stay discoverable.
+    if (title != null && id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }) {
+      val regeneratedPerfect = state.packs.map { it.pack }.singleOrNull { candidate ->
+        (candidate.source as? IconPackSource.Imported)?.record?.generatedBy ==
+          os.kei.hyper.home.iconpack.GeneratedPackProducer.PERFECT &&
+          candidate.displayName == title
+      }
+      if (regeneratedPerfect != null) return regeneratedPerfect
     }
     // Built-in bytes (and thus their store hash) change when new OEM mappings ship.
     // Recover only the exact known style/appearance/ART title; never substitute an APK.

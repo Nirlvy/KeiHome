@@ -10,6 +10,9 @@
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         tools:node="remove" />
 
+    <permission android:name="${applicationId}.permission.REFRESH_ONE_ICON"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.REFRESH_ONE_ICON" />
     <permission android:name="${applicationId}.permission.OPEN_FRAMEWORK_MANAGER"
         android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.OPEN_FRAMEWORK_MANAGER" />
@@ -115,6 +118,10 @@
                 android:name="androidx.profileinstaller.ProfileInstallerInitializer"
                 tools:node="remove" />
         </provider>
+        <service
+            android:name=".status.FrameworkBinderRefreshService"
+            android:exported="false"
+            android:process=":binder_refresh" />
         <service android:name=".status.ModuleUpdateRecoveryJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <receiver android:name=".status.ModuleUpdateReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>

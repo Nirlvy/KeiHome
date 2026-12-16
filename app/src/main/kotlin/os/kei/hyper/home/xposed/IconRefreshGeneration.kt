@@ -22,6 +22,14 @@ internal enum class IconRefreshCause(val initialDelayMs: Long, val packageInterv
   PACKAGE_CHANGE(500L, 60L),
 }
 
+/** Small coalesced bursts keep package-scoped framework queries. Large sets use one filtered pass. */
+internal fun <T> queryIconOwners(packages: Set<String>?, owner: (T) -> String, query: (String?) -> List<T>): List<T> =
+  when {
+    packages == null -> query(null)
+    packages.size <= 4 -> packages.flatMap { name -> query(name).filter { owner(it) == name } }
+    else -> query(null).filter { owner(it) in packages }
+  }
+
 internal class IconRefreshGeneration {
   private var value = 0L
   private var retired = false

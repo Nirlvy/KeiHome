@@ -38,7 +38,8 @@ bool IsIconHighlightEnabled() {
     return __atomic_load_n(&kh_theme_materials_enabled, __ATOMIC_ACQUIRE) == 1;
 }
 
-bool InstallIconHighlightForVerifiedImage(const VerifiedDartImage& verified) {
+bool InstallIconHighlightForVerifiedImage(const VerifiedDartImage& verified,
+                                          const IconHighlightProfile* prepared) {
     uint32_t expected_state = 0;
     if (!__atomic_compare_exchange_n(&g_install_state, &expected_state, 1u, false,
             __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return expected_state == 2;
@@ -47,8 +48,11 @@ bool InstallIconHighlightForVerifiedImage(const VerifiedDartImage& verified) {
     IconHighlightProfile profile{};
     const char* why = nullptr;
     const IconHighlightImage image = verified.HighlightView();
-    if (!ResolveIconHighlight(image, &profile, &why))
+    if (prepared != nullptr) {
+        profile = *prepared;
+    } else if (!ResolveIconHighlight(image, &profile, &why)) {
         return Reject(why ? why : "highlight contract");
+    }
     const long queried = sysconf(_SC_PAGESIZE);
     if (queried < 4096 || queried > 65536 || (queried & (queried - 1)))
         return Reject("unsupported page size");
@@ -73,16 +77,9 @@ bool InstallIconHighlightForVerifiedImage(const VerifiedDartImage& verified) {
         munmap(bridge, size);
         return Reject("absolute bridge transfer");
     }
-    // Recheck the whole resolved graph immediately before publishing code.
-    IconHighlightProfile current{};
-    if (!ResolveIconHighlight(image, &current, &why) ||
-            profile.entry != current.entry || profile.material_disabled != current.material_disabled ||
-            profile.material_supported != current.material_supported ||
-            profile.theme_writer != current.theme_writer || profile.stroke_consumer != current.stroke_consumer ||
-            profile.patch != current.patch || profile.false_target != current.false_target ||
-            profile.theme_field != current.theme_field || profile.device_slot != current.device_slot ||
-            profile.support_slot != current.support_slot || profile.style_slot != current.style_slot ||
-            profile.os_field != current.os_field || memcmp(profile.expected, current.expected, 16)) {
+    // O(1) pre-publication check that all resolved role bodies and expected
+    // patch bytes remain intact before installing the exact 16-byte detour.
+    if (!VerifyIconHighlightTarget(image, profile)) {
         munmap(bridge, size);
         return Reject("image changed before installation");
     }

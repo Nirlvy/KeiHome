@@ -33,7 +33,7 @@ constexpr WordMask kWrapWithDisable[] = {
     {0xf81f83a2u, 0xffffffffu}, {0xb842b022u, 0xffffffffu},
     {0x8b1c8042u, 0xffffffffu}, {0xf9402370u, 0xffffffffu},
     {0x6b10005fu, 0xffffffffu}, {0x54000300u, 0xffffffffu},
-    {0xb8477041u, 0xffffffffu}, {0x8b1c8021u, 0xffffffffu},
+    {0xb8473041u, 0xffff3fffu}, {0x8b1c8021u, 0xffffffffu},
     {0x36200081u, 0xffffffffu}, {0xaa1d03efu, 0xffffffffu},
     {0xa8c179fdu, 0xffffffffu}, {0xd65f03c0u, 0xffffffffu},
     {0xf9403f40u, 0xffffffffu}, {0xf9400000u, 0xffc003ffu},
@@ -44,7 +44,7 @@ constexpr WordMask kWrapWithDisable[] = {
     {0x94000000u, 0xfc000000u}, {0xf85f03a1u, 0xffffffffu},
     {0xf85f83a2u, 0xffffffffu}, {0x94000000u, 0xfc000000u},
     {0xaa1d03efu, 0xffffffffu}, {0xa8c179fdu, 0xffffffffu},
-    {0xd65f03c0u, 0xffffffffu}, {0x91400769u, 0xfffc07ffu},
+    {0xd65f03c0u, 0xffffffffu}, {0x91400369u, 0xffc003ffu},
     {0xf9400129u, 0xfff803ffu}, {0x94000000u, 0xfc000000u},
 };
 
@@ -54,7 +54,7 @@ constexpr WordMask kAddDisableColor[] = {
     {0xf81f83a1u, 0xffffffffu}, {0xb842b001u, 0xffffffffu},
     {0x8b1c8021u, 0xffffffffu}, {0xf9402370u, 0xffffffffu},
     {0x6b10003fu, 0xffffffffu}, {0x54000740u, 0xffffffffu},
-    {0xb8477022u, 0xffffffffu}, {0x8b1c8042u, 0xffffffffu},
+    {0xb8473022u, 0xffff3fffu}, {0x8b1c8042u, 0xffffffffu},
     {0x36200302u, 0xffffffffu}, {0xd2802871u, 0xfffffc7fu},
     {0xb8716822u, 0xffffffffu}, {0x8b1c8042u, 0xffffffffu},
     {0xaa0203e1u, 0xffffffffu}, {0x94000000u, 0xfc000000u},
@@ -82,7 +82,7 @@ constexpr WordMask kAddDisableColor[] = {
     {0xea5c821fu, 0xffffffffu}, {0x54000040u, 0xffffffffu},
     {0x94000000u, 0xfc000000u}, {0xaa1603e0u, 0xffffffffu},
     {0xaa1d03efu, 0xffffffffu}, {0xa8c179fdu, 0xffffffffu},
-    {0xd65f03c0u, 0xffffffffu}, {0x91400769u, 0xfffc07ffu},
+    {0xd65f03c0u, 0xffffffffu}, {0x91400369u, 0xffc003ffu},
     {0xf9400129u, 0xfff803ffu}, {0x94000000u, 0xfc000000u},
     {0x91420369u, 0xffff83ffu}, {0xf9400129u, 0xfff803ffu},
     {0x94000000u, 0xfc000000u},
@@ -139,7 +139,7 @@ constexpr WordMask kBuildLayoutHead[] = {
     {0xaa0003e2u, 0xffffffffu}, {0xf85f83a0u, 0xffffffffu},
     {0xf81e03a2u, 0xffffffffu}, {0xb800f040u, 0xffffffffu},
     {0xf85e83a1u, 0xffffffffu}, {0xb8013041u, 0xffffffffu},
-    {0xf85f03a3u, 0xffffffffu}, {0xb84a7061u, 0xffff7fffu},
+    {0xf85f03a3u, 0xffffffffu}, {0xb84a3061u, 0xffff3fffu},
     {0x8b1c8021u, 0xffffffffu}, {0x37200321u, 0xffffffffu},
     {0xb841b001u, 0xffffffffu}, {0x8b1c8021u, 0xffffffffu},
     {0x36200261u, 0xffffffffu}, {0xaa0303e1u, 0xffffffffu},
@@ -150,10 +150,10 @@ constexpr WordMask kFontRefreshHead[] = {
     {0xd103c1efu, 0xffffffffu}, {0xf9403f40u, 0xffffffffu},
     {0xf9600000u, 0xfff003ffu}, {0xf9402370u, 0xffffffffu},
     {0x6b10001fu, 0xffffffffu}, {0x54000081u, 0xffffffffu},
-    {0x91403362u, 0xffffb3ffu}, {0xf9400042u, 0xfff803ffu},
+    {0x91400362u, 0xffc003ffu}, {0xf9400042u, 0xfff803ffu},
     {0x94000000u, 0xfc000000u}, {0xaa0003e1u, 0xffffffffu},
     {0x94000000u, 0xfc000000u}, {0x94000000u, 0xfc000000u},
-    {0xf9403f40u, 0xffffffffu}, {0xf9580000u, 0xfffc03ffu},
+    {0xf9403f40u, 0xffffffffu}, {0xf9400000u, 0xffc003ffu},
     {0xf9402370u, 0xffffffffu}, {0x6b10001fu, 0xffffffffu},
 };
 
@@ -257,7 +257,8 @@ bool ResolveIconDimming(const IconHighlightImage& image,
     }
 
     const size_t add_disable = FindWhere(indexed, kAddDisableColor, [&](size_t at) {
-        return Call(image, at + 0xb8u) == set_state && Call(image, at + 0xd8u) == build_disable;
+        return (Word(image, at + 0x28) == 0xb8477022u || Word(image, at + 0x28) == 0xb847b022u) &&
+               Call(image, at + 0xb8u) == set_state && Call(image, at + 0xd8u) == build_disable;
     });
     if (!add_disable) return Reject(rejection, "missing or ambiguous ShortcutIconWidget._addDisableColor");
     const size_t is_disable = Call(image, add_disable + 0x84u);
@@ -278,7 +279,8 @@ bool ResolveIconDimming(const IconHighlightImage& image,
     }
 
     const size_t wrap_disable = FindWhere(indexed, kWrapWithDisable, [&](size_t at) {
-        return Call(image, at + 0x68u) == set_state && Call(image, at + 0x74u) == build_disable;
+        return (Word(image, at + 0x28) == 0xb8477041u || Word(image, at + 0x28) == 0xb847b041u) &&
+               Call(image, at + 0x68u) == set_state && Call(image, at + 0x74u) == build_disable;
     });
     if (!wrap_disable) return Reject(rejection, "missing or ambiguous BigShortcutIconWidget._wrapWithDisable");
     const size_t big_return_at = wrap_disable + 0x34u;
@@ -295,7 +297,10 @@ bool ResolveIconDimming(const IconHighlightImage& image,
         const size_t slice_bytes = sizeof(kFolderDisableSlice) / sizeof(WordMask) * 4u;
         if (r.end - r.begin < slice_bytes) continue;
         for (size_t pc = r.begin; pc <= r.end - slice_bytes; pc += 4) {
-            if (Word(image, pc + 4u) != 0x37200260u) continue;
+            // The complete slice lies in this validated executable segment.
+            uint32_t guard;
+            memcpy(&guard, image.base + pc + 4u, sizeof(guard));
+            if (guard != 0x37200260u) continue;
             if (Call(image, pc) != is_disable) continue;
             if (!Matches(image, pc, kFolderDisableSlice)) continue;
             if (Call(image, pc + 0x34u) != set_state ||
@@ -319,7 +324,9 @@ bool ResolveIconDimming(const IconHighlightImage& image,
     }
 
     const size_t build_layout = FindWhere(indexed, kBuildLayoutHead, [&](size_t at) {
-        return Word(image, at + 0x144u) == 0xb8017003u && Word(image, at + 0x148u) == 0xf85d83a1u;
+        return (Word(image, at + 0x44u) == 0xb84ab061u ||
+                (Word(image, at + 0x44u) & 0xffff7fffu) == 0xb84a7061u) &&
+               Word(image, at + 0x144u) == 0xb8017003u && Word(image, at + 0x148u) == 0xf85d83a1u;
     });
     const uint32_t icon_id_pp = build_layout
             ? kh::arm64::DecodePoolPair(image, build_layout + 0x13cu)

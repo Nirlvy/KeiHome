@@ -251,7 +251,12 @@ kh_label_post:
     ldr x10, [x17, #152]
     ldr x1, [x29, x10]
     lsl x4, x1, #1
+    // Rejoin the original signed Smi extraction with its compiler-selected input.
     ldr x16, [x17, #40]
+    ldr x10, [x17, #216]
+    cbz x10, .Llines_ready
+    mov x1, x4
+.Llines_ready:
     br x16
 
 .Lnative_text:
@@ -563,8 +568,86 @@ kh_label_lines:
     ldp x29, x30, [x15], #16
     ret
 
+// Optional appearance branches preserve NZCV and all live Dart registers.
+// Only x16/x17 are scratch. Both destinations remain in the OEM method.
+    .global kh_label_title, kh_label_adaptive, kh_label_big
+    .hidden kh_label_title, kh_label_adaptive, kh_label_big
+kh_label_title:
+    hint #38
+    adr x17, kh_label_config
+    ldr x16, [x17, #376]
+    ldar w16, [x16]
+    tbnz w16, #0, 1f
+    tbnz w16, #1, 2f
+    tbz w2, #4, 2f
+1:  ldr x16, [x17, #384]
+    br x16
+2:  ldr x16, [x17, #392]
+    br x16
+kh_label_adaptive:
+    hint #38
+    adr x17, kh_label_config
+    ldr x16, [x17, #376]
+    ldar w16, [x16]
+    tbnz w16, #2, 3f
+    tbnz w1, #4, 4f
+    ldr x16, [x17, #400]
+    br x16
+3:  ldr x16, [x17, #416]
+    br x16
+4:  ldr x16, [x17, #408]
+    br x16
+kh_label_big:
+    hint #38
+    adr x17, kh_label_config
+    ldr x16, [x17, #376]
+    ldar w16, [x16]
+    tbnz w16, #3, 5f
+    tbnz w3, #4, 5f
+    ldr x16, [x17, #424]
+    br x16
+5:  ldr x16, [x17, #432]
+    br x16
+
+    .global kh_label_folder_color, kh_label_app_shadow, kh_label_folder_shadow
+    .hidden kh_label_folder_color, kh_label_app_shadow, kh_label_folder_shadow
+kh_label_folder_color:
+    hint #38
+    adr x17, kh_label_config
+    ldr x16, [x17, #376]
+    ldar w16, [x16]
+    tbnz w16, #4, .Lfolder_light
+    tbnz w16, #5, .Lfolder_dark
+    tbnz w0, #4, .Lfolder_light
+.Lfolder_dark:
+    ldr x16, [x17, #440]
+    br x16
+.Lfolder_light:
+    ldr x16, [x17, #448]
+    br x16
+
+// Only suppress the standard shadow. Never synthesize a positive predicate
+// for empty labels, editing or a style that the launcher has excluded.
+.macro shadow_gate opt, original, skip
+    hint #38
+    adr x17, kh_label_config
+    ldr x16, [x17, #376]
+    ldar w16, [x16]
+    tbnz w16, #\opt, 1f
+    tbnz w0, #4, 1f
+    ldr x16, [x17, #\original]
+    br x16
+1:
+    ldr x16, [x17, #\skip]
+    br x16
+.endm
+kh_label_app_shadow:
+    shadow_gate 6, 456, 464
+kh_label_folder_shadow:
+    shadow_gate 7, 472, 480
+
     .balign 8
 kh_label_config:
-    .zero 376
+    .zero 488
 kh_label_end:
     .section .note.GNU-stack,"",%progbits

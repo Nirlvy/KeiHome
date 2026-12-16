@@ -40,8 +40,9 @@ internal object RuntimeStatusInbox {
     pending.remove(requestId, deferred)
   }
 
-  fun accept(raw: String?, context: Context? = null): Boolean {
-    val report = RuntimeStatusReport.decode(raw) ?: return false
+  fun accept(raw: String?, context: Context? = null, retirement: String? = null): Boolean {
+    val decoded = RuntimeStatusReport.decode(raw) ?: return false
+    val report = if (retirement == null) decoded else decoded.copy(retirement = RetirementSnapshot.decode(retirement))
     latest.value = report
     pending[report.requestId]?.let { waiter ->
       if (report.userId == Process.myUid() / 100_000 &&
@@ -149,7 +150,7 @@ class RuntimeStatusProvider : ContentProvider() {
         "preview_ready" -> arg != null && runCatching {
           CurrentIconSnapshot.cache(requireNotNull(context)).ready(arg)
         }.getOrDefault(false)
-        RuntimeStatusInbox.REPORT_METHOD -> RuntimeStatusInbox.accept(arg, context)
+        RuntimeStatusInbox.REPORT_METHOD -> RuntimeStatusInbox.accept(arg, context, extras?.getString(RetirementSnapshot.EXTRA))
         IconPackImportProtocol.REPORT_METHOD -> IconPackImportProtocol.accept(requireNotNull(context), extras)
         else -> false
       })

@@ -15,6 +15,12 @@ class ModuleReloadStateTest {
     report: (String) -> Unit = {},
   ) = ModuleReloadState(loader, "test", clean, report)
 
+  @Test fun themeDescriptorsCannotBeAttachedToProcessLifetimeHostClasses() {
+    // ActivityTaskManagerService and WindowProcessController can outlive all module generations.
+    val fields = LauncherThemePoke::class.java.declaredFields
+    assertTrue(fields.none { ClassValue::class.java.isAssignableFrom(it.type) })
+  }
+
   @Test fun legacyHostStateAndNullRemainCompatible() {
     val state = state()
     val host = loader()
@@ -157,5 +163,45 @@ class ModuleReloadStateTest {
       release.countDown()
       executor.shutdownNow()
     }
+  }
+
+  @Test fun emptyDexQueueFallsBackToLedgerCollectionPath() {
+    val emptyDex = object : RetiredDexQueue.Access {
+      override fun ownedBy(loader: ClassLoader) = emptyArray<Any>()
+      override fun supports(file: Any) = false
+      override fun completedCollections() = 1L
+      override fun close(file: Any) = false
+    }
+    val pinned = List(4) { loader() }
+    var wire: Any? = null
+    for ((index, retired) in pinned.withIndex()) {
+      val prev = ModuleReloadState(
+        moduleLoader = retired,
+        label = "fallback-${index + 1}",
+        cleanup = { "cleaned" },
+        report = {},
+        dexAccess = emptyDex,
+        quietMillis = 0L,
+        trackDex = true,
+      )
+      if (wire != null) prev.restore(wire)
+      assertTrue(prev.retire({ wire = it }) { publish -> publish(null); true })
+    }
+    val collected = CountDownLatch(1)
+    val successor = ModuleReloadState(
+      moduleLoader = loader(),
+      label = "fallback-5",
+      cleanup = { "cleaned" },
+      report = {},
+      collectRetired = { collected.countDown() },
+      dexAccess = emptyDex,
+      quietMillis = 0L,
+      trackDex = true,
+    )
+    successor.restore(wire)
+    successor.startMaintenance()
+    assertTrue(collected.await(5, TimeUnit.SECONDS))
+    assertTrue(successor.awaitMaintenance(5_000))
+    assertEquals(4, pinned.size)
   }
 }

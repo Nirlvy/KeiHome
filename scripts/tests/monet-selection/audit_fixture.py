@@ -44,6 +44,10 @@ def audit(library, debug):
     instruction('WidgetPackageGetter', 36, 'ldur', 'w2, [x1, #0xc3]')
     instruction('IconBuild', 68, 'bl', f'#{fixture.roles["PackageGetter"][0]:#x}')
     instruction('IconBuild', 76, 'stur', 'w0, [x2, #0x17]')
+    if 'DeleteIcon' in code:
+        instruction('DeleteIcon', 0x38, 'ldur', 'w1, [x0, #0xc3]')
+        instruction('DeleteIcon', 0x3c, 'add', 'x1, x1, x28, lsl #32')
+        instruction('DeleteIcon', 0x40, 'bl', f'#{fixture.roles["Should"][0]:#x}')
     cache_path = 'CacheQuery' in code
     if not cache_path:
         instruction('IconQueryCallback', 136, 'ldur', 'w1, [x0, #0x17]')
@@ -129,7 +133,7 @@ def audit(library, debug):
     assert len({callback, initializer, factory, typ}) == 4
     for role in ('Has', 'Should', 'Update', 'Resource'):
         incoming = fixture.incoming[fixture.roles[role][0]]
-        count = {'Has': 2, 'Should': 3 if cache_path else 2, 'Update': 2,
+        count = {'Has': 2, 'Should': 3 + int('DeleteIcon' in code) if cache_path else 2, 'Update': 2,
                  'Resource': 1 if cache_path else 2}[role]
         assert len(incoming) == count and all(link for _, link in incoming)
         observed = {op.address for body in code.values() for op in body

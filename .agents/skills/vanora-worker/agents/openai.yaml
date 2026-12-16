@@ -1,0 +1,6 @@
+interface:
+  display_name: "Vanora Worker"
+  short_description: "Delegate one scoped task to Vanora"
+  default_prompt: "Use $vanora-worker for one scoped test or patch draft and verify the result in Codex."
+policy:
+  allow_implicit_invocation: false

@@ -34,7 +34,14 @@ class KeiHomeModule : XposedModule() {
   private val reloadState by lazy {
     ModuleReloadState(requireNotNull(KeiHomeModule::class.java.classLoader), BuildConfig.VERSION_NAME,
       ModulePlatformRoots::release, { message -> log(Log.INFO, "KeiHomeRetirement", message) },
-      collectRetired = if (supportsRetiredCollectionHint(processName)) Runtime.getRuntime()::gc else null)
+      collectRetired = if (supportsRetiredCollectionHint(processName)) Runtime.getRuntime()::gc else null,
+      // Secondary security workers own no hooks, but LSPosed still loads our DEX there.
+      // Keep accepting the previous wire format even when opting out of new DEX tracking.
+      dexAccess = ModuleDexAccess,
+      trackDex = supportsRetiredCollectionHint(processName),
+      passive = inactiveWorker,
+      quietMillis = 5_000L + (Process.myPid() % 23) * 250L,
+    )
   }
 
   override fun onModuleLoaded(param: ModuleLoadedParam) {
@@ -98,7 +105,10 @@ class KeiHomeModule : XposedModule() {
     hostAppIcons ?: shareIcons ?: systemUiTheme ?: themeIconImport ?: launcherRefresh
 
   override fun onHotReloading(param: HotReloadingParam): Boolean {
-    if (inactiveWorker) return true
+    if (inactiveWorker) {
+      if (!isPassiveSystemWorker(processName, Process.myUid())) return true
+      return reloadState.retire(param::setSavedInstanceState) { publish -> publish(null); true }
+    }
     var footerHandoff: BilibiliFooterHandoff? = null
     return reloadState.retire({ state ->
       val handoff = footerHandoff ?: acceptedFooterHandoff
@@ -161,6 +171,10 @@ class KeiHomeModule : XposedModule() {
     if (inactiveWorker) {
       // Retire any inherited registration when upgrading from a version with different ownership.
       unhookAllSafely(param.oldHookHandles)
+      if (isPassiveSystemWorker(processName, Process.myUid())) {
+        reloadState.restore(param.savedInstanceState)
+        reloadState.startMaintenance()
+      }
       return
     }
     val footerHandoff = if (processName == BilibiliHomeFooterRuntime.PACKAGE) {
@@ -250,6 +264,8 @@ class KeiHomeModule : XposedModule() {
     )
     checkNotNull(loader) { "System-server class loader unavailable during hook handoff" }
     installSystemServerHooks(loader, savedState, param.oldHookHandles, true)
+    log(Log.INFO, "KeiHomeRetirement", "System-server icon refresh hooks installed after API 102 handoff " +
+      BuildConfig.VERSION_NAME)
     reloadState.startMaintenance()
   }
 
@@ -262,7 +278,10 @@ class KeiHomeModule : XposedModule() {
     val remaining = oldHooks.toMutableList()
     try {
       val preferences = getRemotePreferences(NavigationBackdropPreferences.GROUP)
-      if (!NavigationBackdropPreferences.read(preferences).includesBilibiliArtwork(Process.myUid())) return
+      val selection = NavigationBackdropPreferences.read(preferences)
+      val uid = Process.myUid()
+      val artworkEnabled = selection.includesBilibiliArtwork(uid)
+      if (!selection.includes(BilibiliHomeFooterRuntime.PACKAGE, uid)) return
       bilibiliRetired = false
       val inherited = BilibiliHomeFooterRuntime.inheritedProfile(loader, remaining)
       if (inherited != null) {
@@ -293,6 +312,7 @@ class KeiHomeModule : XposedModule() {
           it.install(null, remaining)
         }
         synchronized(bilibiliLock) { if (!bilibiliRetired) bilibiliFooter = runtime }
+        if (!artworkEnabled) return
       }
       val main = Handler(Looper.getMainLooper())
       synchronized(bilibiliLock) {
@@ -502,7 +522,7 @@ class KeiHomeModule : XposedModule() {
     oldHooks: List<XposedInterface.HookHandle> = emptyList(),
     reconcileAfterReload: Boolean = false,
   ) {
-    val runtime = LauncherIconRefreshRuntime(this)
+    val runtime = LauncherIconRefreshRuntime(this, reloadState::snapshot)
     launcherRefresh = runtime
     check(runtime.install(loader, oldService, oldHooks, reconcileAfterReload)) {
       "System-server icon refresh/native broker installation failed"

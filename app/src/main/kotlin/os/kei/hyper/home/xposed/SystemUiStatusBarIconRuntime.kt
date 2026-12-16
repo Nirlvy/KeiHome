@@ -392,7 +392,6 @@ internal class SystemUiStatusBarIconRuntime(
   private val onBootstrap: (String) -> Unit = {},
   private val snapshotMissing: (String) -> Boolean = { false },
   private val onExistingImage: (ImageView) -> Unit = {},
-  private val isWeatherLauncherIcon: (StatusBarNotification, Icon) -> Boolean = { _, _ -> false },
   private val withWeatherPreload: ((Any, Drawable) -> Any)? = null,
 ) {
   class BitmapOverride(val bitmap: Bitmap?)
@@ -459,10 +458,10 @@ internal class SystemUiStatusBarIconRuntime(
     if (user != userHandle || name.length > 240 || !validDottedName(name)) return null
     // The authenticated reader only inspects SparseArray/Map/WeakReference caches.
     overrides.get()?.takeIf { it.name == name && it.user == currentUser }?.let { return it }
-    // The OEM quiet cache has no weather update clock. The app-icon descriptor
-    // still needs to consume and return the shared frame through its own factory.
-    val useShared = sharedOnly || name == WeatherIconTemperature.PACKAGE
-    val manager = if (useShared) null else nativeManagerInstance
+    // Recomputing a cached Weather descriptor with our own bitmap would overwrite
+    // a foreign small icon. Fresh app-icon requests still go through adopt().
+    if (name == WeatherIconTemperature.PACKAGE) return null
+    val manager = if (sharedOnly) null else nativeManagerInstance
     val reader = profile.cacheReader
     val bitmap = if (manager != null && reader != null) {
       reader.invoke(manager, name, currentUser, true) as? Bitmap
@@ -470,16 +469,14 @@ internal class SystemUiStatusBarIconRuntime(
     if (bitmap != null && !bitmap.isRecycled) return HeldBitmap(name, currentUser, bitmap)
     // Prefer the descriptor's existing native bitmap as probe input so StatusBarIcon.icon
     // never permanently bakes a Monet snapshot that breaks Monet ON -> OFF revert.
-    val existingNative = if (name == WeatherIconTemperature.PACKAGE) null else {
+    val ready = snapshot(name)?.takeUnless { it.isRecycled } ?: return null
+    val existingNative = run {
       (profile.descriptorIcon.get(descriptor) as? Icon)
         ?.takeIf { it.type == Icon.TYPE_BITMAP }
         ?.let { runCatching { profile.bitmap.invoke(it) as? Bitmap }.getOrNull() }
         ?.takeUnless { it.isRecycled }
     }
-    // A ready shared snapshot is still checked so sharedOnly probes wait until artwork is warm.
-    val ready = snapshot(name)?.takeUnless { it.isRecycled }
-    val probeBitmap = existingNative?.takeIf { !sharedOnly || ready != null } ?: ready ?: return null
-    return HeldBitmap(name, currentUser, probeBitmap, requireFactory = true)
+    return HeldBitmap(name, currentUser, existingNative ?: ready, requireFactory = true)
   }
 
   fun produced(user: Int, name: String, bitmap: Any?) {
@@ -650,10 +647,9 @@ internal class SystemUiStatusBarIconRuntime(
 
   private fun restoreIdentity(view: ImageView, icon: Icon): Boolean {
     if (!owns(view, icon)) return false
-    val notice = profile.bootstrap?.viewNotification?.get(view) as? StatusBarNotification
-    val name = if (notice != null && isWeatherLauncherIcon(notice, icon)) {
-      WeatherIconTemperature.PACKAGE
-    } else SystemUiStatusBarIconProof.read(view, icon, currentUser) ?: return false
+    // Weather can post its launcher resource as smallIcon. A notification renderer may
+    // already have substituted a monochrome glyph. Only restore the exact proven Icon.
+    val name = SystemUiStatusBarIconProof.read(view, icon, currentUser) ?: return false
     bindings.remember(icon, name)
     return true
   }
@@ -752,8 +748,7 @@ internal class SystemUiStatusBarIconRuntime(
                 if (restoreIdentity(image, icon)) {
                   bindings.bind(image, icon, null, maybeSnapshot = true)
                   restored++
-                } else if (icon.type == Icon.TYPE_BITMAP || icon.type == Icon.TYPE_RESOURCE &&
-                  icon.resPackage == WeatherIconTemperature.PACKAGE) {
+                } else if (icon.type == Icon.TYPE_BITMAP) {
                   unbound += Existing(WeakReference(image), WeakReference(icon))
                 }
               }
@@ -834,11 +829,15 @@ internal class SystemUiStatusBarIconRuntime(
     }
   }
 
-  private fun windowRoots(): List<View> {
+  private val windowManagerGlobal by lazy {
     val type = Class.forName("android.view.WindowManagerGlobal")
-    val global = type.getDeclaredMethod("getInstance").invoke(null)
-    val field = type.getDeclaredField("mViews").apply { isAccessible = true }
-    return (field.get(global) as? List<*>)?.filterIsInstance<View>() ?: emptyList()
+    type.getDeclaredMethod("getInstance") to type.getDeclaredField("mViews").apply { isAccessible = true }
+  }
+
+  private fun windowRoots(): List<View> {
+    val (getInstance, viewsField) = windowManagerGlobal
+    val global = getInstance.invoke(null)
+    return (viewsField.get(global) as? List<*>)?.filterIsInstance<View>() ?: emptyList()
   }
 
   private fun scanExisting(
@@ -863,8 +862,7 @@ internal class SystemUiStatusBarIconRuntime(
       if (view is ImageView && profile.drawable.declaringClass.isInstance(view)) {
         val descriptor = profile.viewDescriptor.get(view)
         val icon = descriptor?.let { profile.descriptorIcon.get(it) as? Icon }
-        if (icon != null && (icon.type == Icon.TYPE_BITMAP || icon.type == Icon.TYPE_RESOURCE &&
-            icon.resPackage == WeatherIconTemperature.PACKAGE)) {
+        if (icon != null && icon.type == Icon.TYPE_BITMAP) {
           found += Existing(WeakReference(view), WeakReference(icon))
         }
         if (icon != null && restoreIdentity(view, icon)) {
@@ -998,12 +996,6 @@ internal class SystemUiStatusBarIconRuntime(
         linked(owner, entry, view, notification, entryProfile)
       }
       val entry = matches.singleOrNull() ?: continue
-      if (isWeatherLauncherIcon(notification, icon)) {
-        bindings.remember(icon, WeatherIconTemperature.PACKAGE)
-        bindings.bind(view, icon, null)
-        val _ = snapshot(WeatherIconTemperature.PACKAGE)
-      }
-      if (icon.type != Icon.TYPE_BITMAP) continue
       val pack = profile.entryPack.get(entry) ?: continue
       if (existingEntries.size < 64 && existingEntries.none { it.view.get() === view }) {
         existingEntries += ExistingEntry(WeakReference(owner), WeakReference(entry), WeakReference(pack),

@@ -37,12 +37,10 @@ import os.kei.hyper.home.ui.components.os4Clickable
 import os.kei.hyper.home.ui.components.os4ContentSize
 import os.kei.hyper.home.ui.components.os4ReadableAccent
 import os.kei.hyper.home.ui.components.os4SubtleBorderColor
-import os.kei.hyper.home.ui.components.rememberOs4PressSource
 import os.kei.hyper.home.ui.theme.LocalKeiHomeDarkTheme
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -230,7 +228,6 @@ internal fun DashboardActivePackCard(
   coverageLoading: Boolean = false,
   onOpenPacks: () -> Unit,
 ) {
-  val pressSource = rememberOs4PressSource()
   val sourceLabel = activePackSourceLabel(activePack.sourceSection, iconSource?.source)
   val sourceTint = activePackSourceTint(activePack.sourceSection, iconSource?.source)
   val sourceIcon = activePackSourceIcon(activePack.sourceSection, iconSource?.source)
@@ -249,7 +246,6 @@ internal fun DashboardActivePackCard(
     Modifier.fillMaxWidth()
       .testTag("status.icon-pack.card")
       .os4ContentSize()
-      .glassPress(pressSource)
       .os4Clickable(role = Role.Button, cornerRadius = CardDefaults.CornerRadius, onClick = onOpenPacks),
     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
   ) {
@@ -331,13 +327,11 @@ internal fun AppCapabilitiesCard(
   loading: Boolean = false,
   onOpenApps: () -> Unit,
 ) {
-  val pressSource = rememberOs4PressSource()
   val loadedAccent = colorResource(if (LocalKeiHomeDarkTheme.current)
     R.color.status_hero_loaded_accent_dark else R.color.status_hero_loaded_accent)
   Card(
     Modifier.fillMaxWidth()
       .os4ContentSize()
-      .glassPress(pressSource)
       .os4Clickable(
         role = Role.Button,
         cornerRadius = CardDefaults.CornerRadius,

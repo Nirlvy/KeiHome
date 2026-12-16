@@ -201,6 +201,10 @@ internal fun launcherCapabilityLabelResIds(bits: Int): List<Int> = buildList {
   if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.MAML_ZIP_SHARE != 0) add(R.string.runtime_cap_maml_share)
   if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.MAML_ZIP_RELEASE != 0) add(R.string.runtime_cap_maml_release)
   if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.BG_THREAD_PRIORITY != 0) add(R.string.runtime_cap_bg_thread_priority)
+  if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.FOLDER_BLUR != 0) add(R.string.desktop_perf_pill_folder_blur)
+  if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.DRAWER_BLUR != 0) add(R.string.desktop_perf_pill_drawer_blur)
+  if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.DRAWER_IDLE != 0) add(R.string.desktop_perf_pill_drawer_idle)
+  if (bits and os.kei.hyper.home.status.LauncherRuntimeCapabilities.CAROUSEL_IDLE != 0) add(R.string.desktop_perf_pill_carousel_idle)
 }
 
 /** A future or invalid timestamp cannot establish how recently a palette was applied. */

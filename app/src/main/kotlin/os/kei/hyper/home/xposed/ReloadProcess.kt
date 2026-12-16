@@ -12,6 +12,13 @@ internal fun ownsReloadableJava(process: String, uid: Int): Boolean =
     else -> HostAppIconRuntime.supports(process) || process == BILIBILI_PACKAGE
   }
 
-/** Quiet app hosts rarely allocate enough in background to collect retired module loaders on their own. */
+/** System-server ownership is checked separately by ownsReloadableJava. */
 internal fun supportsRetiredCollectionHint(process: String): Boolean =
-  process.isNotEmpty() && process != "system" && process != "system_server"
+  process.isNotEmpty() && process.substringBefore(':') != BILIBILI_PACKAGE
+
+/** Loaded by the framework without owning any hooks. Never target these from the app. */
+internal fun isPassiveSystemWorker(process: String, uid: Int): Boolean =
+  uid == android.os.Process.SYSTEM_UID && when (process) {
+    "com.miui.securitycenter.power", "com.miui.securitycenter.remote", "com.miui.securitycenter:cache" -> true
+    else -> false
+  }

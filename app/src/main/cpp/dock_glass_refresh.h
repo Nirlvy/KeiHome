@@ -20,6 +20,7 @@
 
 #ifndef __ASSEMBLER__
 #include <stddef.h>
+#include "arm64_dart_entry_index.h"
 #include <stdint.h>
 
 // Parent owns resolution, relocation, patching and installation. Populate this
@@ -84,7 +85,8 @@ struct DockGlassRefreshProfile {
 bool ResolveDockGlassRefresh(const IconHighlightImage& image,
                             const LauncherLabelProfile& labels,
                             DockGlassRefreshProfile* out,
-                            const char** why = nullptr);
+                            const char** why = nullptr,
+                            const Arm64DartEntryIndex* index = nullptr);
 
 extern "C" {
 extern const uint8_t kh_dock_refresh_begin[], kh_dock_refresh_event[];

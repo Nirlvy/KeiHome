@@ -52,4 +52,11 @@
     <string name="runtime_bilibili_optional_title">Bilibili</string>
     <string name="runtime_bilibili_optional_value">Cold start to apply</string>
     <string name="runtime_bilibili_optional_note">Bilibili is an optional third-party background app. If Android freezes it during a module update, LSPosed may report its hot reload as failed. KeiHome does not wait on background apps and core system hooks are unaffected; cold-starting Bilibili later applies normally.</string>
+    <string name="retire_title">System process hot reload</string>
+    <string name="retire_detail">Old loaders pending %1$d · Weak references cleared %2$d\n%3$s</string>
+    <string name="retire_none">No maintenance yet</string>
+    <string name="retire_running">Checking old loaders</string>
+    <string name="retire_checked">Cache check complete</string>
+    <string name="retire_requested">Collection requested</string>
+    <string name="retire_unavailable">Collection request failed</string>
 </resources>

@@ -13,6 +13,7 @@
 | `app/src/main/assets/` and `app/src/main/resources/` | Checked-in assets and JVM resources, including Xposed module metadata |
 | `app/src/test/` and `app/src/androidTest/` | JVM and Android device checks |
 | `scripts/` and `.github/` | Local checks, development and release tools, and CI orchestration |
+| `.agents/` | Repository agent rules and public reusable engineering skills (`dexkit-android-xposed`, `libxposed-api102-hotreload`, `android-arm64-native-hook`, `miuix-*`, `keihome-device-validation`) |
 | `docs/` | Maintained guides, release records, and durable research findings |
 | `.artifacts/` | Ignored local builds, device evidence, and optional generated inputs |
 

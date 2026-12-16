@@ -1,7 +1,19 @@
 # Native launcher compatibility matrix
 
-The latest Phone fixture (2026-12-10) is **0338**, bringing the retained Phone
-inventory to 17 builds. The [0338 compatibility record](launcher-0338-compatibility.md)
+The latest Phone fixture is **1036** (2026-12-15),
+`RELEASE-8.01.03.1036-261123-12141725-R`, bringing the retained Phone inventory
+to 21 builds. See the [1029 to 1036 comparison](launcher-1036-delta.md) and
+[1036 adaptation and pandora acceptance](launcher-1036-compatibility.md).
+
+The preceding Phone fixture was **1029** (2026-12-12), bringing the Phone inventory
+to 20 builds. See the [0343 to 1029 comparison](launcher-1029-delta.md) and
+[1029 resolver, performance and pandora results](launcher-1029-compatibility.md).
+
+The preceding Phone fixtures (2026-12-12) were **0339 and 0343**, bringing the
+retained Phone inventory to 19 builds. The [0339 and 0343 compatibility record](launcher-0339-0343-compatibility.md)
+covers the new Recents instruction pattern and both in-place pandora updates.
+
+The 2026-12-10 Phone fixture was **0338**. The [0338 compatibility record](launcher-0338-compatibility.md)
 covers changes to Monet selection, `RawImage` recovery, and Dock Glass. The
 0338 evidence includes offline checks and an in-place pandora update with
 verified native initialization and visible folder, Dock, and search materials.

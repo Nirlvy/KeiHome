@@ -120,6 +120,7 @@ internal class CrossSurfaceIconCache(
   private var archiveGeneration = -1L
   private var appearance: Appearance? = null
   private var drainScheduled = false
+  private var loadingBatch = false
   private val drainWork = Runnable { drain() }
   private var archiveCheckQueued = false
   private val checkArchiveWork = Runnable { verifyArchiveAndAppearance() }
@@ -166,6 +167,7 @@ internal class CrossSurfaceIconCache(
   }
 
   private fun runBeforeAppearanceReload() {
+    if (!active) return
     beforeAppearanceReload?.let { step ->
       try {
         step()
@@ -356,6 +358,21 @@ internal class CrossSurfaceIconCache(
   }
 
   private fun drain() {
+    synchronized(lock) {
+      if (!active) return
+      loadingBatch = true
+    }
+    try {
+      drainBatch()
+    } finally {
+      synchronized(lock) {
+        loadingBatch = false
+        if (stopping) Thread.interrupted() // Do not carry cancellation into observer cleanup.
+      }
+    }
+  }
+
+  private fun drainBatch() {
     var changed = false
     // Yield to appearance events and retirement between small batches, rather than
     // queueing a runnable (and a palette Binder read) for every retained icon.
@@ -561,7 +578,6 @@ internal class CrossSurfaceIconCache(
 
   /** Close admission immediately; let independent owners drain in parallel. */
   fun requestStop() {
-    var shouldInterrupt = false
     synchronized(lock) {
       if (!stopping) {
         stopping = true
@@ -570,7 +586,9 @@ internal class CrossSurfaceIconCache(
         revision.incrementAndGet()
         if (started && ::handler.isInitialized) {
           handler.removeCallbacksAndMessages(null)
-          shouldInterrupt = true
+          // Never interrupt registration or a cleanup already running on this looper.
+          // The batch cannot finish and move to cleanup while this lock is held.
+          if (loadingBatch && Thread.currentThread() !== thread) thread.interrupt()
         } else if (!started) {
           wanted.clear()
           keys.clear()
@@ -585,9 +603,6 @@ internal class CrossSurfaceIconCache(
           Log.w(TAG, "Could not enqueue icon-cache cleanup; retirement remains blocked")
         }
       }
-    }
-    if (shouldInterrupt && Thread.currentThread() !== thread) {
-      thread.interrupt()
     }
   }
 

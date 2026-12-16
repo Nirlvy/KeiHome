@@ -95,6 +95,15 @@ internal fun resolveGestureGlassMode(
   }
 }
 
+/**
+ * Software bitmap capture (e.g., Recents snapshot drawing `NavigationBarFrame` into a software
+ * `Canvas`) on a hardware-accelerated `NavigationHandle`. Must not dispose the live native overlay.
+ */
+internal fun isTransientSoftwareCapture(
+  canvasHardwareAccelerated: Boolean,
+  viewHardwareAccelerated: Boolean,
+): Boolean = !canvasHardwareAccelerated && viewHardwareAccelerated
+
 internal object HyperOsGlassProfile {
   /**
    * Localized glass blur radii calibrated to the 17px gesture capsule:

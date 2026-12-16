@@ -3,6 +3,7 @@ package os.kei.hyper.home.xposed
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentHashMap
 
 internal data class RegisteredCallbackEntry(val callback: Any, val cookie: Any?)
 
@@ -23,16 +24,29 @@ internal class RegisteredCallbackReader private constructor(
   private val valueAt: Method,
   private val baseMethods: List<Method>,
 ) {
+  private val verifiedSubtypes = ConcurrentHashMap<Class<*>, Boolean>()
+
+  private fun isVerifiedType(type: Class<*>): Boolean {
+    verifiedSubtypes[type]?.let { return it }
+    val valid = verifyType(type)
+    verifiedSubtypes.putIfAbsent(type, valid)
+    return valid
+  }
+
+  private fun verifyType(type: Class<*>): Boolean = try {
+    var currentClass = type
+    while (currentClass != listClass) {
+      if (currentClass.declaredFields.any { it.name == interfaces.name }) return false
+      currentClass = currentClass.superclass ?: return false
+    }
+    baseMethods.all { method -> type.getMethod(method.name, *method.parameterTypes) == method }
+  } catch (_: Throwable) {
+    false
+  }
+
   fun snapshot(callbacks: Any): List<RegisteredCallbackEntry>? = try {
     require(listClass.isInstance(callbacks))
-    var currentClass = callbacks.javaClass
-    while (currentClass != listClass) {
-      require(currentClass.declaredFields.none { it.name == interfaces.name })
-      currentClass = currentClass.superclass ?: error("Unsupported callback list")
-    }
-    for (method in baseMethods) {
-      require(callbacks.javaClass.getMethod(method.name, *method.parameterTypes) == method)
-    }
+    require(isVerifiedType(callbacks.javaClass))
     val registry = requireNotNull(interfaces.get(callbacks))
     require(registry.javaClass == mapClass)
     // The verified platform layout uses this monitor for registration and binder death.

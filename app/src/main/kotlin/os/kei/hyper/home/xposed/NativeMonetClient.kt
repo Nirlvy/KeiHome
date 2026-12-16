@@ -48,6 +48,10 @@ internal enum class BridgeChannel {
   MAML_ZIP_SHARE,
   MAML_ZIP_RELEASE,
   BG_THREAD_PRIORITY,
+  FOLDER_BLUR,
+  DRAWER_BLUR,
+  DRAWER_IDLE,
+  CAROUSEL_IDLE,
 }
 
 /**
@@ -86,8 +90,8 @@ internal sealed class LauncherBridgeCommand(
     override fun encodeWireRequest(): ByteArray = NativeMonetProtocol.themeMaterialsRequest(enabled)
   }
 
-  data class SetLauncherLabels(val mode: Int) : LauncherBridgeCommand(BridgeChannel.LAUNCHER_LABELS) {
-    override fun encodeWireRequest(): ByteArray = NativeMonetProtocol.launcherLabelsRequest(mode)
+  data class SetLauncherLabels(val mode: Int, val appearance: Int = 0) : LauncherBridgeCommand(BridgeChannel.LAUNCHER_LABELS) {
+    override fun encodeWireRequest(): ByteArray = NativeMonetProtocol.launcherLabelsRequest(mode, appearance)
   }
 
   data class SetDockGlass(
@@ -147,6 +151,34 @@ internal sealed class LauncherBridgeCommand(
   ) {
     override fun encodeWireRequest(): ByteArray =
       NativeMonetProtocol.bgThreadPriorityRequest(enabled)
+  }
+  data class SetFolderBlur(val enabled: Boolean) : LauncherBridgeCommand(
+    channel = BridgeChannel.FOLDER_BLUR,
+    readinessCapability = NativeMonetProtocol.FOLDER_BLUR_CAPABILITY,
+  ) {
+    override fun encodeWireRequest(): ByteArray =
+      NativeMonetProtocol.folderBlurRequest(enabled)
+  }
+  data class SetDrawerBlur(val enabled: Boolean) : LauncherBridgeCommand(
+    channel = BridgeChannel.DRAWER_BLUR,
+    readinessCapability = NativeMonetProtocol.DRAWER_BLUR_CAPABILITY,
+  ) {
+    override fun encodeWireRequest(): ByteArray =
+      NativeMonetProtocol.drawerBlurRequest(enabled)
+  }
+  data class SetDrawerIdle(val enabled: Boolean) : LauncherBridgeCommand(
+    channel = BridgeChannel.DRAWER_IDLE,
+    readinessCapability = NativeMonetProtocol.DRAWER_IDLE_CAPABILITY,
+  ) {
+    override fun encodeWireRequest(): ByteArray =
+      NativeMonetProtocol.drawerIdleRequest(enabled)
+  }
+  data class SetCarouselIdle(val enabled: Boolean) : LauncherBridgeCommand(
+    channel = BridgeChannel.CAROUSEL_IDLE,
+    readinessCapability = NativeMonetProtocol.CAROUSEL_IDLE_CAPABILITY,
+  ) {
+    override fun encodeWireRequest(): ByteArray =
+      NativeMonetProtocol.carouselIdleRequest(enabled)
   }
 }
 
@@ -237,7 +269,7 @@ internal class NativeMonetClient {
 
   fun isDockGlassAvailable(context: Context): Boolean = execute(context, LauncherBridgeCommand.ProbeDockGlass)
 
-  /** Authenticate a fresh greeting without sending a policy request. */
+  /** Require a new greeting or a live capability confirmation without publishing policy. */
   fun isAvailable(context: Context): Boolean = execute(context, LauncherBridgeCommand.ProbeMonet)
 
   fun executeForProcess(
@@ -345,7 +377,6 @@ internal class NativeMonetClient {
     }
 
     private fun exchangeWithLauncher(): Boolean {
-      if (command.isProbeOnly) detachSession()?.let { NativeMonetSocketBroker.release(it.lease) }
       val target = NativeMonetLauncherIdentity.resolve(context)
       val parked = detachSession()
       if (parked != null) {
@@ -354,6 +385,10 @@ internal class NativeMonetClient {
             return exchangeOnLease(parked.lease, target, parked)
           } catch (_: IOException) {
             // A lost ACK can follow a commit. All commands set idempotent policy state.
+            checkActive()
+            greeting = null
+          } catch (_: IllegalArgumentException) {
+            // Stale /proc identity after PID reuse must retire the parked lease and reconnect.
             checkActive()
             greeting = null
           }
@@ -397,18 +432,33 @@ internal class NativeMonetClient {
             acquired.target.uid, request, beforeIo, isCurrent, onFailure, ::markWriteAttempt,
             command.readinessCapability, { greeting = NativeMonetGreeting(acquired.process, it) },
             command.allowDockOnlyGlassFallback)
+        } else if (command.isProbeOnly) {
+          stage = "native capability confirmation"
+          val caps = parked.greeting.capabilities
+          // A rejection (including older payloads), EOF or a changed capability
+          // set retires this lease. The ordinary one-reconnect path reads a new greeting.
+          NativeMonetProtocol.confirmCapabilities(connection.inputStream, connection.outputStream,
+            caps, beforeIo, isCurrent)
+          NativeMonetProtocol.exchangeOnEstablished(connection.inputStream, connection.outputStream,
+            caps, null, beforeIo, isCurrent, onFailure, readinessCapability = command.readinessCapability,
+            onGreeting = { greeting = parked.greeting })
         } else {
           stage = "native policy ACK"
-          greeting = parked.greeting
           NativeMonetProtocol.exchangeOnEstablished(connection.inputStream, connection.outputStream,
             parked.greeting.capabilities, requireNotNull(request), beforeIo, isCurrent, onFailure,
-            ::markWriteAttempt, allowDockOnlyGlass = command.allowDockOnlyGlassFallback)
+            ::markWriteAttempt, onGreeting = { greeting = parked.greeting },
+            allowDockOnlyGlass = command.allowDockOnlyGlassFallback)
         }
         val authenticated = greeting
         if (!accepted) {
           // A client-side capability rejection wrote zero bytes; keep a healthy persistent
-          // connection parked so unsupported optional features do not thrash reconnects.
-          if (parked != null && !writeAttempted &&
+          // connection parked so unsupported optional features do not thrash reconnects,
+          // except for lazily loaded MAML library capabilities whose bits can appear later.
+          val lazyCapability = command.readinessCapability and
+            (NativeMonetProtocol.MAML_ZIP_SHARE_CAPABILITY or NativeMonetProtocol.MAML_ZIP_RELEASE_CAPABILITY)
+          val missingLazyCapability = lazyCapability != 0 &&
+            (authenticated == null || authenticated.capabilities and lazyCapability != lazyCapability)
+          if (parked != null && !writeAttempted && !missingLazyCapability &&
             authenticated != null &&
             authenticated.capabilities and NativeMonetProtocol.PERSISTENT_CHANNEL_CAPABILITY != 0 &&
             !acquired.closed && isCurrent()
@@ -613,6 +663,10 @@ internal object NativeMonetProtocol {
   const val MAML_ZIP_SHARE_CAPABILITY = LauncherRuntimeCapabilities.MAML_ZIP_SHARE
   const val MAML_ZIP_RELEASE_CAPABILITY = LauncherRuntimeCapabilities.MAML_ZIP_RELEASE
   const val BG_THREAD_PRIORITY_CAPABILITY = LauncherRuntimeCapabilities.BG_THREAD_PRIORITY
+  const val FOLDER_BLUR_CAPABILITY = LauncherRuntimeCapabilities.FOLDER_BLUR
+  const val DRAWER_BLUR_CAPABILITY = LauncherRuntimeCapabilities.DRAWER_BLUR
+  const val DRAWER_IDLE_CAPABILITY = LauncherRuntimeCapabilities.DRAWER_IDLE
+  const val CAROUSEL_IDLE_CAPABILITY = LauncherRuntimeCapabilities.CAROUSEL_IDLE
   const val PERSISTENT_CHANNEL_CAPABILITY = LauncherRuntimeCapabilities.PERSISTENT_CHANNEL
   private const val ENABLED = 1
   private const val THEME_MATERIALS = 2
@@ -624,6 +678,10 @@ internal object NativeMonetProtocol {
   private const val MAML_ZIP_SHARE = 12
   private const val MAML_ZIP_RELEASE = 13
   private const val BG_THREAD_PRIORITY = 14
+  private const val FOLDER_BLUR = 15
+  private const val DRAWER_BLUR = 16
+  private const val DRAWER_IDLE = 17
+  private const val CAROUSEL_IDLE = 18
   private const val MAX_ENTRIES = 512
   private const val MAX_ENTRY_BYTES = 255
 
@@ -651,9 +709,9 @@ internal object NativeMonetProtocol {
   fun themeMaterialsRequest(enabled: Boolean): ByteArray =
     header(flags = THEME_MATERIALS, foreground = if (enabled) 1 else 0, background = 0, count = 0).array()
 
-  fun launcherLabelsRequest(mode: Int): ByteArray {
-    require(mode in 0..2)
-    return header(flags = LAUNCHER_LABELS, foreground = mode, background = 0, count = 0).array()
+  fun launcherLabelsRequest(mode: Int, appearance: Int = 0): ByteArray {
+    require(mode in 0..2 && LauncherRuntimeCapabilities.validAppearance(appearance))
+    return header(flags = LAUNCHER_LABELS, foreground = mode, background = appearance, count = 0).array()
   }
 
   fun dockGlassRequest(enabled: Boolean, cornerQ8: Int = 0, options: Int = 1): ByteArray {
@@ -689,6 +747,14 @@ internal object NativeMonetProtocol {
 
   fun bgThreadPriorityRequest(enabled: Boolean): ByteArray =
     header(flags = BG_THREAD_PRIORITY, foreground = if (enabled) 1 else 0, background = 0, count = 0).array()
+  fun folderBlurRequest(enabled: Boolean): ByteArray =
+    header(flags = FOLDER_BLUR, foreground = if (enabled) 1 else 0, background = 0, count = 0).array()
+  fun drawerBlurRequest(enabled: Boolean): ByteArray =
+    header(flags = DRAWER_BLUR, foreground = if (enabled) 1 else 0, background = 0, count = 0).array()
+  fun drawerIdleRequest(enabled: Boolean): ByteArray =
+    header(flags = DRAWER_IDLE, foreground = if (enabled) 1 else 0, background = 0, count = 0).array()
+  fun carouselIdleRequest(enabled: Boolean): ByteArray =
+    header(flags = CAROUSEL_IDLE, foreground = if (enabled) 1 else 0, background = 0, count = 0).array()
 
   fun validGlassPolicy(policy: Int): Boolean =
     policy in 0..10 && (policy and 3) <= 2 && (policy ushr 2) <= 2
@@ -752,7 +818,9 @@ internal object NativeMonetProtocol {
     if (readinessCapability != MONET_CAPABILITY && readinessCapability != DOCK_GLASS_CAPABILITY &&
       readinessCapability != LAUNCHER_GLASS_CAPABILITY && readinessCapability != ICON_DIMMING_CAPABILITY &&
       readinessCapability != MAML_ZIP_SHARE_CAPABILITY && readinessCapability != MAML_ZIP_RELEASE_CAPABILITY &&
-      readinessCapability != BG_THREAD_PRIORITY_CAPABILITY)
+      readinessCapability != BG_THREAD_PRIORITY_CAPABILITY && readinessCapability != FOLDER_BLUR_CAPABILITY &&
+      readinessCapability != DRAWER_BLUR_CAPABILITY &&
+      readinessCapability != DRAWER_IDLE_CAPABILITY && readinessCapability != CAROUSEL_IDLE_CAPABILITY)
       return reject("native readiness capability unsupported")
     var outgoing = request
     val requiredCapability = if (request == null) readinessCapability else {
@@ -760,7 +828,15 @@ internal object NativeMonetProtocol {
       when (ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN).getInt(2 * Int.SIZE_BYTES)) {
         0, ENABLED -> MONET_CAPABILITY
         THEME_MATERIALS -> THEME_MATERIALS_CAPABILITY
-        LAUNCHER_LABELS -> LAUNCHER_LABELS_CAPABILITY
+        LAUNCHER_LABELS -> {
+          val appearance = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN).getInt(16)
+          if (!LauncherRuntimeCapabilities.validAppearance(appearance)) return reject("invalid launcher appearance")
+          val supported = LauncherRuntimeCapabilities.supportedAppearance(appearance, capabilities)
+          if (appearance != supported) {
+            outgoing = request.copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(16, supported) }
+          }
+          LAUNCHER_LABELS_CAPABILITY
+        }
         DOCK_GLASS -> {
           val options = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN).getInt(5 * Int.SIZE_BYTES)
           if (!DockGlassOptions.isValid(options)) return reject("native Dock options invalid")
@@ -796,6 +872,10 @@ internal object NativeMonetProtocol {
         MAML_ZIP_SHARE -> MAML_ZIP_SHARE_CAPABILITY
         MAML_ZIP_RELEASE -> MAML_ZIP_RELEASE_CAPABILITY
         BG_THREAD_PRIORITY -> BG_THREAD_PRIORITY_CAPABILITY
+        FOLDER_BLUR -> FOLDER_BLUR_CAPABILITY
+        DRAWER_BLUR -> DRAWER_BLUR_CAPABILITY
+        DRAWER_IDLE -> DRAWER_IDLE_CAPABILITY
+        CAROUSEL_IDLE -> CAROUSEL_IDLE_CAPABILITY
         else -> return reject("native request opcode unsupported")
       }
     }
@@ -814,6 +894,10 @@ internal object NativeMonetProtocol {
       else if (requiredCapability == MAML_ZIP_SHARE_CAPABILITY) "native MAML ZIP share capability unavailable"
       else if (requiredCapability == MAML_ZIP_RELEASE_CAPABILITY) "native MAML ZIP release capability unavailable"
       else if (requiredCapability == BG_THREAD_PRIORITY_CAPABILITY) "native background thread priority capability unavailable"
+      else if (requiredCapability == FOLDER_BLUR_CAPABILITY) "native folder blur capability unavailable"
+      else if (requiredCapability == DRAWER_BLUR_CAPABILITY) "native drawer blur capability unavailable"
+      else if (requiredCapability == DRAWER_IDLE_CAPABILITY) "native drawer idle capability unavailable"
+      else if (requiredCapability == CAROUSEL_IDLE_CAPABILITY) "native carousel idle capability unavailable"
       else "native theme materials capability unavailable")
     }
     val command = outgoing ?: return true
@@ -828,6 +912,24 @@ internal object NativeMonetProtocol {
     // The lease can be retired or its foreground user replaced while the native side ACKs.
     // Keep this check in the protocol so callers cannot treat that ACK as a current publication.
     return if (isCurrentTarget()) true else reject("launcher changed after policy ACK")
+  }
+
+  fun confirmCapabilities(
+    input: InputStream,
+    output: OutputStream,
+    capabilities: Int,
+    beforeIo: () -> Unit,
+    isCurrentTarget: () -> Boolean,
+  ) {
+    if (!LauncherRuntimeCapabilities.isValid(capabilities) ||
+      capabilities and PERSISTENT_CHANNEL_CAPABILITY == 0 || !isCurrentTarget()
+    ) throw IOException("stale persistent launcher")
+    beforeIo()
+    output.write(header(0x50494e47, capabilities, 0, 0).array())
+    beforeIo()
+    output.flush()
+    val ack = readWords(input, 3, beforeIo)
+    if (ack[0] != MAGIC || ack[1] != VERSION || ack[2] != 0) throw IOException("capabilities changed")
   }
 
   private fun header(

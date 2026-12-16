@@ -1,5 +1,20 @@
 # Dependency updates
 
+## December 12, 2026
+
+Updated the Gradle wrapper from 9.9.3 to [9.9.4](https://docs.gradle.org/9.9.4/release-notes.html)
+and pinned the distribution SHA-256. The existing wrapper JAR matches the
+[published checksum](https://services.gradle.org/distributions/gradle-9.9.4-wrapper.jar.sha256).
+The 62 direct non-MIUIX Maven and plugin coordinates already use the newest
+stable or RC releases. Android SDK tools and the optional Python emulation
+dependencies also remain current under that policy. MIUIX stays pinned.
+
+The included `build-logic` build now registers the same Foojay resolver as the
+root build so Gradle can provision its JDK 17 toolchain independently.
+Versioning reads Git output through `ProviderFactory.exec` with optional Git
+locks disabled. Source archives without Git metadata retain the `unknown`
+revision fallback. Audit records are in `.artifacts/research/dependency-update-20261212/`.
+
 ## December 9, 2026
 
 Checked the non-MIUIX version catalog and Gradle plugins against Google Maven,

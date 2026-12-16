@@ -212,6 +212,7 @@ internal data class IconPackDescriptor(
   val builtinKey: String? = null,
   /** Only synthetic aliases are removable; authored package/activity entries always win. */
   val recommendedAliases: Set<IconPackComponent> = emptySet(),
+  val nativeRenderRevision: String? = null,
 ) {
   /** Only an observed hash from the native integration establishes a loaded-theme relationship. */
   fun matchesLoadedIcons(observedSha256: String?): Boolean = observedSha256 != null &&

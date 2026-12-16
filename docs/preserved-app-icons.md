@@ -31,7 +31,8 @@ keeps the original APK artwork and composes its adaptive layers before applying
 the destination mask. For genuinely uncovered third-party apps the same final
 fallback is used after all authored resources and completion stages. Transparent
 legacy APK glyphs receive a neutral plate; transparent pack-authored PNGs do not.
-Generation schema 35 records this contract; old archives remain readable.
+Generation schema 36 records this contract. Both variants of schema 35 remain
+readable and need one regeneration for explicit destination masks.
 
 ## Telegram completion
 

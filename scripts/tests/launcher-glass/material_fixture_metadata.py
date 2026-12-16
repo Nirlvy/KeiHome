@@ -118,9 +118,11 @@ def main():
     for version in VERSIONS:
         im = elf.Image(ROOT / ".artifacts/inputs/launchers" / version / "libapp.so")
         build, build_size = im.syms["_DockGlassWidgetState.build"][0]
-        dark, _ = im.syms["_DockGlassWidgetState._darkFilter"][0]
+        split = "_DockGlassWidgetState._darkLocalFilter" in im.syms
+        end = "LauncherBlurGetxController.useLocalDockGlassForRecents" if split else "_DockGlassWidgetState._darkFilter"
+        dark, _ = im.syms[end][0]
         closure = build + build_size
-        assert dark - closure == 0x13c
+        assert dark - closure == (0x24c if split else 0x13c)
         setter, setter_size = im.syms["WallpaperGetxController.setCurrentWallpaperColorMode"][0]
         value = im.syms["RxObjectMixin.value"][0][0]
         [refresh] = [a for a, _ in im.syms["RxObjectMixin.refresh"]
@@ -132,22 +134,25 @@ def main():
                            and branch(im, at) == logger]
         maps = stack_maps(im)
         grid = im.syms["GridController.currentConfig"][0][0]
-        w = struct.unpack("<79I", im.read(closure, 0x13c))
+        w = struct.unpack("<%dI" % ((dark-closure)//4), im.read(closure, dark-closure))
         taken = closure + 0x68 + (((w[0x68 // 4] >> 5 & 0x3fff) ^ 0x2000) - 0x2000) * 4
+        if split:
+            assert branch(im, closure + 0x78) == value
+            taken = closure + 0x138
         evidence[version] = dict(
-            build=build, closure=closure, branch=closure + 0x68,
-            value_call=closure + 0x64, value=value, light=taken, dark=closure + 0x6c,
+            build=build, closure=closure, branch=closure + (0x104 if split else 0x68), split=int(split),
+            value_call=closure + (0x78 if split else 0x64), value=value, light=taken, dark=closure + (0x108 if split else 0x6c),
             setter=setter, setter_size=setter_size,
             wallpaper_slot=(w[0x20 // 4] >> 10 & 4095) * 8,
-            wallpaper_rx_field=(w[0x5c // 4] >> 12 & 511),
-            dark_field=(w[0x78 // 4] >> 12 & 511),
-            light_field=(w[0xac // 4] >> 12 & 511),
+            wallpaper_rx_field=(w[(0x6c if split else 0x5c) // 4] >> 12 & 511),
+            dark_field=(w[(0x114 if split else 0x78) // 4] >> 12 & 511),
+            light_field=(w[(0x144 if split else 0xac) // 4] >> 12 & 511),
             refresh=refresh, stream_add=branch(im, refresh + 0x24),
             first_log=first, second_log=second, return_pc=first + 4,
             replay_word=struct.unpack("<I", im.read(first + 4, 4))[0],
             resume=first + 8, getter=grid,
             maps={
-                "branch": maps(closure)[closure + 0x68],
+                "branch": maps(closure)[closure + (0x7c if split else 0x68)],
                 "event": maps(event)[first + 4],
                 "refresh_value": maps(refresh)[refresh + 0x1c],
                 "refresh_add": maps(refresh)[refresh + 0x28],
@@ -193,7 +198,7 @@ def main():
         evidence[version]["controller_source_count"] = len(loads)
         for index, address in enumerate(loads):
             evidence[version][f"controller_load_{index}"] = address
-        roles = {"Build": (build, build_size), "Closure": (closure, dark - closure),
+        roles = {"Build": (build, build_size), "SplitClosure" if split else "Closure": (closure, dark - closure),
                  "Cache": (closure + 0x1c, 0x40),
                  "StreamClose": (close, close_size), "NotifyDone": (done, 0x40),
                  "SetterOld" if setter_size == 0xd0 else "SetterNew": (setter, setter_size)}

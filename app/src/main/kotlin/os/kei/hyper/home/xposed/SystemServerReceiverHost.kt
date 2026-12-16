@@ -1,5 +1,7 @@
 package os.kei.hyper.home.xposed
 
+import os.kei.hyper.home.status.RetirementSnapshot
+
 import android.content.Context
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
@@ -16,6 +18,7 @@ import os.kei.hyper.home.status.RuntimeStatusProtocol
  * converted-icon DRM runtime, recent-task icon runtime, and Monet color synchronizer.
  */
 internal class SystemServerReceiverHost(
+  retirementSnapshot: () -> RetirementSnapshot,
   private val xposed: XposedInterface,
   private val lifecycle: IconRefreshReloadLifecycle,
   iconTheme: ActiveIconTheme,
@@ -25,6 +28,7 @@ internal class SystemServerReceiverHost(
   private val onPokeLauncher: (String) -> Boolean,
   private val onArchiveReplaced: () -> Unit,
   private val onSchedulePaletteRefresh: () -> Unit,
+  private val onNotifyIcon: (Context, String, Long, () -> Boolean) -> Int,
   private val onNotifyLauncherAppearance: (Context, () -> Boolean) -> Int,
   private val onPackageResourcesChanged: (String) -> Unit,
   private val onOverlayResourcesChanged: (String) -> Unit,
@@ -65,6 +69,7 @@ internal class SystemServerReceiverHost(
   val launcherControl = LauncherControlMonitor(
     navigationStatus = { navigationBackdropReady to navigationBackdrop.fingerprint() },
     notifyLauncher = onNotifyLauncherAppearance,
+    notifyIcon = onNotifyIcon,
     wallpaperPreferences = { xposed.getRemotePreferences(WallpaperDimmingPreferences.GROUP) },
     wallpaperSurfaces = { wallpaperSurfaces },
     onReady = { context, handler ->
@@ -78,6 +83,7 @@ internal class SystemServerReceiverHost(
   )
 
   val monetColorSynchronizer = MonetColorSynchronizer(
+    retirementSnapshot = retirementSnapshot,
     iconTheme = iconTheme,
     hasAppearanceVariants = { convertedIconRuntime?.hasAppearanceVariants() == true },
     systemClassLoader = { recentTaskLoader },
@@ -111,8 +117,13 @@ internal class SystemServerReceiverHost(
     onAppearanceStatus = { message -> xposed.log(Log.INFO, LauncherAppsDispatchCoordinator.TAG, message) },
     onAppearancePrepared = onAppearancePrepared,
     onAppearanceReplaced = onArchiveReplaced,
-    onLauncherRebuild = { user ->
-      LauncherThemePoke.restart(launcherUid(), user, "KeiHome fixed-appearance icons")
+    onLauncherRebuild = { user, stillDue ->
+      LauncherThemePoke.restart(launcherUid(), user, "KeiHome fixed-appearance icons", stillDue)
+    },
+    onPruneConvertedRegistrations = { deletedLocalIds, existingLocalIds, protectedLocalIds ->
+      lifecycle.withActiveRuntime {
+        convertedIconRuntime?.pruneStaleRegistrations(deletedLocalIds, existingLocalIds, protectedLocalIds) ?: 0
+      }
     },
   )
 

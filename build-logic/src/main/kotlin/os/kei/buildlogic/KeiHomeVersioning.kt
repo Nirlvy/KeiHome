@@ -53,10 +53,13 @@ internal object KeiHomeVersioning {
   }
 
   private fun git(project: Project, vararg args: String): String? = runCatching {
-    val process = ProcessBuilder(listOf("git") + args).directory(project.rootDir)
-      .redirectErrorStream(true).apply { environment()["GIT_OPTIONAL_LOCKS"] = "0" }.start()
-    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-    output.takeIf { process.waitFor() == 0 }
+    val output = project.providers.exec { spec ->
+      spec.workingDir(project.rootDir)
+      spec.commandLine("git", *args)
+      spec.environment("GIT_OPTIONAL_LOCKS", "0")
+      spec.isIgnoreExitValue = true
+    }
+    if (output.result.get().exitValue == 0) output.standardOutput.asText.get().trim() else null
   }.getOrNull()
 
   internal fun nextCode(series: VersionSeries, previous: Int, commitCount: Int): Int {

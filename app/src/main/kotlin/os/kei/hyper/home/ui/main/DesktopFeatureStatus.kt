@@ -131,9 +131,12 @@ internal fun desktopLabelStatus(
   val supported = report?.supportsLauncherCapability(LauncherRuntimeCapabilities.LABELS)
   desktopPreferenceStatus(inScope, state.unavailable, state.saving, state.failed, state.saved != null, supported)
     ?.let { return it }
+  val supportedOptions = LauncherRuntimeCapabilities.supportedAppearance(state.options, report?.launcherCapabilities ?: 0)
   // The producer emits this field only for a current process-validated ACK, including NATIVE.
   return desktopReceiverStatus(runtime, report, supported,
-    report != null && report.launcherLabelMode == state.saved?.nativeValue)
+    report != null && report.launcherLabelMode == state.saved?.nativeValue &&
+      (report.supportsLauncherCapability(LauncherRuntimeCapabilities.APPEARANCE) != true ||
+        report.launcherAppearance == supportedOptions || (report.launcherAppearance == null && supportedOptions == 0)))
 }
 
 internal fun desktopIconDimmingStatus(
@@ -214,6 +217,80 @@ internal fun desktopBgThreadPriorityStatus(
     ?.let { return it }
   return desktopReceiverStatus(runtime, report, supported,
     report?.acknowledgesBgThreadPriority(state.saved?.bgThreadPriority) == true)
+}
+internal fun desktopFolderBlurStatus(
+  state: LauncherPerformanceUiState,
+  runtime: RuntimeStatusUiState,
+  inScope: Boolean,
+  now: Long,
+  moduleVersion: Long,
+  scopeChecking: Boolean = false,
+  launcherNeedsRestart: Boolean = false,
+): DesktopFeatureStatus {
+  desktopUnresolvedScopeStatus(scopeChecking, state.saving, state.failed, runtime)?.let { return it }
+  val report = desktopRuntimeReport(runtime, now, moduleVersion)
+  val supported = report?.supportsLauncherCapability(LauncherRuntimeCapabilities.FOLDER_BLUR)
+  if (inScope && supported == false && launcherNeedsRestart) return DesktopFeatureStatus.RESTART_REQUIRED
+  desktopPreferenceStatus(inScope, state.unavailable, state.saving, state.failed, state.saved != null, supported)
+    ?.let { return it }
+  return desktopReceiverStatus(runtime, report, supported,
+    report?.acknowledgesFolderBlur(state.saved?.folderBlur) == true)
+}
+internal fun desktopDrawerBlurStatus(
+  state: LauncherPerformanceUiState,
+  runtime: RuntimeStatusUiState,
+  inScope: Boolean,
+  now: Long,
+  moduleVersion: Long,
+  scopeChecking: Boolean = false,
+  launcherNeedsRestart: Boolean = false,
+): DesktopFeatureStatus {
+  desktopUnresolvedScopeStatus(scopeChecking, state.saving, state.failed, runtime)?.let { return it }
+  val report = desktopRuntimeReport(runtime, now, moduleVersion)
+  val supported = report?.supportsLauncherCapability(LauncherRuntimeCapabilities.DRAWER_BLUR)
+  if (inScope && supported == false && launcherNeedsRestart) return DesktopFeatureStatus.RESTART_REQUIRED
+  desktopPreferenceStatus(inScope, state.unavailable, state.saving, state.failed, state.saved != null, supported)
+    ?.let { return it }
+  return desktopReceiverStatus(runtime, report, supported,
+    report?.acknowledgesDrawerBlur(state.saved?.drawerBlur) == true)
+}
+
+internal fun desktopDrawerIdleStatus(
+  state: LauncherPerformanceUiState,
+  runtime: RuntimeStatusUiState,
+  inScope: Boolean,
+  now: Long,
+  moduleVersion: Long,
+  scopeChecking: Boolean = false,
+  launcherNeedsRestart: Boolean = false,
+): DesktopFeatureStatus {
+  desktopUnresolvedScopeStatus(scopeChecking, state.saving, state.failed, runtime)?.let { return it }
+  val report = desktopRuntimeReport(runtime, now, moduleVersion)
+  val supported = report?.supportsLauncherCapability(LauncherRuntimeCapabilities.DRAWER_IDLE)
+  if (inScope && supported == false && launcherNeedsRestart) return DesktopFeatureStatus.RESTART_REQUIRED
+  desktopPreferenceStatus(inScope, state.unavailable, state.saving, state.failed, state.saved != null, supported)
+    ?.let { return it }
+  return desktopReceiverStatus(runtime, report, supported,
+    report?.acknowledgesDrawerIdle(state.saved?.drawerIdle) == true)
+}
+
+internal fun desktopCarouselIdleStatus(
+  state: LauncherPerformanceUiState,
+  runtime: RuntimeStatusUiState,
+  inScope: Boolean,
+  now: Long,
+  moduleVersion: Long,
+  scopeChecking: Boolean = false,
+  launcherNeedsRestart: Boolean = false,
+): DesktopFeatureStatus {
+  desktopUnresolvedScopeStatus(scopeChecking, state.saving, state.failed, runtime)?.let { return it }
+  val report = desktopRuntimeReport(runtime, now, moduleVersion)
+  val supported = report?.supportsLauncherCapability(LauncherRuntimeCapabilities.CAROUSEL_IDLE)
+  if (inScope && supported == false && launcherNeedsRestart) return DesktopFeatureStatus.RESTART_REQUIRED
+  desktopPreferenceStatus(inScope, state.unavailable, state.saving, state.failed, state.saved != null, supported)
+    ?.let { return it }
+  return desktopReceiverStatus(runtime, report, supported,
+    report?.acknowledgesCarouselIdle(state.saved?.carouselIdle) == true)
 }
 
 internal fun desktopGlassStatus(
@@ -313,4 +390,16 @@ internal fun desktopRuntimeReport(
 ): RuntimeStatusReport? = runtime.report?.takeIf {
   !runtime.readFailed && !runtime.timedOut && it.isFresh(now) && it.moduleVersion == moduleVersion &&
     it.nativeState != NativeRuntimeState.INACTIVE_USER
+}
+
+// A partial capability set can still report a count for the controls that Home supports.
+internal fun performanceGroupStatus(statuses: List<DesktopFeatureStatus>): DesktopFeatureStatus = when {
+  statuses.any { it == DesktopFeatureStatus.ERROR || it == DesktopFeatureStatus.READ_FAILED ||
+    it == DesktopFeatureStatus.TIMED_OUT } -> DesktopFeatureStatus.ERROR
+  DesktopFeatureStatus.RESTART_REQUIRED in statuses -> DesktopFeatureStatus.RESTART_REQUIRED
+  DesktopFeatureStatus.OUT_OF_SCOPE in statuses -> DesktopFeatureStatus.OUT_OF_SCOPE
+  statuses.all { it == DesktopFeatureStatus.UNAVAILABLE } -> DesktopFeatureStatus.UNAVAILABLE
+  statuses.all { it == DesktopFeatureStatus.ACCEPTED || it == DesktopFeatureStatus.UNAVAILABLE } ->
+    DesktopFeatureStatus.ACCEPTED
+  else -> DesktopFeatureStatus.CHECKING
 }

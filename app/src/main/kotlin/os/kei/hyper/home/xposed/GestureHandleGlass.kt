@@ -139,6 +139,24 @@ internal class GestureHandleGlass(
    */
   fun draw(view: View, canvas: Canvas, nativeColor: Int): Boolean {
     if (!isEnabled || hidden) return false
+    if (isTransientSoftwareCapture(
+        canvasHardwareAccelerated = canvas.isHardwareAccelerated,
+        viewHardwareAccelerated = view.isHardwareAccelerated,
+      )
+    ) {
+      val geometry = bindings[view]?.geometry
+      if (geometry != null && readGeometry(view, nativeColor, geometry)) {
+        drawFallbackSoftLightFinish(
+          canvas,
+          geometry.rect,
+          geometry.radius,
+          geometry.darkIntensity,
+          view.resources.displayMetrics.density,
+        )
+        return true
+      }
+      return false
+    }
     val mode = currentMode(hardwareAccelerated = canvas.isHardwareAccelerated)
     if (mode == GestureGlassRenderMode.STOCK) {
       release(view)

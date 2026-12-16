@@ -1,19 +1,24 @@
 package os.kei.hyper.home.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -21,9 +26,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import os.kei.hyper.home.R
+import os.kei.hyper.home.iconpack.AdaptiveEdit
 import os.kei.hyper.home.data.IconCapabilityStatus
 import os.kei.hyper.home.iconpack.IconMappingRule
 import os.kei.hyper.home.ui.components.Os4BadgePalette
+import os.kei.hyper.home.ui.components.Os4DisclosureContent
+import os.kei.hyper.home.ui.components.Os4DisclosureHeader
 import os.kei.hyper.home.ui.components.Os4IconBadge
 import os.kei.hyper.home.ui.components.Os4ShimmerPlaceholder
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -51,6 +59,7 @@ internal fun AppIconDetailSourceCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
+        val edit = AdaptiveEdit.from(provenance.customSelection)
         val originAccent = originAccentColor(provenance.origin, darkTheme)
         val originBadgeTint = if (provenance.origin == IconOriginKind.APK_ORIGINAL ||
           provenance.origin == IconOriginKind.SYSTEM_FALLBACK
@@ -76,7 +85,8 @@ internal fun AppIconDetailSourceCard(
           )
           Text(
             when (provenance.origin) {
-              IconOriginKind.CUSTOM_ICON -> provenance.customSelection?.sourceTitle ?: activePackTitle
+              IconOriginKind.CUSTOM_ICON -> if (edit != null) stringResource(R.string.adaptive_origin)
+                else provenance.customSelection?.sourceTitle
                 ?: stringResource(R.string.status_unknown)
               IconOriginKind.APK_MONET_ADAPTED -> stringResource(R.string.browser_origin_subtitle_apk_monet)
               IconOriginKind.PRESERVED_ORIGINAL, IconOriginKind.APK_ORIGINAL -> row.app.packageName
@@ -127,9 +137,11 @@ internal fun AppIconDetailSourceCard(
           DetailKeyValueRow(stringResource(R.string.browser_detail_active_pack), activePackTitle)
         }
         provenance.customSelection?.let { custom ->
+          val edit = AdaptiveEdit.from(custom)
           DetailKeyValueRow(
             stringResource(R.string.browser_detail_custom_source),
-            "${custom.sourceTitle} · ${custom.sourceEntry}",
+            if (edit == null) "${custom.sourceTitle} · ${custom.sourceEntry}"
+            else stringResource(R.string.adaptive_origin_value, stringResource(edit.shape.labelRes()), edit.percent),
           )
         }
         provenance.matchedNativeName?.let { matched ->
@@ -171,74 +183,102 @@ internal fun AppIconDetailRulesCard(
 
 @Composable
 internal fun AppIconDetailApkDiagnosticsCard(
-  row: IconBrowserRow,
+  rowKey: String,
+  apkDiagnostics: InstalledApkIconDiagnostics?,
+  comparison: @Composable (InstalledApkIconDiagnostics) -> Unit,
   darkTheme: Boolean,
 ) {
-  val context = LocalContext.current
-  val apkDiagnostics by produceState<InstalledApkIconDiagnostics?>(
-    initialValue = null,
-    row.apkApp,
-    row.installed,
-  ) {
-    value = if (row.installed) inspectInstalledApkIcon(context, row.apkApp) else null
+  var expanded by rememberSaveable(rowKey) { mutableStateOf(false) }
+  val sectionTitle = stringResource(R.string.browser_detail_section_apk)
+  val diag = apkDiagnostics
+  val drawableLabel = diag?.let {
+    stringResource(when (it.drawableKind) {
+      ApkDrawableKind.ADAPTIVE_LAYERED -> R.string.browser_apk_drawable_adaptive
+      ApkDrawableKind.VECTOR -> R.string.browser_apk_drawable_vector
+      ApkDrawableKind.BITMAP -> R.string.browser_apk_drawable_bitmap
+      ApkDrawableKind.OTHER -> R.string.browser_apk_drawable_other
+    })
   }
-  GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      DetailSectionTitle(stringResource(R.string.browser_detail_section_apk))
-      val diag = apkDiagnostics
-      if (diag == null) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Os4ShimmerPlaceholder(Modifier.fillMaxWidth(0.75f).height(14.dp), cornerRadius = 6.dp)
-          Os4ShimmerPlaceholder(Modifier.fillMaxWidth(0.55f).height(14.dp), cornerRadius = 6.dp)
-        }
-      } else {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          CapabilityPill(
-            stringResource(R.string.browser_apk_native_night),
-            diag.apkNightMode,
-            colorResource(if (darkTheme) R.color.status_hero_loaded_accent_dark else R.color.status_hero_loaded_accent),
-          )
-          val monoStatus = when {
-            diag.monochromeLayerKind == ApkMonochromeLayerKind.NONE -> IconCapabilityStatus.NOT_DETECTED
-            diag.monochromeUsable == true -> IconCapabilityStatus.DETECTED
-            else -> IconCapabilityStatus.UNKNOWN
-          }
-          CapabilityPill(stringResource(R.string.browser_apk_native_monochrome), monoStatus)
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          DetailKeyValueRow(
-            stringResource(R.string.browser_apk_drawable_type),
-            stringResource(when (diag.drawableKind) {
-              ApkDrawableKind.ADAPTIVE_LAYERED -> R.string.browser_apk_drawable_adaptive
-              ApkDrawableKind.VECTOR -> R.string.browser_apk_drawable_vector
-              ApkDrawableKind.BITMAP -> R.string.browser_apk_drawable_bitmap
-              ApkDrawableKind.OTHER -> R.string.browser_apk_drawable_other
-            }),
-          )
-          DetailKeyValueRow(
-            stringResource(R.string.browser_apk_native_monochrome),
-            stringResource(when {
-              diag.monochromeLayerKind == ApkMonochromeLayerKind.NONE -> R.string.browser_apk_mono_none
-              diag.monochromeUsable == false -> R.string.browser_apk_mono_unusable
-              diag.monochromeLayerKind == ApkMonochromeLayerKind.VECTOR -> R.string.browser_apk_mono_vector_ok
-              else -> R.string.browser_apk_mono_bitmap_ok
-            }),
-          )
-          if (diag.targetSdkVersion > 0) {
-            DetailKeyValueRow(stringResource(R.string.browser_apk_target_sdk), "API ${diag.targetSdkVersion}")
-          }
-          val versionSummary = listOfNotNull(
-            diag.versionName,
-            diag.versionCode.takeIf { it >= 0 }?.let { "($it)" },
-          ).joinToString(" ")
-          if (versionSummary.isNotEmpty()) {
-            DetailKeyValueRow(stringResource(R.string.browser_apk_version), versionSummary)
-          }
-          diag.activityClassName?.let { cls ->
-            DetailKeyValueRow(stringResource(R.string.browser_apk_entry_activity), cls)
-          }
-          diag.iconResourceHex?.let { hex ->
-            DetailKeyValueRow(stringResource(R.string.browser_apk_resource_id), hex)
+  val summaryText = when {
+    diag == null -> stringResource(R.string.browser_loading)
+    diag.targetSdkVersion > 0 -> "$drawableLabel · API ${diag.targetSdkVersion}"
+    else -> drawableLabel
+  }
+
+  GlassCard(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+      Os4DisclosureHeader(
+        title = sectionTitle,
+        summary = summaryText,
+        expanded = expanded,
+        actionLabel = stringResource(
+          if (expanded) R.string.release_notes_ui_collapse else R.string.release_notes_ui_expand,
+          sectionTitle,
+        ),
+        stateLabel = stringResource(if (expanded) R.string.dashboard_expanded else R.string.dashboard_collapsed),
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.fillMaxWidth().testTag("apps.detail.apk.toggle"),
+      )
+      Os4DisclosureContent(expanded = expanded) {
+        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+        Column(
+          Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          if (diag == null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Os4ShimmerPlaceholder(Modifier.fillMaxWidth(0.75f).height(14.dp), cornerRadius = 6.dp)
+              Os4ShimmerPlaceholder(Modifier.fillMaxWidth(0.55f).height(14.dp), cornerRadius = 6.dp)
+            }
+          } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              CapabilityPill(
+                stringResource(R.string.browser_apk_native_night),
+                diag.apkNightMode,
+                colorResource(if (darkTheme) R.color.status_hero_loaded_accent_dark else R.color.status_hero_loaded_accent),
+              )
+              val monoStatus = when {
+                diag.monochromeLayerKind == ApkMonochromeLayerKind.NONE -> IconCapabilityStatus.NOT_DETECTED
+                diag.monochromeUsable == true -> IconCapabilityStatus.DETECTED
+                else -> IconCapabilityStatus.UNKNOWN
+              }
+              CapabilityPill(stringResource(R.string.browser_apk_native_monochrome), monoStatus)
+            }
+            if (diag.drawableKind == ApkDrawableKind.ADAPTIVE_LAYERED) {
+              comparison(diag)
+              HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+            }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              DetailKeyValueRow(
+                stringResource(R.string.browser_apk_drawable_type),
+                drawableLabel.orEmpty(),
+              )
+              DetailKeyValueRow(
+                stringResource(R.string.browser_apk_native_monochrome),
+                stringResource(when {
+                  diag.monochromeLayerKind == ApkMonochromeLayerKind.NONE -> R.string.browser_apk_mono_none
+                  diag.monochromeUsable == false -> R.string.browser_apk_mono_unusable
+                  diag.monochromeLayerKind == ApkMonochromeLayerKind.VECTOR -> R.string.browser_apk_mono_vector_ok
+                  else -> R.string.browser_apk_mono_bitmap_ok
+                }),
+              )
+              if (diag.targetSdkVersion > 0) {
+                DetailKeyValueRow(stringResource(R.string.browser_apk_target_sdk), "API ${diag.targetSdkVersion}")
+              }
+              val versionSummary = listOfNotNull(
+                diag.versionName,
+                diag.versionCode.takeIf { it >= 0 }?.let { "($it)" },
+              ).joinToString(" ")
+              if (versionSummary.isNotEmpty()) {
+                DetailKeyValueRow(stringResource(R.string.browser_apk_version), versionSummary)
+              }
+              diag.activityClassName?.let { cls ->
+                DetailKeyValueRow(stringResource(R.string.browser_apk_entry_activity), cls)
+              }
+              diag.iconResourceHex?.let { hex ->
+                DetailKeyValueRow(stringResource(R.string.browser_apk_resource_id), hex)
+              }
+            }
           }
         }
       }
@@ -257,21 +297,33 @@ private fun DetailSectionTitle(title: String) {
 
 @Composable
 private fun DetailKeyValueRow(label: String, value: String) {
-  Row(
-    Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.Top,
-  ) {
-    Text(label, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceSecondary)
-    Text(
-      value,
-      modifier = Modifier.weight(1f),
-      style = MiuixTheme.textStyles.footnote1,
-      color = MiuixTheme.colorScheme.onSurface,
-      textAlign = TextAlign.End,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
-    )
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale > 1.3f || value.length > 36
+    if (stacked) {
+      Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+        Text(
+          value,
+          style = MiuixTheme.textStyles.footnote1,
+          color = MiuixTheme.colorScheme.onSurface,
+        )
+      }
+    } else {
+      Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        Text(label, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+        Text(
+          value,
+          modifier = Modifier.weight(1f),
+          style = MiuixTheme.textStyles.footnote1,
+          color = MiuixTheme.colorScheme.onSurface,
+          textAlign = TextAlign.End,
+        )
+      }
+    }
   }
 }
 
@@ -300,10 +352,11 @@ private fun TriggeredRuleItem(
   })
   val description = when (rule) {
     KeiHomeTriggeredRule.PRESERVED_ORIGINAL -> stringResource(R.string.browser_rule_preserved_desc)
-    KeiHomeTriggeredRule.CUSTOM_ICON_REPLACEMENT -> stringResource(
-      R.string.browser_rule_custom_desc,
-      provenance.customSelection?.sourceTitle ?: stringResource(R.string.status_unknown),
-    )
+    KeiHomeTriggeredRule.CUSTOM_ICON_REPLACEMENT -> when {
+      AdaptiveEdit.from(provenance.customSelection) != null -> stringResource(R.string.adaptive_origin_rule)
+      provenance.customSelection == null -> stringResource(R.string.adaptive_origin_unverified)
+      else -> stringResource(R.string.browser_rule_custom_desc, provenance.customSelection.sourceTitle)
+    }
     KeiHomeTriggeredRule.EXTRA_ICON_COMPLETION -> stringResource(R.string.browser_rule_extra_desc)
     KeiHomeTriggeredRule.RECOMMENDED_MAPPING -> stringResource(
       R.string.browser_rule_recommended_mapping_desc,

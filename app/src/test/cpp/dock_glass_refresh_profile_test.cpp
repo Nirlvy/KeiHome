@@ -71,6 +71,15 @@ void Run(const char* path) {
     DockGlassRefreshProfile p{};
     Check(ResolveDockGlassRefresh(image, labels, &p, &why), why ? why : "refresh resolves");
     Check(!why, "success clears reason");
+    {
+        const Arm64DartEntryIndex complete(image), saturated(image, 1);
+        for (const auto* index : {&complete, &saturated}) {
+            DockGlassRefreshProfile result{};
+            Check(ResolveDockGlassRefresh(image, labels, &result, &why, index) &&
+                  result.refresh == p.refresh && result.stream_add == p.stream_add,
+                  "indexed and saturated refresh match full scan");
+        }
+    }
     Check(p.second_event_call > labels.refresh_call &&
             p.second_event_target == labels.refresh_logger, "second logger ownership");
     Check(p.getter_value_call == labels.config + 0x54 &&
@@ -141,6 +150,11 @@ void Run(const char* path) {
     Write(bytes, duplicate + 0x18, Bl(duplicate + 0x18, labels.value));
     Write(bytes, duplicate + 0x24, Bl(duplicate + 0x24, p.stream_add));
     reject(labels, "duplicate linked refresh rejected");
+    {
+        const Arm64DartEntryIndex fresh(image);
+        Check(!ResolveDockGlassRefresh(image, labels, &bad, &why, &fresh) && Empty(bad),
+              "indexed duplicate rejected");
+    }
     std::memcpy(bytes.data() + duplicate, saved.data(), saved.size());
 
     // A different backing allocation produces the same image-relative result.

@@ -97,14 +97,26 @@ internal fun PackHelpAction(
     Icon(rememberSymbolPainter(MiuixIcons.Symbol.UsageHelp, defaultSize = 28.dp), title)
   }
   // Keep the native sheet composed through its drag/back exit animation.
-  Os4DetailsSheet(show = sheetVisible, title = title, scrollContent = false,
+  Os4DetailsSheet(
+    show = sheetVisible,
+    title = title,
     modifier = Modifier.testTag("pack-guidance.sheet.${page.storageKey}"),
     insideMargin = GlassBottomSheetDefaults.InsideMargin,
-    onDismissRequest = { showing = false }) {
-    GlassCard(modifier = Modifier.fillMaxWidth()
-      .heightIn(max = (LocalConfiguration.current.screenHeightDp * .55f).dp),
+    onDismissRequest = { showing = false },
+    footer = {
+      Os4DialogButton(
+        stringResource(R.string.pack_guidance_done),
+        onClick = { showing = false },
+        modifier = Modifier.fillMaxWidth(),
+        role = GlassDialogButtonRole.Primary,
+      )
+    },
+  ) {
+    GlassCard(
+      modifier = Modifier.fillMaxWidth(),
       cornerRadius = 20.dp,
-      insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp)) {
+      insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+    ) {
       Os4ExplanationPointList(
         items = guidance,
         baseStyle = MiuixTheme.textStyles.body1.copy(fontSize = 15.sp),
@@ -112,12 +124,9 @@ internal fun PackHelpAction(
         itemSpacing = 12.dp,
         dotSize = 5.dp,
         textAlpha = 0.88f,
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
       )
     }
-    Os4DialogButton(stringResource(R.string.pack_guidance_done), onClick = { showing = false },
-      modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-      role = GlassDialogButtonRole.Primary)
   }
 }
 

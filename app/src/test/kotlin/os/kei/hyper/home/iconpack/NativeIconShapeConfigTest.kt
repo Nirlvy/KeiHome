@@ -46,11 +46,11 @@ class NativeIconShapeConfigTest {
   @Test fun legacyGlobalStylesAreRecognizedWithoutMistakingPerAppMamlAssetsForGlobalMasks() {
     for (name in listOf("icon_mask.png", "nightmode/icon_pattern.png", "icon_background.png",
       "res/drawable-xxhdpi/icon_border.9.png", "nightmode/res/drawable-xhdpi/icon_mask.png")) {
-      assertTrue(name, NativeIconShapeConfig.hasLegacyStyle(sequenceOf(name)))
+      assertTrue(name, NativeIconShapeConfig.usesLegacyStyle(setOf(name), null))
     }
     for (name in listOf("fancy_icons/os.test.app/icon_mask.png", "nightmode/os.test.app/icon_border.png",
       "os.test.app.png", "transform_config.xml")) {
-      assertFalse(name, NativeIconShapeConfig.hasLegacyStyle(sequenceOf(name)))
+      assertFalse(name, NativeIconShapeConfig.usesLegacyStyle(setOf(name), null))
     }
   }
 
@@ -119,5 +119,27 @@ class NativeIconShapeConfigTest {
       good.decodeToString() + "<!-- trailing -->").forEach {
       assertTrue(runCatching { NativeIconShapeConfig.validateGenerated(it.toByteArray()) }.isFailure)
     }
+  }
+
+  @Test fun fallbackStylePngsDoNotDisableAnExplicitLayerMask() {
+    val base = "res/drawable-xxhdpi/com.example.app/"
+    val paths = setOf("icon_mask.png", base + "0.png", base + "1.png")
+    val config = NativeIconShapeConfig.generated(systemMask)
+    assertFalse(NativeIconShapeConfig.usesLegacyStyle(paths, config))
+    assertTrue(NativeIconShapeConfig.usesLegacyStyle(paths - (base + "1.png"), config))
+    assertTrue(NativeIconShapeConfig.usesLegacyStyle(paths, null))
+    for (invalid in listOf(
+      config.decodeToString().replace("true", "false"),
+      config.decodeToString().replace("</IconTransform>", "<Filter/></IconTransform>"),
+      config.decodeToString().replace("ConfigIconMask", "SupportLayerIcon"),
+    )) assertTrue(NativeIconShapeConfig.usesLegacyStyle(paths, invalid.toByteArray()))
+  }
+
+  @Test fun normalizeMisspelledDynamicFixesTypoWithoutAddingMissingContracts() {
+    val typo = """<IconTransform><Config name="UseDynamicIcon" value="fales"/></IconTransform>""".toByteArray()
+    val normalized = requireNotNull(NativeIconShapeConfig.normalizeMisspelledDynamic(typo)).decodeToString()
+    assertTrue(normalized.contains("""name="UseDynamicIcon" value="false""""))
+    assertFalse(normalized.contains("ConfigIconMask"))
+    assertFalse(normalized.contains("SupportLayerIcon"))
   }
 }

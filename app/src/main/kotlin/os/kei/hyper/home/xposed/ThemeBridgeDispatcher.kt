@@ -22,6 +22,13 @@ internal class ThemeBridgeDispatcher(
   private val appearance: (Context) -> ThemeAppearanceVariants,
   private val log: (priority: Int, message: String, failure: Throwable?) -> Unit,
   private val callingUid: () -> Int = { Binder.getCallingUid() },
+  private val pruneSupersededIcons: (
+    native: IBinder,
+    context: Context,
+    keepLocalIds: Set<String>,
+    activeLocalId: String?,
+    activeHash: String?,
+  ) -> SupersededPruneResult = { _, _, _, _, _ -> SupersededPruneResult() },
 ) {
   fun createBinder(native: IBinder, context: Context): IBinder = object : Binder() {
     init { attachInterface(null, ThemeIconImportRuntime.PC_DESCRIPTOR) }
@@ -58,6 +65,8 @@ internal class ThemeBridgeDispatcher(
           handleSyncAppearanceVariant(context, data, reply, flags)
         ThemeIconImportRuntime.OPEN_APPEARANCE_PRIMARY ->
           handleOpenAppearancePrimary(context, data, reply, flags)
+        ThemeIconImportRuntime.PRUNE_SUPERSEDED_ICONS ->
+          handlePruneSupersededIcons(native, context, data, reply, flags)
         2, 5 -> native.transact(code, data, reply, flags)
         else -> throw SecurityException("Unsupported Themes import bridge transaction")
       }
@@ -224,6 +233,46 @@ internal class ThemeBridgeDispatcher(
     } else {
       out.writeInt(1)
       out.writeString(result)
+    }
+    return true
+  }
+
+  private fun handlePruneSupersededIcons(
+    native: IBinder,
+    context: Context,
+    data: Parcel,
+    reply: Parcel?,
+    flags: Int,
+  ): Boolean {
+    val out = requireSyncGrant(flags, data, reply)
+    val keepCount = data.readInt()
+    require(keepCount in 0..64)
+    val keepLocalIds = LinkedHashSet<String>(keepCount)
+    repeat(keepCount) {
+      val id = requireNotNull(data.readString())
+      require(id.length in 1..128)
+      keepLocalIds += id
+    }
+    val activeLocalId = requireNotNull(data.readString()).also { require(it.length <= 128) }.takeIf { it.isNotEmpty() }
+    val activeHash = requireNotNull(data.readString()).also { require(it.length <= 128) }.takeIf { it.isNotEmpty() }
+    require(data.dataAvail() == 0)
+    try {
+      check(isGrantsReady()) { "Converted approval hooks unavailable" }
+      val result = pruneSupersededIcons(native, context, keepLocalIds, activeLocalId, activeHash)
+      out.writeNoException()
+      out.writeInt(1)
+      out.writeInt(result.deletedLocalIds.size)
+      for (id in result.deletedLocalIds) out.writeString(id)
+      out.writeInt(result.prunedGrants)
+      out.writeInt(result.prunedVariants)
+      out.writeInt(result.remainingExistingLocalIds.size)
+      for (id in result.remainingExistingLocalIds) out.writeString(id)
+    } catch (failure: Exception) {
+      if (failure is InterruptedException) Thread.currentThread().interrupt()
+      log(Log.WARN, "Superseded Themes icon cleanup failed", failure)
+      out.writeNoException()
+      out.writeInt(0)
+      out.writeString(formatFailure(failure))
     }
     return true
   }

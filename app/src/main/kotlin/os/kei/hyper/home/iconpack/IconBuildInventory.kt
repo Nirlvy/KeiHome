@@ -29,7 +29,8 @@ internal object IconBuildInventory {
         ":${BuiltinColorOsMappings.REVISION}" else ""
     is IconPackSource.Generated -> source.digest
   } + if (pack.format in setOf(IconPackFormat.MIUI_MTZ, IconPackFormat.MIUI_ICONS))
-    ":${NativeDefaultAliasCompletion.REVISION}:${TelegramChannelIcons.NATIVE_REVISION}" else ""
+    ":${NativeDefaultAliasCompletion.REVISION}:${TelegramChannelIcons.NATIVE_REVISION}" +
+      pack.nativeRenderRevision?.let { ":$it" }.orEmpty() else ""
 
   fun matchesSourceIdentity(
     built: String,

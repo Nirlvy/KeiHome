@@ -1,7 +1,9 @@
 package os.kei.hyper.home
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
@@ -24,7 +26,12 @@ class MainActivity : ComponentActivity() {
     // Match Shell's starting window until Compose installs the selected page theme.
     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(
       os.kei.hyper.home.data.MonetLaunchSurface.surfaceColor(palette, getColor(R.color.window_background))))
-    enableEdgeToEdge()
+    enableEdgeToEdge(
+      statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+      navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+    )
+    window.isStatusBarContrastEnforced = false
+    window.isNavigationBarContrastEnforced = false
     val setup = OnboardingPreferences.get(this)
     val releaseNotes = ReleaseNotesPreferences.get(this, setup.state.value == OnboardingPreferences.COMPLETE)
     setContent {

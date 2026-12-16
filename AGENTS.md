@@ -2,19 +2,13 @@
 
 ## Task workflow
 
-- Use the requested outcome and its acceptance criteria to guide the work.
-  Continue through exploration, implementation, and targeted verification within
-  the authorized scope. Make reversible choices when the evidence supports them
-  and disclose assumptions that affect the result. Stop to ask only when
-  blocked, missing critical input, facing a material scope change, or before
-  destructive/irreversible actions.
-- Check the current checkout, callers, and relevant runtime evidence before
-  relying on an earlier diagnosis. Keep edits focused on the requested scope
-  and preserve unrelated code, comments, and behavior. Use new feedback to update
-  the affected acceptance criteria and carry forward the rest of the agreed
-  scope.
-- Use the current branch and checkout for routine work. Create a new branch
-  or worktree when the user asks for one.
+- **Codex only:** Use GPT‑6.3 Astra Light (`gpt-6.3-astra`, `low`) for routine work unless the user selects otherwise. Raise effort on the same model when needed. For wider fixes, prove one affected journey before expanding; see [Codex guidance](CONTRIBUTING.md#codex-guidance).
+- Use the current branch and checkout unless the user requests another. Treat
+  the requested outcome and its checks as the finish line. Recheck live evidence
+  when it conflicts with an earlier diagnosis.
+- If a path is blocked, try a reversible alternative within scope and finish
+  unaffected work. Ask before materially changing the outcome or taking an
+  irreversible action.
 
 ## Project conventions
 
@@ -22,10 +16,6 @@
   ownership. Keep Android build conventions and typed build tasks in
   `build-logic/`, dependency versions in `gradle/libs.versions.toml`, and
   app-specific dependency declarations in `app/build.gradle.kts`.
-- Follow the normal entry point to the code that owns the behavior and check
-  its callers before editing. Reuse existing resolvers, renderers, and UI
-  components where their contracts fit. Preserve behavior existing callers
-  and saved settings depend on unless the task changes it.
 - Follow the shared icon resolver and rendering contracts across preview, custom
   selections, recommended mappings, original-icon preservation, fallback,
   publication, and runtime consumers. Trace a geometry or precedence issue to its
@@ -34,8 +24,6 @@
 - Use existing MIUIX Glass components and adaptive chrome for UI changes. Check
   shared layout and navigation changes in compact Phone and wide Pad windows.
   See the [MIUIX playbook](docs/miuix-os4-playbook.md) and [Pad layout guide](docs/pad-adaptive-ui.md).
-  Use supplied visual references to check layout and interactions. Keep UI
-  copy focused on actions, choices, and status the user needs.
 - Follow the [localization guide](docs/localization.md) for user-facing text.
   Preserve canonical source identities and third-party attribution.
 
@@ -46,15 +34,13 @@
   device prerequisites. Reuse existing tests and add focused regression
   coverage when the current suite would miss the failure.
 - For visual fixes, compare the reported state at real display size and try the
-  affected interaction. A startup or transition fix needs evidence during
-  motion as well as at the resting state. Recheck the affected state when a new
-  screenshot or recording reveals a problem.
-- Close with a self-contained account of the outcome, checks actually run,
-  and any blocker, skip, or unverified surface—readers should not need collapsed
-  intermediate updates to understand the result.
-  Build, installation, Java hot reload, native initialization, and visible
-  behavior each need their own evidence. Keep task-specific receipts with the
-  run artifacts and durable conclusions in `docs/`.
+  affected interaction against supplied references. A startup or transition fix
+  needs evidence during motion as well as at the resting state. Recheck the
+  affected state when a new screenshot or recording reveals a problem.
+- Report the outcome, checks actually run, and applicable gaps in the final
+  handoff. Build, installation, Java hot reload, native initialization, and
+  visible behavior each need their own evidence. Keep task-specific receipts
+  with the run artifacts and durable conclusions in `docs/`.
 - When asked for segmented commits, group by responsibility and preserve unrelated
   changes. Treat local commits, pushes, and publication as distinct operations.
 - When cleaning up after a merge, verify that the destination contains the

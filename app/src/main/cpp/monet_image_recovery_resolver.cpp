@@ -55,9 +55,20 @@ bool ImageCidCheck(const MonetSelectionImageView& v, uintptr_t pc) {
         Word(pc-8) == 0xf85ff004u && Word(pc-4) == 0xd34c7c84u &&
         Word(pc+4) == 0xeb11009fu && (Word(pc+8) & 0xff00001fu) == 0x54000000u;
 }
+bool PrefixMatches(uintptr_t pc, const Pattern& p) {
+    if (Word(pc) != p.prefix[0] || Word(pc + 4) != p.prefix[1]) return false;
+    uint32_t w2 = Word(pc + 8);
+    uint32_t w3 = Word(pc + 12);
+    if ((w2 & 0xffc003e0u) == 0x91400360u &&
+        (w3 & 0xffc003e0u) == (0xf9400000u | ((w2 & 31u) << 5))) {
+        w2 &= ~0x003ffc00u;
+        w3 &= ~0x003ffc00u;
+    }
+    return w2 == p.prefix[2] && w3 == p.prefix[3];
+}
 bool Matches(const MonetSelectionImageView& v, uintptr_t pc, const Pattern& p) {
     if (!Contains(v, pc, p.count * 4) || p.count > kMaxWords) return false;
-    for (size_t i = 0; i < 4; ++i) if (Word(pc+i*4) != p.prefix[i]) return false;
+    if (!PrefixMatches(pc, p)) return false;
     uint32_t normalized[kMaxWords];
     for (size_t i = 0; i < p.count; ++i) normalized[i] = Word(pc+i*4);
     for (size_t i = 0; i < p.count; ++i) {
@@ -97,6 +108,7 @@ bool Matches(const MonetSelectionImageView& v, uintptr_t pc, const Pattern& p) {
         if (p.role == kGuardedClone && i >= 2 && i+2 < p.count &&
             ImageCidCheck(v, pc+i*4)) normalized[i] = w & 0xffe0001fu;
     }
+    if (normalized[2] != p.prefix[2] || normalized[3] != p.prefix[3]) return false;
     uint8_t digest[32];
     if (p.tail_index != 65535u) {
         uintptr_t tail = 0;
@@ -106,6 +118,12 @@ bool Matches(const MonetSelectionImageView& v, uintptr_t pc, const Pattern& p) {
         MonetSha256(reinterpret_cast<const void*>(tail), 32, digest);
         if (memcmp(digest, p.tail_digest, 32)) return false;
         normalized[p.tail_index] &= 0xfc000000u;
+        for (size_t i = p.tail_index + 1u; i < p.count; ++i) {
+            uintptr_t other = 0;
+            if (Direct(v, pc+i*4u, 0x14000000u, &other) && other == tail) {
+                normalized[i] &= 0xfc000000u;
+            }
+        }
     }
     MonetSha256(normalized, p.count*4, digest);
     return memcmp(digest, p.digest, 32) == 0;
@@ -121,7 +139,7 @@ bool FindRoles(const MonetSelectionImageView& v, Match* out, unsigned* failed_ro
             if (!kEntryFilter.MayMatch(pc)) continue;
             uint32_t seen_roles = 0;
             for (const auto& p : kPatterns) {
-                if (memcmp(reinterpret_cast<const void*>(pc), p.prefix, sizeof(p.prefix))) continue;
+                if (!PrefixMatches(pc, p)) continue;
                 const uint32_t bit = 1u << p.role;
                 if ((seen_roles & bit) == 0u) {
                     seen_roles |= bit;

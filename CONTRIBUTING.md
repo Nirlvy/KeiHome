@@ -37,14 +37,36 @@ dependency resolution matches local builds.
 ## Codex guidance
 
 Keep project-wide requirements in [AGENTS.md](AGENTS.md) and recurring device
-workflows in the [device-validation skill](.agents/skills/keihome-device-validation/SKILL.md).
-For a task, describe the intended behavior and how it will be reviewed. Attach
-the affected screen and state when appearance matters. Give complex work clear
-completion criteria and room to investigate competing explanations.
+checks in the [device-validation skill](.agents/skills/keihome-device-validation/SKILL.md).
+Reusable engineering skills for DexKit (`dexkit-android-xposed`), libxposed API 102
+hot reload (`libxposed-api102-hotreload`), Android ARM64 native hooking
+(`android-arm64-native-hook`), and MIUIX OS4 Glass/snapshot workflows
+(`miuix-os4-adaptation`, `miuix-snapshot-migration`, `miuix-glass-mishka-reference`)
+are also maintained in [`.agents/skills/`](.agents/skills/) for forks and contributors.
+For a difficult Codex task, specify the outcome and the smallest proof that
+would falsify it. Start with the affected owner and a current receipt or
+reproducer; consult only the prior decisions that resolve a real ambiguity.
+When replacing overlapping paths, make one representative journey pass before
+widening the change. Do not redesign adjacent flows just to simplify a diff.
 
-Choose the model and reasoning effort for the task in the client. Sol suits
-routine work and Astra suits deeper cross-system investigation. Use Medium for
-a quick survey, High when tracing behavior across systems, and consider Extra
-High when multiple causes may interact. See the
-[GPT-6.2 release notes](https://openai.com/index/introducing-gpt-6-2-astra-sol/)
-and the [Codex prompting guide](https://learn.chatgpt.com/guides/prompting-gpt-6-2-astra).
+For example, for an icon-pack fallback regression, start with the same exact
+pack, affected entry, and expected mapping. Prove the owning resolver behavior
+with a focused check, then distinguish preview, publication, and actual visible
+application on the authorized target. For a shared Phone/Pad interaction,
+capture the affected state or transition on both applicable windows. Match
+visuals against the intended behavior rather than counting screenshots.
+
+Use Persistent only when the user selects it for bounded multi-stage work with
+a repeatable gate and a stop boundary (blocked required fixture, device, or
+authorization; or the agreed investigation budget). An ordinary fix needs no
+special mode. With authorized delegation, assign non-overlapping paths, the
+check and expected return artifact; keep the parent as owner of shared device,
+Gradle, application, and final verification. Vanora stays an explicitly invoked
+draft worker in KeiHome, not a device or publishing route.
+
+When revising agent guidance, change one broad rule at a time and compare the
+same inputs, tools, model, effort, and acceptance rubric. Use a positive
+mapping and a meaningful fallback case; a source-only comparison is not a
+device pass. See the [official migration guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra),
+[Gabriel's simplification example](https://x.com/gabriel1/status/2130749150522114306),
+and [Codez's practical workflow](https://x.com/0xcodez/status/2131667061084446925).

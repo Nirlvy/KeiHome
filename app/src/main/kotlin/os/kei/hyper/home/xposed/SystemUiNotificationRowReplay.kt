@@ -13,11 +13,29 @@ internal class SystemUiNotificationRowReplay(
   private val rebind: Method,
   private val currentUser: Int,
   private val ready: () -> Boolean,
+  private val onReattached: () -> Unit = {},
 ) {
   private class Row(view: View) {
     val view = WeakReference(view)
     var pending = true
     var rebinding = false
+    var awaitingAttach = false
+  }
+
+  // Detached rows are common while the shade is hidden. Requeue once they become
+  // visible, even when all cache loads have finished and no notification is reposted.
+  private val listener = object : View.OnAttachStateChangeListener {
+    override fun onViewAttachedToWindow(v: View) {
+      v.removeOnAttachStateChangeListener(this)
+      val pending = synchronized(lock) {
+        val row = rows.firstOrNull { it.view.get() === v }
+        row?.awaitingAttach = false
+        !stopped && row?.pending == true
+      }
+      if (pending) onReattached()
+    }
+
+    override fun onViewDetachedFromWindow(v: View) = Unit
   }
 
   private val lock = Any()
@@ -37,16 +55,17 @@ internal class SystemUiNotificationRowReplay(
     val existing = rows.firstOrNull { it.view.get() === view }
     if (notification.uid < 0 || notification.uid / 100000 != currentUser ||
       notification.user != UserHandle.getUserHandleForUid(notification.uid)) {
-      rows.removeAll { it === existing }
+      if (existing != null) {
+        view.removeOnAttachStateChangeListener(listener)
+        rows.remove(existing)
+      }
       return@synchronized false
     }
-    if (existing != null) {
-      if (existing.rebinding) return@synchronized false
-      return@synchronized false
-    }
+    if (existing != null) return@synchronized false
     if (rows.size >= 64) {
       val detached = rows.indexOfFirst { !it.rebinding && it.view.get()?.isAttachedToWindow == false }
-      if (detached >= 0) rows.removeAt(detached) else return@synchronized false
+      if (detached < 0) return@synchronized false
+      rows.removeAt(detached).view.get()?.removeOnAttachStateChangeListener(listener)
     }
     rows.add(Row(view))
     true
@@ -64,7 +83,17 @@ internal class SystemUiNotificationRowReplay(
         if (stopped) return count
         if (!entry.pending || entry.rebinding) return@synchronized null
         val view = entry.view.get() ?: return@synchronized null
-        if (!view.isAttachedToWindow) return@synchronized null
+        if (!view.isAttachedToWindow) {
+          if (!entry.awaitingAttach) {
+            view.addOnAttachStateChangeListener(listener)
+            entry.awaitingAttach = true
+          }
+          return@synchronized null
+        }
+        if (entry.awaitingAttach) {
+          view.removeOnAttachStateChangeListener(listener)
+          entry.awaitingAttach = false
+        }
         entry.pending = false
         entry.rebinding = true
         view
@@ -72,12 +101,10 @@ internal class SystemUiNotificationRowReplay(
       try {
         rebind.invoke(row)
       } catch (error: InvocationTargetException) {
-        synchronized(lock) {
-          entry.rebinding = false
-        }
         throw error.targetException
+      } finally {
+        synchronized(lock) { entry.rebinding = false }
       }
-      synchronized(lock) { entry.rebinding = false }
       count++
     }
     return count
@@ -91,6 +118,7 @@ internal class SystemUiNotificationRowReplay(
 
   fun clear() = synchronized(lock) {
     stopped = true
+    rows.forEach { it.view.get()?.removeOnAttachStateChangeListener(listener) }
     rows.clear()
   }
 

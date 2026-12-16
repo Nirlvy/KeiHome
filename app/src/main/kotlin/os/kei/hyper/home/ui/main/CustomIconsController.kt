@@ -9,6 +9,7 @@ import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,7 @@ internal data class CustomIconsState(
   val busy: Boolean = false,
   val failed: Boolean = false,
   val saved: Long = 0,
+  val removed: Long = 0,
   val ready: Boolean = false,
   val showHidden: Boolean = false,
 )
@@ -179,6 +181,38 @@ internal class CustomIconsController(
     }
   }
 
+  suspend fun editAdaptive(
+    target: os.kei.hyper.home.data.InstalledIconCapability,
+    expected: CustomIconSelection?, title: String, edit: os.kei.hyper.home.iconpack.AdaptiveEdit?,
+    preview: os.kei.hyper.home.data.AppIconPreviews?,
+  ): Boolean {
+    if (!target.personalProfile || !target.hasLauncher || !state.value.ready || !mutationLock.tryLock()) return false
+    mutableState.update { it.copy(busy = true, failed = false) }
+    // Run on ViewModel scope so dismissing the detail sheet or rotating cannot abort an initiated save.
+    val commitJob = scope.async {
+      try {
+        val resources = withContext(Dispatchers.Default) {
+          edit?.let { os.kei.hyper.home.iconpack.adaptiveEditResources(
+            requireNotNull(preview?.light), requireNotNull(preview?.dark)) }
+        }
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+          CustomIconStore.editAdaptive(app, target.packageName, target.label, title, expected, edit, resources)
+        }
+        true
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        android.util.Log.w("KeiHomeCustomIcons", "Adaptive edit failed", e)
+        false
+      } finally {
+        mutableState.update { it.copy(busy = false) }
+        mutationLock.unlock()
+        wakeUp.trySend(Unit)
+      }
+    }
+    return commitJob.await()
+  }
+
   fun remove(packageName: String, preserveOriginal: Boolean = false) {
     if (!state.value.ready || !mutationLock.tryLock()) return
     mutableState.update { it.copy(busy = true, failed = false) }
@@ -188,7 +222,7 @@ internal class CustomIconsController(
         withContext(kotlinx.coroutines.NonCancellable) {
           withContext(Dispatchers.IO) { CustomIconStore.remove(app, packageName) }
           if (preserveOriginal) onOriginalPreserved(packageName)
-          mutableState.update { it.copy(busy = false) }
+          mutableState.update { it.copy(busy = false, removed = it.removed + 1) }
         }
       } catch (cancelled: CancellationException) {
         mutableState.update { it.copy(busy = false) }

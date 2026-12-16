@@ -144,12 +144,20 @@ internal class SplashBackgroundRuntime(
       val adapted = SplashBackgroundDrawable.adapt(drawable, night, style.get())
       if (adapted === drawable) result else Pair(result.first, adapted)
     })
-    xposed.deoptimize(make)
-    xposed.deoptimize(estimate)
+    val makeDeoptimized = xposed.deoptimize(make)
+    val estimateDeoptimized = xposed.deoptimize(estimate)
+    if (!makeDeoptimized || !estimateDeoptimized) {
+      xposed.log(
+        Log.WARN,
+        TAG,
+        "Native Shell splash caller deoptimization incomplete: make=$makeDeoptimized estimate=$estimateDeoptimized",
+      )
+    }
     xposed.log(
       Log.INFO,
       TAG,
-      "Native Shell splash background profile ready; enabled=${enabled.get()} style=${style.get().storageValue}",
+      "Native Shell splash background profile ready; enabled=${enabled.get()} style=${style.get().storageValue} " +
+        "deoptimized=${(if (makeDeoptimized) 1 else 0) + (if (estimateDeoptimized) 1 else 0)}/2",
     )
   }
 

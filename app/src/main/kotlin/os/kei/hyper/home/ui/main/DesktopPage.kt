@@ -132,7 +132,7 @@ internal fun DesktopStatusCard(model: HomeViewModel, section: DesktopSection) {
       DesktopFeature.DOCK_MATERIAL -> glass.pending ?: glass.saved
       DesktopFeature.DOCK_STYLE -> dock.pending ?: dock.saved
       DesktopFeature.SEARCH_MATERIAL -> searchChoice
-      DesktopFeature.LABELS -> labels.pending ?: labels.saved
+      DesktopFeature.LABELS -> (labels.pending ?: labels.saved) to (labels.pendingOptions ?: labels.options)
       else -> null
     }
     raw.copy(status = rememberDesktopOperationStatus(

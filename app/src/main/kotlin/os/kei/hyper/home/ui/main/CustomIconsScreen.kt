@@ -156,6 +156,14 @@ internal fun CustomIconsScreen(model: HomeViewModel, onBack: () -> Unit, onNavig
     isBackEnabled = !root,
     onBackCompleted = ::back,
   )
+  var lastChange by remember { mutableLongStateOf(state.saved + state.removed) }
+  LaunchedEffect(state.saved, state.removed) {
+    val revision = state.saved + state.removed
+    if (revision > lastChange) {
+      android.widget.Toast.makeText(context, R.string.custom_icons_reapply, android.widget.Toast.LENGTH_LONG).show()
+    }
+    lastChange = revision
+  }
   var lastHandledSaved by rememberSaveable { mutableLongStateOf(state.saved) }
   LaunchedEffect(state.saved) {
     if (state.saved > lastHandledSaved) {

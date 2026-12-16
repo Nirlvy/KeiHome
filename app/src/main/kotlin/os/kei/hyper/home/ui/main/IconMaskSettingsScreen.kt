@@ -796,15 +796,17 @@ private fun packHasLegacyTransforms(pack: IconPackDescriptor): Boolean {
   if (pack.format != IconPackFormat.MIUI_MTZ && pack.format != IconPackFormat.MIUI_ICONS) return false
   return try {
     when (val source = pack.source) {
-      is IconPackSource.Builtin -> NativeIconShapeConfig.hasLegacyStyle(source.record.paths.asSequence())
+      is IconPackSource.Builtin -> NativeIconShapeConfig.usesLegacyStyle(
+        source.record.paths, if (NativeIconShapeConfig.PATH in source.record.paths)
+          source.record.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES) else null)
       is IconPackSource.Generated -> ZipFile(source.file).use { zip ->
-        NativeIconShapeConfig.hasLegacyStyle(zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name })
+        NativeIconShapeConfig.source(zip).legacy
       }
       is IconPackSource.Imported -> {
         val file = if (pack.format == IconPackFormat.MIUI_MTZ) source.record.iconsFile else source.record.originalFile
         file?.takeIf { it.isFile }?.let {
           ZipFile(it).use { zip ->
-            NativeIconShapeConfig.hasLegacyStyle(zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name })
+            NativeIconShapeConfig.source(zip).legacy
           }
         } ?: false
       }

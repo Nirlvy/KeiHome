@@ -10,6 +10,7 @@ import os.kei.hyper.home.data.IconCapabilityStatus
 import os.kei.hyper.home.data.InstalledIconCapability
 import os.kei.hyper.home.data.SystemIconFallback
 import os.kei.hyper.home.iconpack.CustomIconSelection
+import os.kei.hyper.home.iconpack.CustomIconSnapshot
 import os.kei.hyper.home.iconpack.ExtraIcon
 import os.kei.hyper.home.iconpack.IconGenerationManifest
 import os.kei.hyper.home.iconpack.IconMappingRule
@@ -22,6 +23,101 @@ import os.kei.hyper.home.iconpack.StoredIconPack
 import os.kei.hyper.home.iconpack.SystemIconFallbackManifest
 
 class AppIconProvenanceTest {
+  @Test fun autoRefreshRequiresTheNewAppliedArchiveAndTheExactEditReceipt() {
+    val pkg = "os.test.a"
+    val item = CustomIconSelection(pkg, "A", os.kei.hyper.home.iconpack.AdaptiveEdit.SOURCE,
+      "Original", "CIRCLE:79", "choice", "a".repeat(64), 42)
+    val refresh = AppliedEditRefresh(item, 0, "before")
+    val result = os.kei.hyper.home.status.NativeIconImportReport("request", 0, "source", "IMPORTED", "local")
+    val digests = mapOf(pkg to item.digest)
+    val current = browserSource(listOf(pkg), generation = IconGenerationManifest(customIconIdentity = CustomIconSnapshot.identityFor(digests)))
+      .copy(mappingProvenancePresent = true, customDigests = digests,
+        customAppliedNames = setOf(pkg), shapedNames = setOf(pkg))
+    fun matches(target: AppliedEditRefresh = refresh, source: IconBrowserSource? = current,
+      receipt: os.kei.hyper.home.status.NativeIconImportReport? = result) =
+      target.matches("request", receipt, 0, "local", "rev", source)
+    assertTrue(matches())
+    assertFalse(matches(refresh.copy(previousRevision = "rev")))
+    assertFalse(matches(refresh.copy(serial = -1)))
+    assertFalse(matches(refresh.copy(selection = item.copy(sourceId = "other"))))
+    assertFalse(matches(source = null))
+    assertFalse(matches(source = current.copy(shapedNames = emptySet())))
+    assertFalse(matches(source = current.copy(entries = emptyMap())))
+    assertFalse(matches(source = current.copy(nativeNames = emptySet())))
+    assertFalse(matches(source = current.copy(mappingProvenancePresent = false)))
+    assertFalse(matches(source = current.copy(generation = null)))
+    val generation = requireNotNull(current.generation)
+    assertFalse(matches(source = current.copy(generation = generation.copy(customIconIdentity = null))))
+    val multiple = digests + ("os.test.b" to "b".repeat(64))
+    val withSecond = current.copy(generation = generation.copy(customIconIdentity = CustomIconSnapshot.identityFor(multiple)))
+    assertFalse(matches(source = withSecond))
+    assertFalse(matches(source = current.copy(customDigests = multiple)))
+    assertTrue(matches(source = withSecond.copy(customDigests = multiple)))
+    assertFalse(matches(source = current.copy(generation = generation.copy(preservedIconPackages = setOf(pkg)))))
+    assertTrue(matches(source = current.copy(nativeNames = setOf(pkg),
+      generation = generation.copy(preservedIconPackages = setOf("os.test.b")))))
+    assertFalse(matches(source = current.copy(revision = "other")))
+    assertFalse(matches(source = current.copy(customDigests = mapOf(pkg to "c".repeat(64)))))
+    assertFalse(matches(source = current.copy(customAppliedNames = emptySet())))
+    assertFalse(matches(receipt = result.copy(convertedReady = false)))
+    assertFalse(matches(source = current.copy(invalidCustomDigests = true)))
+    assertFalse(withSecond.confirmsEdit(item, null))
+    val alias = "$pkg.Launcher"
+    val target = refresh.copy(component = ".Launcher")
+    val aliasSource = current.copy(entries = current.entries + (alias to IconPackEntry(alias, nativeName = alias)))
+    assertTrue(matches(target, current))
+    assertFalse(matches(target, aliasSource))
+    val app = capability(pkg).copy(componentName = ".Launcher")
+    fun origin(source: IconBrowserSource) = resolveAppIconProvenance(currentIconBrowserRow(app, source), source, item).origin
+    assertEquals(IconOriginKind.PACK_REDRAWN, origin(aliasSource))
+    val both = aliasSource.copy(customAppliedNames = setOf(pkg, alias), shapedNames = setOf(pkg, alias))
+    assertTrue(matches(target, both))
+    assertEquals(IconOriginKind.CUSTOM_ICON, origin(both))
+    val stock = both.copy(nativeNames = setOf(pkg))
+    assertFalse(matches(target, stock))
+    assertEquals(IconOriginKind.APK_ORIGINAL, origin(stock))
+    assertFalse(matches(receipt = null))
+    assertFalse(matches(receipt = result.copy(token = "unrelated")))
+    assertFalse(matches(receipt = result.copy(status = "UNCERTAIN")))
+    assertTrue(matches(receipt = result.copy(status = "ALREADY_IMPORTED")))
+    assertFalse(matches(receipt = result.copy(userId = 10)))
+    assertFalse(matches(receipt = result.copy(localId = "another")))
+    val emptyState = os.kei.hyper.home.status.IconImportLocalState(emptyMap(), emptyMap(), null, null, null, emptySet())
+    assertFalse(refresh.terminated("request", emptyState))
+    assertTrue(refresh.terminated("request", emptyState.copy(abandoned = setOf("request"))))
+    assertTrue(refresh.terminated("request", emptyState.copy(pendingToken = "other", pendingSource = "src")))
+    assertTrue(refresh.terminated("request", emptyState.copy(result = result.copy(status = "FAILED", localId = null))))
+    assertTrue(refresh.terminated("request", emptyState.copy(result = result.copy(convertedReady = false))))
+    assertFalse(refresh.terminated("request", emptyState.copy(result = result.copy(status = "IMPORTING", localId = null))))
+    assertTrue(refresh.imported("request", emptyState.copy(result = result), 0))
+    assertFalse(refresh.imported("request", emptyState.copy(pendingToken = "request", pendingSource = "src", result = result), 0))
+  }
+
+  @Test fun refreshFeedbackBelongsToOneProfileAndRevision() {
+    val receipt = HomeViewModel.EditReceipt(10, "choice", "rev", 1)
+    assertEquals(1, receipt.resultFor(10, "choice", "rev"))
+    assertNull(receipt.resultFor(0, "choice", "rev"))
+    assertNull(receipt.resultFor(10, "previous", "rev"))
+    assertNull(receipt.resultFor(10, "choice", "other"))
+  }
+
+  @Test fun localChangesDoNotRelabelAnUnrelatedPublishedChoice() {
+    val a = CustomIconSelection("os.test.a", "A", "id", "source", "art", "token", "a".repeat(64), 42)
+    val b = a.copy(packageName = "os.test.b", digest = "b".repeat(64))
+    val choices = listOf(a, b)
+    val snapshot = CustomIconSnapshot(choices, emptyMap())
+    val edited = listOf(a, b.copy(digest = "c".repeat(64)))
+    val digests = choices.associate { it.packageName to it.digest }
+    val legacy = browserSource(digests.keys.toList(), generation = IconGenerationManifest(customIconIdentity = snapshot.identity))
+    val source = legacy.copy(customDigests = digests)
+    assertEquals(mapOf(a.packageName to a), verifiedCustomSelections(source, edited))
+    assertTrue(verifiedCustomSelections(source.copy(customDigests = digests - b.packageName), choices).isEmpty())
+    assertTrue(verifiedCustomSelections(legacy.copy(invalidCustomDigests = true), choices).isEmpty())
+    assertTrue(verifiedCustomSelections(legacy, edited).isEmpty())
+    assertTrue(verifiedCustomSelections(null, choices).isEmpty())
+    assertEquals(2, verifiedCustomSelections(legacy, choices).size)
+  }
+
   private fun capability(pkg: String, fallbackRecommended: Boolean = false) = InstalledIconCapability(
     label = pkg,
     packageName = pkg,
@@ -338,6 +434,13 @@ class AppIconProvenanceTest {
 
     val appliedSelection = customSelection.copy(packageName = appliedCustomPkg, appLabel = "Applied")
     val appliedRow = currentIconBrowserRow(capability(appliedCustomPkg), source)
+    // A later edit can invalidate the whole local snapshot. Keep the published origin,
+    // but never invent a pack title or attribute it to the current local choice.
+    val publishedOnly = resolveAppIconProvenance(appliedRow, source)
+    assertEquals(IconOriginKind.CUSTOM_ICON, publishedOnly.origin)
+    assertNull(publishedOnly.customSelection)
+    assertEquals(IconOriginKind.PACK_REDRAWN,
+      resolveAppIconProvenance(appliedRow, source.copy(mappingProvenancePresent = false)).origin)
     assertEquals(IconOriginKind.CUSTOM_ICON,
       resolveAppIconProvenance(appliedRow, source, customSelection = appliedSelection).origin)
   }

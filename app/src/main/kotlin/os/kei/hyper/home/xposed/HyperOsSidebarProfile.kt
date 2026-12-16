@@ -89,10 +89,10 @@ internal data class HyperOsSidebarProfile(
 
     @OptIn(DexKitExperimentalApi::class)
     private fun discover(context: Context, loader: ClassLoader, source: String): HyperOsSidebarProfile {
-      return SystemUiMaterialDexKit.open(context.applicationInfo.sourceDir, context.cacheDir).use { dex ->
+      return SystemUiMaterialDexKit.open(context.applicationInfo.sourceDir, context.codeCacheDir).use { dex ->
         dex.setThreadNum(1)
         val seeds = dex.findMethod {
-          matcher { returnType = "void"; usingStrings("pkg_icon://", "pkg_icon_xspace://") }
+          matcher { returnType = "void"; usingEqStrings("pkg_icon://", "pkg_icon_xspace://") }
         }
         check(seeds.size <= 128) { "Sidebar binder candidate budget exceeded" }
         val grid = seeds.filter { method ->
@@ -131,13 +131,12 @@ internal data class HyperOsSidebarProfile(
             .map { it.className }.distinct().singleRole("native image loader")
         }.distinct()
         val nativeOwner = nativeOwners.singleRole("shared native image loader")
-        val cancelCandidates = dex.findMethod {
-          matcher { declaredClass = requestOwner; returnType = "void"; paramTypes(IMAGE) }
-        }.filter { candidate ->
-          Modifier.isStatic(candidate.modifiers) && candidate.invokes.any {
-            it.className == nativeOwner && it.returnTypeName == "void" &&
-              it.paramTypeNames == listOf(IMAGE)
-          }
+        val cancelCandidates = dex.getClassData(requestOwner)?.methods.orEmpty().filter { candidate ->
+          candidate.returnTypeName == "void" && candidate.paramTypeNames == listOf(IMAGE) &&
+            Modifier.isStatic(candidate.modifiers) && candidate.invokes.any {
+              it.className == nativeOwner && it.returnTypeName == "void" &&
+                it.paramTypeNames == listOf(IMAGE)
+            }
         }
         check(cancelCandidates.size <= 1) { "Ambiguous sidebar cancellation" }
 
@@ -230,9 +229,9 @@ internal data class HyperOsSidebarProfile(
           record(native)
           record(cancel, calls = listOf(native))
         }
-        val fields = listOf(railModel.getFieldInstance(loader), pkg.getFieldInstance(loader),
-          uid.getFieldInstance(loader), image.getFieldInstance(loader), holderRoot,
-          gridImage.getFieldInstance(loader))
+        val fields = listOf(railModel.reflectField(loader), pkg.reflectField(loader),
+          uid.reflectField(loader), image.reflectField(loader), holderRoot,
+          gridImage.reflectField(loader))
         val proof = JSONObject()
           .put("schema", HyperOsSidebarProfileCache.SCHEMA).put("source", source)
           .put("grid", grid.descriptor).put("rail", railBind.descriptor)
@@ -263,7 +262,7 @@ internal data class HyperOsSidebarProfile(
         paramTypeNames.take(2) == listOf(STRING, IMAGE)
 
     private fun MethodData.reflect(loader: ClassLoader): Method =
-      getMethodInstance(loader).apply { isAccessible = true }
+      reflectMethod(loader, accessible = true)
 
     private fun Field.accessible(): Field = apply { isAccessible = true }
 
@@ -375,7 +374,7 @@ internal object HyperOsSidebarProfileCache {
     val nodes = (0 until methodData.length()).map { index ->
       val data = methodData.getJSONObject(index)
       val descriptor = data.getString("d")
-      val method = DexMethod(descriptor).getMethodInstance(loader)
+      val method = DexMethod(descriptor).reflectMethod(loader)
       check(DexMethod(method).toString() == descriptor && method.modifiers == data.getInt("m"))
       descriptor to Node(method.apply { isAccessible = true },
         data.getJSONArray("c").strings(16), data.getJSONArray("r").strings(5),
@@ -386,7 +385,7 @@ internal object HyperOsSidebarProfileCache {
     val fields = (0 until fieldData.length()).map { index ->
       val data = fieldData.getJSONObject(index)
       val descriptor = data.getString("d")
-      val field = DexField(descriptor).getFieldInstance(loader)
+      val field = DexField(descriptor).reflectField(loader)
       check(DexField(field).toString() == descriptor && field.modifiers == data.getInt("m"))
       check(!Modifier.isStatic(field.modifiers))
       descriptor to field.apply { isAccessible = true }

@@ -38,6 +38,7 @@ internal class SplashIconFallbackRuntime(
     var iconSize: Int = 0,
   )
   private val current = ThreadLocal<Request>()
+  private val reflection = XposedReflectionCache()
   private val sequence = AtomicInteger()
   private val artwork = SplashIconArtwork(maintenance, sharedStore = sharedStore)
 
@@ -103,7 +104,9 @@ internal class SplashIconFallbackRuntime(
       val create = builder.getDeclaredMethod("createIconDrawable", Drawable::class.java,
         Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
       require(create.returnType == Void.TYPE)
-      xposed.deoptimize(build)
+      check(xposed.deoptimize(build)) {
+        "Failed to deoptimize ${build.declaringClass.simpleName}.${build.name}"
+      }
       replace(create, "$PREFIX.completedIcon", XposedInterface.Hooker { chain ->
         val request = current.get()
         // This synchronous call is already covered by the enclosing build's lifecycle lease.
@@ -234,7 +237,7 @@ internal class SplashIconFallbackRuntime(
           guard.run(Unit) {
             // Bound diagnostics in a long-running SystemUI session.
             if (diagnostics) {
-              val iconView = result?.javaClass?.getMethod("getIconView")?.invoke(result)
+              val iconView = result?.let { reflection.publicMethod(it.javaClass, "getIconView").invoke(it) }
               val finished = SystemClock.elapsedRealtimeNanos()
               xposed.log(Log.INFO, TAG, "$detail iconView=${iconView?.javaClass?.simpleName} " +
                 "prepareUs=${(prepared - started) / 1000} buildUs=${(finished - prepared) / 1000}")

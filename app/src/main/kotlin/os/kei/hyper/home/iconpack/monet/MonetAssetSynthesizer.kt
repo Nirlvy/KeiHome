@@ -38,6 +38,7 @@ internal class MonetAssetSynthesizer(
     val nightLayerInput: LayerInput?,
     val isShieldedOriginal: Boolean,
     val officialTarget: IconPackComponent?,
+    val preserveAuthoredShape: Boolean = false,
   )
 
   data class SynthesizedIcon(
@@ -124,7 +125,7 @@ internal class MonetAssetSynthesizer(
       }
     }
 
-    val maskAlpha = paddingCoverage(size)
+    val maskAlpha = if (item.preserveAuthoredShape) null else paddingCoverage(size)
     val plateBundle by lazy { buildPlate(pixels, size, maskAlpha) }
     val officialMask = if (item.isShieldedOriginal && context != null && item.officialTarget != null) {
       OriginalAppIcons.renderMonochromeMask(context, item.officialTarget, size, dark = false, check = check)

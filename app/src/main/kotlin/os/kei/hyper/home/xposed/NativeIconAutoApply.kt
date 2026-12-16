@@ -23,6 +23,7 @@ internal class NativeIconAutoApply(private val apply: Method, private val remove
     @Volatile var finishTask: Runnable? = null
   }
 
+  private val reflection = XposedReflectionCache()
   private val mainHandler = Handler(Looper.getMainLooper())
   private val activeLock = Any()
   private val active = mutableListOf<ActiveObserver>()
@@ -30,7 +31,7 @@ internal class NativeIconAutoApply(private val apply: Method, private val remove
   fun resourceReady(activity: Activity, resource: Any, code: String) {
     val token = activity.intent.getStringExtra(EXTRA) ?: return
     if (code != "icons" || activity.isFinishing || activity.isDestroyed) return
-    val id = resource.javaClass.getMethod("getLocalId").invoke(resource) as? String ?: return
+    val id = reflection.publicMethod(resource.javaClass, "getLocalId").invoke(resource) as? String ?: return
     val store = activity.getSharedPreferences(STORE, Context.MODE_PRIVATE)
     val ticketValid = synchronized(ticketLock) {
       validAutoApplyTicket(token, id, store.getString("token", null), store.getString("local", null),
@@ -67,7 +68,7 @@ internal class NativeIconAutoApply(private val apply: Method, private val remove
         else -> {
           if (method.name == change) {
             val status = args?.firstOrNull()
-            if (status != null && status.javaClass.getField("status").getInt(status) == 98 &&
+            if (status != null && reflection.publicField(status.javaClass, "status").getInt(status) == 98 &&
               entry.finishScheduled.compareAndSet(false, true)) {
               val owner = activityRef.get()
               if (owner == null || owner.isFinishing || owner.isDestroyed) {

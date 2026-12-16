@@ -104,6 +104,12 @@ bool BuildVerifiedDartImage(void*, VerifiedDartImage* out, bool compute_sha256) 
     out->valid = true;
     return true;
 }
+TransitionBlurSites ResolveTransitionBlur(const Arm64DartEntryIndex&) { return {}; }
+void InstallTransitionBlur(const IconHighlightImage&, TransitionBlurSites) {}
+MamlIconUpdate ResolveMamlIconUpdate(const Arm64DartEntryIndex&) { return {}; }
+void InstallMamlIconUpdate(const IconHighlightImage&, MamlIconUpdate) {}
+CarouselIdleSites ResolveCarouselIdle(const Arm64DartEntryIndex&) { return {}; }
+void InstallCarouselIdle(const IconHighlightImage&, CarouselIdleSites) {}
 bool ResolveSmallFolderMaterial(const Arm64DartEntryIndex&, SmallFolderMaterial*) { return false; }
 bool InstallSmallFolderMaterial(const IconHighlightImage&, const SmallFolderMaterial&) { return false; }
 bool InstallIconHighlightForVerifiedImage(const VerifiedDartImage&) {
@@ -118,7 +124,7 @@ bool ResolveLauncherLabelState(const IconHighlightImage&, LauncherLabelProfile*,
     return false;
 }
 bool ResolveDockGlassRefresh(const IconHighlightImage&, const LauncherLabelProfile&,
-        DockGlassRefreshProfile*, const char** why) {
+        DockGlassRefreshProfile*, const char** why, const Arm64DartEntryIndex*) {
     if (why) *why = "stubbed in readiness test";
     return false;
 }

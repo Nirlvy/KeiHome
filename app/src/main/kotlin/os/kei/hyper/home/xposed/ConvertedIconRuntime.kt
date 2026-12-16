@@ -152,6 +152,73 @@ internal class ConvertedIconRuntime(
 
   fun hasAppearanceVariants(): Boolean = appearanceVariants.get().isNotEmpty()
 
+  /**
+   * Prunes stale converted-icon DRM registrations and orphaned appearance variant entries after
+   * Themes removes superseded icon packs. Strictly preserves every [protectedLocalIds] entry and
+   * whatever archive (or fixed-appearance copy) is currently active at [activeIconsPath].
+   */
+  fun pruneStaleRegistrations(
+    deletedLocalIds: Set<String>,
+    existingLocalIds: Set<String>,
+    protectedLocalIds: Set<String>,
+    activeIconsPath: String = ACTIVE_ICONS,
+  ): Int {
+    if (!gate.enter()) return 0
+    try {
+      val activeFile = File(activeIconsPath)
+      val activeSha256 = try {
+        if (activeFile.canonicalPath == File(activeIconsPath).canonicalPath &&
+          activeFile.isFile &&
+          activeFile.length() in 1..ConvertedIconArchive.MAX_BYTES
+        ) {
+          hashIcons(activeFile)
+        } else null
+      } catch (failure: Exception) {
+        if (failure is InterruptedException) Thread.currentThread().interrupt()
+        null
+      }
+      synchronized(registrationLock) {
+        val current = registrations.get()
+        val currentVariants = appearanceVariants.get()
+        val protectedPrimaries = buildSet {
+          if (activeSha256 != null) {
+            add(activeSha256)
+            for (variant in currentVariants) {
+              if (activeSha256 == variant.primary || activeSha256 == variant.light || activeSha256 == variant.dark) {
+                add(variant.primary)
+              }
+            }
+          }
+        }
+        val kept = LinkedHashMap<String, ConvertedIconValidationRegistration>(current.size)
+        for ((token, reg) in current) {
+          val isProtected = reg.localId in protectedLocalIds || reg.proof.icons.sha256 in protectedPrimaries
+          val isDeleted = reg.localId in deletedLocalIds
+          val isOrphan = existingLocalIds.isNotEmpty() && reg.localId !in existingLocalIds
+          if (isProtected || (!isDeleted && !isOrphan)) {
+            kept[token] = reg
+          }
+        }
+        val removed = current.size - kept.size
+        if (removed > 0) {
+          storage.write(kept.values)
+          registrations.set(kept)
+        }
+        val keptPrimaries = kept.values.mapTo(HashSet()) { it.proof.icons.sha256 }
+        val keptVariants = currentVariants.filter { variant ->
+          variant.primary in keptPrimaries || variant.primary in protectedPrimaries
+        }
+        if (keptVariants.size != currentVariants.size) {
+          appearanceStorage.write(keptVariants)
+          appearanceVariants.set(keptVariants)
+        }
+        return removed
+      }
+    } finally {
+      gate.leave()
+    }
+  }
+
   internal fun loadAppearanceVariants() = synchronized(registrationLock) {
     val loaded = try {
       appearanceStorage.read().onEach { it.validate() }.takeLast(MAX_APPEARANCE_VARIANTS)

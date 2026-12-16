@@ -45,6 +45,7 @@ import os.kei.hyper.home.iconpack.IconPackScanResult
 import os.kei.hyper.home.iconpack.IconPackSource
 import os.kei.hyper.home.iconpack.effectiveDarkIconDimming
 import os.kei.hyper.home.iconpack.effectiveStaticAppearanceEnabled
+import os.kei.hyper.home.iconpack.resolvePackIncludePalette
 import os.kei.hyper.home.iconpack.resolvedPackAppearance
 import os.kei.hyper.home.iconpack.apple.AppleIconRepository
 import os.kei.hyper.home.iconpack.resolveBuiltinIconPack
@@ -81,6 +82,7 @@ internal class NativePackImportCoordinator(
   ) -> String,
   private val disableMonetForNonMonetColorOs: () -> Unit,
   private val onRefreshAppliedIconTheme: () -> Unit = {},
+  private val onEditPrepared: (AppliedEditRefresh?, String) -> Unit = { _, _ -> },
 ) {
   private data class NativeReceiptVisibility(val observers: Int = 0, val generation: Long = 0)
   private data class ForegroundResumeState(val active: Boolean = false, val epoch: Long = 0L)
@@ -371,13 +373,14 @@ internal class NativePackImportCoordinator(
     original: IconPackDescriptor,
     includePalette: Boolean = true,
     appearanceOverride: IconPackAppearance? = null,
+    editRefresh: AppliedEditRefresh? = null,
   ) {
     if (_iconPacks.value.removing != null || _iconPacks.value.importing || _iconPacks.value.preparing) return
     if (original.source is IconPackSource.Generated) {
       if (_iconPacks.value.nativeImporting != null) return
       applePacks().generate(
         onReady = { fresh ->
-          importPreparedIconPack(fresh, includePalette, appearanceOverride, afterAppleGeneration = true)
+          importPreparedIconPack(fresh, includePalette, appearanceOverride, afterAppleGeneration = true, editRefresh = editRefresh)
         },
         onFailure = { error ->
           val selected = preferences.state.value
@@ -401,7 +404,7 @@ internal class NativePackImportCoordinator(
       )
       return
     }
-    importPreparedIconPack(original, includePalette, appearanceOverride)
+    importPreparedIconPack(original, includePalette, appearanceOverride, editRefresh = editRefresh)
   }
 
   private fun importPreparedIconPack(
@@ -409,6 +412,7 @@ internal class NativePackImportCoordinator(
     includePalette: Boolean,
     appearanceOverride: IconPackAppearance?,
     afterAppleGeneration: Boolean = false,
+    editRefresh: AppliedEditRefresh? = null,
   ) {
     if (_iconPacks.value.nativeImporting != null) return
     val service = FrameworkConnection.service.value ?: run {
@@ -423,6 +427,7 @@ internal class NativePackImportCoordinator(
       return
     }
     val generation = ++nativeImportGeneration
+    onEditPrepared(null, "")
     val selected = preferences.state.value
     val appearance = appearanceOverride ?: selected.iconPackAppearance
     val pack = original.copy(id = selected.systemIconFallback.sourceId(original.id))
@@ -476,6 +481,7 @@ internal class NativePackImportCoordinator(
           .putString("fingerprint", preparedFp)
           .apply()
         if (generation == nativeImportGeneration) {
+          onEditPrepared(editRefresh, handoff.token)
           inSessionPendingTokens += handoff.token
           submittedForegroundEpoch[handoff.token] = foregroundResume.value.epoch
           _iconPacks.update {
@@ -501,6 +507,9 @@ internal class NativePackImportCoordinator(
         readImportState()?.let { stored ->
           _iconPacks.update { it.copy(nativeAssociations = stored.associations, nativeSources = stored.allSources) }
         }
+        if (generation == nativeImportGeneration && (!result.imported || result.convertedReady == false) && !result.pending) {
+          onEditPrepared(null, "")
+        }
         if (generation == nativeImportGeneration && result.imported && result.convertedReady != false) {
           if (result.autoApplyToken == null) {
             _iconPacks.update {
@@ -525,11 +534,15 @@ internal class NativePackImportCoordinator(
           }
         }
       } catch (cancelled: CancellationException) {
-        if (generation == nativeImportGeneration) _iconPacks.update {
-          it.copy(error = application.getString(R.string.coloros_generation_cancelled))
+        if (generation == nativeImportGeneration) {
+          onEditPrepared(null, "")
+          _iconPacks.update {
+            it.copy(error = application.getString(R.string.coloros_generation_cancelled))
+          }
         }
         throw cancelled
       } catch (failure: Exception) {
+        if (generation == nativeImportGeneration) onEditPrepared(null, "")
         val step = _iconPacks.value.generationProgress?.step
         val detail = "Icon import failed at $step, format=${pack.format}, token=${handoff?.token ?: "none"}"
         android.util.Log.e("KeiHomePackImport", detail, failure)
@@ -652,7 +665,7 @@ internal class NativePackImportCoordinator(
     return currentIconPackSource(active, theme.title, catalog, ownedColorOs, ::colorOsDisplayName)
   }
 
-  fun updateCurrentSystemFallback() {
+  fun updateCurrentSystemFallback(editRefresh: AppliedEditRefresh? = null) {
     val pack = currentFallbackSource() ?: return
     val active = runtime.value.report?.iconTheme?.localId
     val colorOs = pack.id.startsWith("coloros:")
@@ -661,8 +674,9 @@ internal class NativePackImportCoordinator(
     } else null
     importNativeIconPack(
       pack,
-      includePalette = !colorOs || preferences.state.value.colorOsComponents[active] == true,
+      includePalette = resolvePackIncludePalette(pack, active, preferences.state.value.colorOsComponents),
       appearanceOverride = appearance,
+      editRefresh = editRefresh,
     )
   }
 
@@ -687,6 +701,7 @@ internal class NativePackImportCoordinator(
 
   fun abandonPendingNativeImport() {
     nativeImportGeneration++
+    onEditPrepared(null, "")
     iconPackPreparationJob?.cancel()
     iconPackPreparationJob = null
     _iconPacks.update { current ->

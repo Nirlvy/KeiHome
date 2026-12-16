@@ -138,4 +138,43 @@ class TelegramNativeClosureTest {
       }
     }
   }
+
+  @Test fun rekeysLottieManifestReferencesAndPassesLayerValidatorIncludingForeignHashNames() {
+    val lottieManifest = """
+      <Icon version="1" frameRate="0" width="288" height="288" useVariableUpdater="none">
+        <Lottie name="icon" x="0" y="0" w="288" h="288" src="$store.json" autoplay="false" loop="0"/>
+      </Icon>
+    """.trimIndent().toByteArray()
+    val lottieJson = """{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":100,"h":100,"layers":[{"ty":4,"ind":1,"ip":0,"op":30,"st":0,"ks":{},"shapes":[{"ty":"sh","ks":{"k":{}}}]}]}""".toByteArray()
+    val configXml = """<Config><Variables><Variable name="layer0" value="0"/></Variables></Config>""".toByteArray()
+    val source = mapOf(
+      "layer_animating_icons/$store/config.xml" to configXml,
+      "layer_animating_icons/$store/0/fancy/manifest.xml" to lottieManifest,
+      "layer_animating_icons/$store/0/fancy/$store.json" to lottieJson,
+      "nightmode/res/drawable-xxhdpi/$store.png" to byteArrayOf(1),
+      "res/drawable-xxhdpi/$store.png" to byteArrayOf(2),
+    )
+    val family = TelegramChannelIcons(listOf(entry(store)))
+    archive(source) { file ->
+      val result = family.nativeAdditions(file, listOf(target), { null }, IconPackLimits()) {}
+      for (owner in listOf(beta, alias)) {
+        val manifestPath = "layer_animating_icons/$owner/0/fancy/manifest.xml"
+        val jsonPath = "layer_animating_icons/$owner/0/fancy/$owner.json"
+        assertTrue(manifestPath in result.resources)
+        assertTrue(jsonPath in result.resources)
+        val xml = result.resources.getValue(manifestPath).toString(Charsets.UTF_8)
+        assertTrue(xml.contains("""src="$owner.json""""))
+        assertFalse(xml.contains("""src="$store.json""""))
+        val prefix = "layer_animating_icons/$owner/"
+        val rel = result.resources.keys.filter { it.startsWith(prefix) }.mapTo(linkedSetOf()) { it.removePrefix(prefix) }
+        os.kei.hyper.home.xposed.LocalLayerIconValidator.validateDynamicGroup(
+          iconName = owner,
+          pathPrefix = prefix,
+          relativePaths = rel,
+          read = { p, _ -> result.resources.getValue(prefix + p) },
+          image = {},
+        )
+      }
+    }
+  }
 }

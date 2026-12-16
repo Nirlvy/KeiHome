@@ -26,7 +26,8 @@ GROUPS = {
         "AppleRequestSchedulingTest", "AppleSystemMappingsTest", "AppleMappingTransferTest")),
     "apple-matching-device": ("device", "Persisted matching history and cached retries", (
         "os.kei.hyper.home.iconpack.apple.AppleBatchMatchingDeviceTest",)),
-    "hook-initialization": ("jvm", "Independent startup stages, coalesced work, host loader and API 102 drain", (
+    "hook-initialization": ("jvm", "Independent startup stages, coalesced work, host loader, reflection and DexKit session", (
+        "HostDescriptorReflectorTest", "SystemUiDexKitSessionTest", "SystemUiAppIconProfilesCacheTest",
         "SystemUiInitializationTest", "CoalescingInitializationWorkTest",
         "SystemUiHostClassLoaderTest", "SystemUiHookGuardTest", "SystemUiThemeCompatibilityTest")),
     "perfect-night": ("jvm", "Perfect dark resource roles, selectors, caches and local date-frame admission", (
@@ -59,6 +60,10 @@ GROUPS = {
     "ui-recommended-mappings": ("device", "Recommended mapping navigation, OS4 controls and actual generation", (
         UI + "RecommendedMappingsUiTest", "os.kei.hyper.home.iconpack.RecommendedMappingPipelineDeviceTest",
         "os.kei.hyper.home.iconpack.PhoneCompanionCompletionDeviceTest")),
+    "icon-publication": ("jvm", "Adaptive edits, applied icon identity and Home rebuilds across sleep", (
+        "AdaptivePublicationTest", "AppIconProvenanceTest", "IconMappingResolverTest",
+        "LauncherRebuildScheduleTest", "LauncherTaskReturnTest", "SharedDirectoryObserverTest",
+        "SystemServerProfileThemeFlagTest")),
     "icon-preservation": ("jvm", "Preserved packages, Telegram channels and applied generation notices", (
         "PreservedIconsTest", "TelegramChannelIconsTest", "PreservedIconResourcesTest",
         "IconGenerationManifestTest", "IconPackUpdateNoticeTest")),
@@ -95,6 +100,8 @@ GROUPS = {
         "scripts/tests/test_device_inspect.py",
         "scripts/tests/test_gesture_nav_backdrop.py",
         "scripts/tests/test_launcher_cold_boot.py",
+        "scripts/tests/test_launcher_dock_fixture.py",
+        "scripts/tests/test_launcher_remote_fixture.py",
         "scripts/tests/test_lsposed_reload_parser.py",
         "scripts/tests/test_pack_builtin_icons.py",
         "scripts/tests/test_repair_native_calendar_weekdays.py",
@@ -248,8 +255,8 @@ GROUPS = {
         "os.kei.hyper.home.iconpack.NativeIconShapeCompletionDeviceTest",
         "os.kei.hyper.home.iconpack.SystemIconFallbackEdgeTest")),
     "hook-lifecycle": ("jvm", "API 102 hot reload, generation retirement and Bilibili cold-start state", (
-        "ModuleRetirementMaintenanceTest", "ModuleReloadStateTest", "ModuleGenerationTest",
-        "ReloadableRuntimeTest", "RetiredGenerationLedgerTest", "RestartableMonitorTest",
+        "ModuleRetirementMaintenanceTest", "ModuleRetirementRecoveryTest", "ModuleReloadStateTest", "ModuleGenerationTest",
+        "ReloadableRuntimeTest", "RetiredGenerationLedgerTest", "RetiredDexQueueTest", "RestartableMonitorTest",
         "RetiringDisplayListenerExecutorTest", "IconRefreshHotReloadTest", "ConvertedIconReloadTest")),
     "monet": ("jvm", "Monet state machine, schemes, custom colors, palette JSON, masks, pipelines and transport", (
         "MonetActionTest", "MonetSchemesTest", "MonetCustomColorsTest", "MonetCustomizationTest",

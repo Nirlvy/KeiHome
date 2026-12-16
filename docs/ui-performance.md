@@ -185,3 +185,31 @@ baseline. The baseline includes `WallpaperDimmingSettingsCardKt`,
 `LauncherIconDimmingSettingsCardKt`, `SplashAppearanceSettingsCardKt` and
 `ReleaseNotesScreenKt`. Build and collection output is archived locally in
 `.artifacts/research/release-1220/collection.log`.
+
+### 1.23.0 on pandora · 2026-12-15
+
+The collection ran on a Xiaomi 17 Pro (`5eea1f50`) with Android 17 / API 37,
+`OS4.0.10.0.XBLCNXM`, and Home `1036`. Read-only journeys were split into three
+tests (`startup`, `userJourneys`, and `settingsAndPerformanceJourneys`) so each
+run finishes well inside ART's post-startup profile-sampling window (keeping
+`About`, `Open-source notices`, and `Environment & versions` captured alongside
+new Home and Apps journeys). All three tests passed, and
+`scripts/generate-baseline-profile-device.py` added a 5-second post-install
+settle delay before collection and widened instrumentation failure reporting.
+
+| Collected rules | Raw | Unique | KeiHome | MIUIX |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 188,068 | 37,487 | 9,844 | 5,340 |
+| Startup | 50,332 | 25,166 | 5,750 | 2,961 |
+
+The collector verified `startup ⊆ baseline` (`0` missing keys, `0` missing
+flags). In addition to existing startup, Status, Dark mode, Release notes,
+About, and Notices rules, the refreshed baseline now covers
+`AppIconDetailSheet` (`79`), `DesktopPerformance` (`121`),
+`LauncherLabelSettings` (`29`), `AppThemeSettings` (`59`),
+`EnvironmentDetails` (`78`), `LauncherBuildVersions` (`74`), and
+`SystemRuntimeVersions` (`22`). The restored signed Release APK
+(`1.23.0+g2fef48c.b1427.dirty`, `versionCode=123001427`) packages
+`assets/dexopt/baseline.prof` (`15,204` bytes) and
+`assets/dexopt/baseline.profm` (`1,207` bytes), with clean API 102 hot reload
+and zero new tombstones or crash-buffer entries.

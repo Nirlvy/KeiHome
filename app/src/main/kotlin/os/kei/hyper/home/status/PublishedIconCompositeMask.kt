@@ -50,8 +50,9 @@ internal object PublishedIconCompositeMask {
     read: (String, Int) -> ByteArray?,
     check: () -> Unit = {},
   ): MaskPlan? {
-    if (NativeIconShapeConfig.hasLegacyStyle(paths.asSequence())) return null
-    val mask = IconMaskPolicy.fromConfig(read(NativeIconShapeConfig.PATH, MAX_XML_BYTES))
+    val config = read(NativeIconShapeConfig.PATH, MAX_XML_BYTES)
+    if (NativeIconShapeConfig.usesLegacyStyle(paths, config)) return null
+    val mask = IconMaskPolicy.fromConfig(config)
       ?: return null
     val candidates = linkedSetOf<String>()
     fun add(name: String) {

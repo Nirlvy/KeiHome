@@ -17,6 +17,51 @@ class LayerProgramIdleRateTest {
 
   private data class Element(val tag: String, val attrs: Map<String, String>, val depth: Int)
 
+  private fun stoppedPlayer(rate: Int) = """
+    <Icon version="1" width="351" height="351" frameRate="0">
+      <ExternalCommands>
+        <Trigger action="init,present,back_home_cancel">
+          <FrameRateCommand rate="$rate"/><LottieCommand target="icon" command="goToAndStop" params="999"/>
+        </Trigger>
+        <Trigger action="back_home_start">
+          <FrameRateCommand rate="$rate"/><LottieCommand target="icon" command="goToAndStop" params="1"/>
+        </Trigger>
+        <Trigger action="back_home_finish">
+          <FrameRateCommand rate="$rate"/><LottieCommand target="icon" command="play"/>
+        </Trigger>
+      </ExternalCommands>
+      <Lottie name="icon" src="icon.json" autoplay="false" loop="0">
+        <Triggers><Trigger action="complete"><FrameRateCommand rate="0"/></Trigger></Triggers>
+      </Lottie>
+    </Icon>
+  """.trimIndent()
+
+  @Test fun stoppedLottieDoesNotNeedCompletionToReturnToIdle() {
+    for (rate in listOf(60, 120)) {
+      val source = stoppedPlayer(rate)
+      val result = normalized(source.toByteArray())
+      val expected = source.replaceFirst("rate=\"$rate\"", "rate=\"0\"")
+      assertEquals(elements(expected.toByteArray()), elements(result))
+      assertNull(LayerProgramIdleRate.normalize(result))
+    }
+  }
+
+  @Test fun keepsOtherPlayerLifecyclesUntouched() {
+    val source = stoppedPlayer(60)
+    for (variant in listOf(
+      source.replace("loop=\"0\"", "loop=\"1\""),
+      source.replace("autoplay=\"false\"", "autoplay=\"true\""),
+      source.replace("complete", "pause"),
+      source.replace("<Icon ", "<Icon useVariableUpdater=\"DateTime.Second\" "),
+      source.replace("<Lottie ", "<Lottie x=\"#second\" "),
+      source.replace("back_home_cancel", "resume"),
+      source.replaceFirst("target=\"icon\"", "target=\"other\""),
+      source.replaceFirst("rate=\"60\"", "rate=\"60\" delay=\"300\""),
+      source.replace("</Icon>", "<Image src=\"other.png\"/></Icon>"),
+      source.replace("params=\"999\"", "params=\"#time\""),
+    )) assertNull(LayerProgramIdleRate.normalize(variant.toByteArray()))
+  }
+
   private val lifecycle = """
     <ExternalCommands>
       <!-- jump to the end state -->

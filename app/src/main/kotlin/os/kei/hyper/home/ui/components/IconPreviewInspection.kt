@@ -91,7 +91,7 @@ internal fun IconPreviewInspectionSheet(
     modifier = modifier, onDismissFinished = onDismissFinished,
     headerBottomContent = {
       IconPreviewModeTabs(mode, onSelect = { selectedIndex = it.ordinal },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp))
+        modifier = Modifier.fillMaxWidth().padding(horizontal = os4SheetHeaderTabHorizontalPadding(24.dp), vertical = 4.dp))
     }) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
       preview(mode)

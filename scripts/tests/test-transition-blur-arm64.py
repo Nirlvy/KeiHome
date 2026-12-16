@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run with uv run --with unicorn python scripts/tests/test-transition-blur-arm64.py.
+Requires the Android NDK llvm tools on PATH and a built transition_blur.S.o.
+"""
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+
+import unicorn as uc
+from unicorn import arm64_const as arm
+
+obj = max(Path("app/.cxx").rglob("transition_blur.S.o"), key=lambda p: p.stat().st_mtime)
+base = 0x10000
+symbols = {}
+for line in subprocess.check_output(["llvm-nm", str(obj)], text=True).splitlines():
+    if " kh_" in line:
+        value, _, name = line.split()
+        symbols[name] = int(value, 16)
+with tempfile.TemporaryDirectory() as tmp:
+    raw = Path(tmp) / "stub.bin"
+    subprocess.run(["llvm-objcopy", "--dump-section", f".rodata.transition_blur={raw}",
+                    str(obj), str(Path(tmp) / "copy.o")], check=True)
+    code = bytearray(raw.read_bytes())
+
+vm = uc.Uc(uc.UC_ARCH_ARM64, uc.UC_MODE_ARM)
+vm.mem_map(base, 0x10000)
+struct.pack_into("<Q", code, symbols["kh_folder_flag"], 0x12000)
+struct.pack_into("<Q", code, symbols["kh_folder_state"], 0x13000)
+# Replace the clock reads with deterministic ticks and frequency.
+for offset in range(0, len(code), 4):
+    word, = struct.unpack_from("<I", code, offset)
+    if word in (0xd53be04e, 0xd53be00e):
+        ticks = 1000 if word == 0xd53be04e else 3200
+        struct.pack_into("<I", code, offset, 0xd280000e + ticks * 32)
+vm.mem_write(base, bytes(code))
+skip = base + symbols["kh_folder_skip"]
+resume = base + symbols["kh_folder_back"]
+
+
+def stop(machine, pc, size, data):
+    if pc in (skip, resume):
+        machine.emu_stop()
+
+
+vm.hook_add(uc.UC_HOOK_CODE, stop)
+
+
+def check(progress, expected, enabled=1, style=1, param=2):
+    vm.mem_write(0x12000, struct.pack("<I", enabled))
+    vm.mem_write(0x14023, struct.pack("<I", param))
+    registers = {arm.UC_ARM64_REG_X1: 0x14000, arm.UC_ARM64_REG_X2: style,
+                 arm.UC_ARM64_REG_X15: 0x17000, arm.UC_ARM64_REG_NZCV: 0xa0000000,
+                 arm.UC_ARM64_REG_X16: 998, arm.UC_ARM64_REG_X17: 88,
+                 arm.UC_ARM64_REG_X13: 23, arm.UC_ARM64_REG_X14: 24}
+    for reg, value in registers.items():
+        vm.reg_write(reg, value)
+    vm.reg_write(arm.UC_ARM64_REG_D0, struct.unpack("<Q", struct.pack("<d", progress))[0])
+    vm.emu_start(base + symbols["kh_folder_start"], base + len(code), count=100)
+    assert vm.reg_read(arm.UC_ARM64_REG_PC) == expected, progress
+    assert all(vm.reg_read(reg) == value for reg, value in registers.items())
+    result, = struct.unpack("<d", struct.pack("<Q", vm.reg_read(arm.UC_ARM64_REG_D0)))
+    assert result == (int(progress * 8) / 8 if enabled else progress)
+
+
+for value, target in [(0, resume), (.31, resume), (.35, skip), (.4, resume), (.39, skip),
+                      (.31, resume), (1, resume), (1, resume), (.875, resume), (.88, skip)]:
+    check(value, target)
+check(.88, resume, style=2)
+check(.88, resume, style=2, param=3)
+check(.88, resume, param=0)
+check(.88, resume)
+check(.88, resume, enabled=0)
+check(.88, resume)
+vm.mem_write(0x13020, bytes(8))
+check(.88, resume)
+print("Folder blur ARM64 branch checks passed")

@@ -13,7 +13,6 @@ import org.luckypray.dexkit.annotations.DexKitExperimentalApi
 import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
 import org.luckypray.dexkit.util.DexSignUtil
-import org.luckypray.dexkit.wrap.DexMethod
 
 /**
  * A verified material-only substitution. Resolving gates and callers does not
@@ -56,8 +55,9 @@ internal data class SystemUiMaterialProfile(
       loader: ClassLoader,
       apkPath: String,
       nativeLibraryCacheDir: File? = null,
+      dexSession: SystemUiDexKitSession? = null,
     ): SystemUiMaterialProfile {
-      return SystemUiMaterialDexKit.open(apkPath, nativeLibraryCacheDir).use { dex ->
+      return SystemUiDexKitSession.useBridge(dexSession, apkPath, nativeLibraryCacheDir) { dex ->
         val graph = readMaterialGraph(dex)
         val match = SystemUiMaterialContract.resolve(graph)
         val themed = reflectGate(loader, graph.methods.getValue(match.themedGate))
@@ -232,7 +232,7 @@ private fun resolveVolumeRefresh(dex: DexKitBridge, loader: ClassLoader): Volume
   val shows = dex.findMethod { matcher { name = "showH"; returnType = "void"; paramTypes("int") } }
   check(shows.size <= 8) { "Volume show candidates exceed budget" }
   val candidates = shows.flatMap { show ->
-    val members = dex.findMethod { matcher { declaredClass = show.className } }
+    val members = dex.getClassData(show.className)?.methods.orEmpty()
     check(members.size <= 256) { "Volume controller exceeds method budget" }
     fun member(name: String, parameters: List<String>): MethodData? = members.singleOrNull {
       it.name == name && it.paramTypeNames == parameters && it.returnTypeName == "void"
@@ -245,8 +245,8 @@ private fun resolveVolumeRefresh(dex: DexKitBridge, loader: ClassLoader): Volume
     }.distinctBy { it.descriptor }
     check(dispatchers.size <= 8) { "Volume handler candidates exceed budget" }
     dispatchers.mapNotNull { dispatcher ->
-      val constructors = dex.findMethod {
-        matcher { declaredClass = dispatcher.className; name = "<init>"; paramTypes(show.className) }
+      val constructors = dex.getClassData(dispatcher.className)?.methods.orEmpty().filter {
+        it.name == "<init>" && it.paramTypeNames == listOf(show.className)
       }
       val constructor = constructors.singleOrNull() ?: return@mapNotNull null
       val fields = linkedMapOf<String, MaterialField>()
@@ -319,31 +319,8 @@ private fun parseBooleanFieldDescriptor(descriptor: String): Pair<String, String
 internal fun reflectMaterialCaller(loader: ClassLoader, descriptor: String, modifiers: Int): Method {
   // DexMethod is used only as a descriptor parser. Its reflection helpers can
   // fall back to JNI and initialize unrelated SystemUI classes on this worker.
-  val signature = DexMethod(descriptor)
-  require(signature.isMethod) { "Material caller is not a method: $descriptor" }
-  val owner = Class.forName(signature.className, false, loader)
-  val parameters = signature.paramTypeNames.map { materialCallerType(it, loader) }.toTypedArray()
-  val method = owner.getDeclaredMethod(signature.name, *parameters)
-  return requireExactMaterialCaller(method, loader, descriptor, modifiers).also {
-    it.isAccessible = true
-  }
-}
-
-private fun materialCallerType(name: String, loader: ClassLoader): Class<*> = when (name) {
-  "boolean" -> java.lang.Boolean.TYPE
-  "byte" -> java.lang.Byte.TYPE
-  "char" -> java.lang.Character.TYPE
-  "short" -> java.lang.Short.TYPE
-  "int" -> java.lang.Integer.TYPE
-  "long" -> java.lang.Long.TYPE
-  "float" -> java.lang.Float.TYPE
-  "double" -> java.lang.Double.TYPE
-  "void" -> Void.TYPE
-  else -> Class.forName(
-    if (name.endsWith("[]")) DexSignUtil.getTypeSign(name).replace('/', '.') else name,
-    false,
-    loader,
-  )
+  val method = HostDescriptorReflector.resolveMethod(descriptor, loader, accessible = true, exactOwner = true)
+  return requireExactMaterialCaller(method, loader, descriptor, modifiers)
 }
 
 internal fun requireExactMaterialCaller(
@@ -447,7 +424,7 @@ private fun readMaterialGraph(dex: DexKitBridge): MaterialGraph {
   }.map { it.className }.distinct()
   check(themeOwners.size <= MAX_MATERIAL_OWNERS) { "Too many material theme owners: $themeOwners" }
   (owners + themeOwners).distinct().forEach { owner ->
-    val members = dex.findMethod { matcher { declaredClass = owner } }
+    val members = dex.getClassData(owner)?.methods.orEmpty()
     check(members.size <= MAX_OWNER_METHODS) { "Material owner graph exceeds budget: $owner" }
     members.forEach(::snapshot)
   }

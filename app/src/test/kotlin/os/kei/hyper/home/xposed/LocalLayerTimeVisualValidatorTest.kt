@@ -516,6 +516,12 @@ class LocalLayerTimeVisualValidatorTest {
     }
     LocalNativeIconValidator.validate(archive(files))
     fun pair(name: String) = setOf("res/drawable-xxhdpi/$name/0.png", "res/drawable-xxhdpi/$name/1.png")
+    for (id in listOf("Wenet", "sym_def_app_icon")) {
+      assertEquals(pair(id), LocalLayerIconValidator.validate(pair(id), { _, _ -> png }, {}))
+      assertThrows(IllegalArgumentException::class.java) {
+        LocalLayerIconValidator.validate(pair(id).take(1).toSet(), { _, _ -> png }, {})
+      }
+    }
     val safe = pair(qualified)
     assertEquals(safe, LocalLayerIconValidator.validate(safe, { _, _ -> png }, {}))
     for (invalid in listOf("com.example#../Main", "com.example#com.other#Main", "#com.example.Main", "com.example#")) {

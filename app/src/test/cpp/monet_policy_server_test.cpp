@@ -1304,6 +1304,39 @@ int main() {
     TestIdleWithoutServiceStaysNull();
     TestWireAndLimits();
     __atomic_store_n(&kh_monet_installed, 1u, __ATOMIC_RELEASE);
+    {
+        PolicyState state{};
+        __atomic_store_n(&kh_launcher_labels_installed, 1u, __ATOMIC_RELEASE);
+        const auto caps = GreetingCapabilities();
+        const auto now = NowNs();
+        state.labels_expires_at = now + 1000000000u;
+        const auto expires = state.labels_expires_at;
+        for (int i = 0; i < 20; ++i)
+            assert(ApplyRequest(&state, Request(kConfirmCapabilities, caps, 0, {}), now));
+        assert(!ApplyRequest(&state, Request(kConfirmCapabilities, caps ^ 2u, 0, {}), now));
+        assert(!ApplyRequest(&state, Request(kConfirmCapabilities, caps, 1, {}), now));
+        assert(!ApplyRequest(&state, Request(kConfirmCapabilities, caps, 0, {"app.test"}), now));
+        assert(!ApplyRequest(&state, Request(kConfirmCapabilities, caps, 0, {}), 0));
+        assert(state.labels_expires_at == expires && !kh_monet_policy && !state.retired);
+        __atomic_store_n(&kh_launcher_labels_installed, 0u, __ATOMIC_RELEASE);
+    }
+    {
+        PolicyState state{};
+        kh_launcher_labels_installed = 1;
+        assert(!ApplyRequest(&state, Request(kNativeLauncherLabelsCommand, 0, 4, {}), 10));
+        for (unsigned groups : {1u, 2u}) {
+            kh_appearance_installed = groups;
+            assert(bool(GreetingCapabilities() & kIndependentTitlesCapability) == (groups == 2));
+            for (unsigned i = 0; i <= 256; ++i) {
+                const bool valid = i < (groups == 2 ? 256u : 16u) && (i & 3) != 3 && (i & 48) != 48;
+                assert(ApplyRequest(&state, Request(kNativeLauncherLabelsCommand, 0, i, {}), 10) == valid);
+                if (valid) assert(kh_appearance_options == i);
+            }
+        }
+        MaintainPolicy(&state, state.labels_expires_at);
+        assert(!kh_appearance_options && !kh_launcher_label_mode);
+        kh_appearance_installed = kh_launcher_labels_installed = 0;
+    }
     TestTintEnableHistory();
     assert(GreetingCapabilities() == (kNativeMonetCapability | kNativePersistentChannelCapability));
     TestKeepaliveUnderRetirementPressure();
@@ -1369,6 +1402,35 @@ int main() {
         assert((InstalledCapabilities() & kNativeMamlZipShareCapability) != 0u);
         assert((InstalledCapabilities() & kNativeMamlZipReleaseCapability) != 0u);
         assert((InstalledCapabilities() & kNativeBgThreadPriorityCapability) != 0u);
+        PolicyState transition{};
+        assert(!ApplyRequest(&transition, Request(kNativeDrawerIdleCommand, 1u, 0u, {}), 1u));
+        kh_drawer_idle_installed = 1u;
+        assert(!ApplyRequest(&transition, Request(kNativeDrawerIdleCommand, 2u, 0u, {}), 1u));
+        assert(ApplyRequest(&transition, Request(kNativeDrawerIdleCommand, 1u, 0u, {}), 9u));
+        assert(kh_drawer_idle_enabled);
+        assert(!ApplyRequest(&transition, Request(kNativeDrawerBlurCommand, 1u, 0u, {}), 1u));
+        kh_folder_blur_installed = kh_drawer_blur_installed = 1u;
+        assert(!ApplyRequest(&transition, Request(kNativeFolderBlurCommand, 2u, 0u, {}), 2u));
+        assert(ApplyRequest(&transition, Request(kNativeFolderBlurCommand, 1u, 0u, {}), 3u));
+        assert(kh_folder_blur_enabled && !kh_drawer_blur_enabled);
+        assert(ApplyRequest(&transition, Request(kNativeDrawerBlurCommand, 1u, 0u, {}), 5u));
+        MaintainPolicy(&transition, transition.folder_blur_expires_at);
+        assert(!kh_folder_blur_enabled && kh_drawer_blur_enabled);
+        MaintainPolicy(&transition, transition.drawer_blur_expires_at);
+        assert(!kh_drawer_blur_enabled);
+        assert(kh_drawer_idle_enabled);
+        MaintainPolicy(&transition, transition.drawer_idle_expires_at);
+        assert(!kh_drawer_idle_enabled);
+        kh_drawer_idle_installed = 0u;
+        assert(!ApplyRequest(&transition, Request(kNativeCarouselIdleCommand, 1u, 0u, {}), 10u));
+        kh_carousel_idle_installed = 1u;
+        assert(!ApplyRequest(&transition, Request(kNativeCarouselIdleCommand, 2u, 0u, {}), 10u));
+        assert(ApplyRequest(&transition, Request(kNativeCarouselIdleCommand, 1u, 0u, {}), 10u));
+        assert(kh_carousel_idle_enabled && !kh_drawer_idle_enabled);
+        MaintainPolicy(&transition, transition.carousel_idle_expires_at);
+        assert(!kh_carousel_idle_enabled);
+        kh_carousel_idle_installed = 0u;
+        kh_folder_blur_installed = kh_drawer_blur_installed = 0u;
         PolicyState teardown{};
         assert(ApplyRequest(&teardown, Request(kNativeLauncherLabelsCommand, 2u, 0u, {}), 10u));
         assert(ApplyRequest(&teardown, Request(kNativeThemeMaterialsCommand, 1u, 0u, {}), 10u));

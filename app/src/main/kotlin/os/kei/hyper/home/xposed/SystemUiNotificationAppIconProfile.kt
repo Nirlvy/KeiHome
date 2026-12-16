@@ -2,9 +2,7 @@ package os.kei.hyper.home.xposed
 
 import android.content.Context
 import android.app.Notification
-import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.Icon
 import android.service.notification.StatusBarNotification
 import android.view.View
 import android.widget.ImageView
@@ -70,36 +68,6 @@ internal class SystemUiNotificationAppIconProfile private constructor(
     catch (_: ReflectiveOperationException) { null }
   }
 
-  /** The OEM header can fall back to the app's own resource after its drawable cache. */
-  fun weatherHeader(sbn: StatusBarNotification, currentUser: Int): Boolean {
-    val name = WeatherIconTemperature.PACKAGE
-    if (sbn.packageName != name || sbn.userId != currentUser ||
-      sbn.uid / 100000 != currentUser ||
-      (sbn.opPkg != name && sbn.opPkg != "com.xiaomi.xmsf")) return false
-    val notification = sbn.notification
-    val extras = notification.extras
-    val icon = notification.smallIcon ?: return false
-    return icon.type == Icon.TYPE_RESOURCE && icon.resPackage == name &&
-      extras.get("custom_app_icon") == null && extras.get("miui.appIcon") == null &&
-      notification.getLargeIcon() == null && notification.largeIcon == null &&
-      extras.getString("miui.opPkg").let { it == null || it == name || it == "com.xiaomi.xmsf" }
-  }
-
-  fun weatherLauncherIcon(sbn: StatusBarNotification, icon: Icon, currentUser: Int): Boolean {
-    if (!weatherHeader(sbn, currentUser)) return false
-    val notification = sbn.notification
-    val small = notification.smallIcon ?: return false
-    val info = notification.extras.getParcelable("android.appInfo",
-      ApplicationInfo::class.java) ?: return false
-    if (info.uid != sbn.uid || info.packageName != sbn.packageName ||
-      small.resId != info.icon || notification.shortcutId != null) return false
-    return when (icon.type) {
-      Icon.TYPE_BITMAP -> true
-      Icon.TYPE_RESOURCE -> icon.resPackage == sbn.packageName && icon.resId == small.resId
-      else -> false
-    }
-  }
-
   fun customIdentity(value: Any, currentUser: Int): String? {
     val name = identity(value, currentUser) ?: return null
     val sbn = value as StatusBarNotification
@@ -125,7 +93,12 @@ internal class SystemUiNotificationAppIconProfile private constructor(
       "Lcom/miui/systemui/graphics/AppIconsManager;->getAppIconInner(Ljava/lang/String;ILandroid/content/pm/ApplicationInfo;Landroid/content/pm/PackageManager;)Landroid/graphics/drawable/Drawable;"
 
     @OptIn(DexKitExperimentalApi::class)
-    fun resolve(context: Context, loader: ClassLoader): SystemUiNotificationAppIconProfile {
+    fun resolve(
+      context: Context,
+      loader: ClassLoader,
+      dexSession: SystemUiDexKitSession? = null,
+      profileCache: SystemUiAppIconProfilesCache.Session? = null,
+    ): SystemUiNotificationAppIconProfile {
       val application = context.applicationContext ?: context
       val hostLoader = application.classLoader
       fun existing(name: String, candidate: ClassLoader): Class<*>? =
@@ -147,14 +120,64 @@ internal class SystemUiNotificationAppIconProfile private constructor(
       check(info.packageName == "com.android.systemui") {
         "Notification app-icon profile requires the existing SystemUI application context"
       }
-      return SystemUiMaterialDexKit.open(info.sourceDir, context.codeCacheDir).use { dex ->
-        dex.setThreadNum(1)
-        val seeds = dex.findMethod {
-          matcher {
-            declaredClass = UTILITY
-            returnType = "void"
-            paramTypes("android.content.Context", EXPANDED, "android.widget.ImageView", "boolean")
+      fun assemble(
+        method: Method,
+        custom: Method?,
+        callers: List<Method>,
+        pkg: Field,
+        uid: Field,
+        icon: Field,
+      ): SystemUiNotificationAppIconProfile {
+        val row = Class.forName("com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
+          false, actualLoader).asSubclass(View::class.java)
+        val rowEntry = row.getMethod("getEntry")
+        val privateLayout = row.getMethod("getPrivateLayout")
+        check(View::class.java.isAssignableFrom(privateLayout.returnType))
+        val entryNotification = rowEntry.returnType.declaredFields.single {
+          it.type === expanded && !Modifier.isStatic(it.modifiers)
+        }.apply { isAccessible = true }
+        val headerId = context.resources.getIdentifier("app_icon", "id", context.packageName)
+        check(headerId != 0)
+        return SystemUiNotificationAppIconProfile(method, custom, callers,
+          expanded, pkg, uid, icon, rowEntry, privateLayout, entryNotification, headerId)
+      }
+      profileCache?.cachedNotification()?.let { cached ->
+        val restored = runCatching {
+          check(cached.callers.size <= 16)
+          val method = HostDescriptorReflector.resolveMethod(
+            cached.method, actualLoader, accessible = true, exactOwner = true,
+          )
+          check(method.declaringClass === utility && Modifier.isPublic(method.modifiers) &&
+            Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
+            !Modifier.isNative(method.modifiers) && method.returnType == Void.TYPE &&
+            method.parameterTypes.contentEquals(arrayOf(Context::class.java, expanded,
+              ImageView::class.java, Boolean::class.javaPrimitiveType)))
+          val custom = cached.custom?.let { descriptor ->
+            HostDescriptorReflector.resolveMethod(
+              descriptor, actualLoader, accessible = true, exactOwner = true,
+            ).also {
+              check(it.declaringClass === utility && Modifier.isStatic(it.modifiers) &&
+                it.returnType == Drawable::class.java &&
+                it.parameterTypes.contentEquals(arrayOf(Notification::class.java, Context::class.java)))
+            }
           }
+          val pkg = HostDescriptorReflector.resolveField(cached.pkg, actualLoader, accessible = true, exactOwner = true)
+            .also { check(it.declaringClass === expanded && !Modifier.isStatic(it.modifiers) && it.type == String::class.java) }
+          val uid = HostDescriptorReflector.resolveField(cached.uid, actualLoader, accessible = true, exactOwner = true)
+            .also { check(it.declaringClass === expanded && !Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType) }
+          val icon = HostDescriptorReflector.resolveField(cached.icon, actualLoader, accessible = true, exactOwner = true)
+            .also { check(it.declaringClass === expanded && !Modifier.isStatic(it.modifiers) && it.type == Drawable::class.java) }
+          val reflectedCallers = cached.callers.map {
+            HostDescriptorReflector.resolveMethod(it, actualLoader, exactOwner = true)
+          }
+          assemble(method, custom, reflectedCallers, pkg, uid, icon)
+        }.getOrNull()
+        if (restored != null) return restored
+      }
+      return SystemUiDexKitSession.useBridge(dexSession, info.sourceDir, context.codeCacheDir) { dex ->
+        val seeds = dex.getClassData(UTILITY)?.methods.orEmpty().filter {
+          it.returnTypeName == "void" &&
+            it.paramTypeNames == listOf("android.content.Context", EXPANDED, "android.widget.ImageView", "boolean")
         }
         check(seeds.size <= 16) { "Notification app-icon candidate budget exceeded" }
         val candidate = checkNotNull(seeds.filter {
@@ -166,7 +189,7 @@ internal class SystemUiNotificationAppIconProfile private constructor(
         }.singleOrNull()) { "Notification app-icon cached Drawable consumer is absent or ambiguous" }
 
         // Authenticate the UID's role through the native app-info producer, not its type/name alone.
-        val writers = dex.findMethod { matcher { declaredClass = INITIALIZER; returnType = "void" } }
+        val writers = dex.getClassData(INITIALIZER)?.methods.orEmpty().filter { it.returnTypeName == "void" }
         check(writers.size <= 64) { "Notification app-info producer budget exceeded" }
         val writer = checkNotNull(writers.filter {
           val writes = it.usingFields.filter { use -> use.usingType == FieldUsingType.Write }
@@ -179,41 +202,31 @@ internal class SystemUiNotificationAppIconProfile private constructor(
           val uses = if (write) writer.usingFields else candidate.usingFields
           val type = if (write) FieldUsingType.Write else FieldUsingType.Read
           val reflected = uses.first { it.usingType == type && it.field.descriptor == descriptor }
-            .field.getFieldInstance(actualLoader)
+            .field.reflectField(actualLoader, accessible = true)
           check(reflected.declaringClass === expanded && !Modifier.isStatic(reflected.modifiers))
-          return reflected.apply { isAccessible = true }
+          return reflected
         }
         val pkg = field(PACKAGE).also { check(it.type == String::class.java) }
         val uid = field(UID, write = true).also { check(it.type == Int::class.javaPrimitiveType) }
         val icon = field(ICON).also { check(it.type == Drawable::class.java) }
-        val method = candidate.getMethodInstance(actualLoader)
+        val method = candidate.reflectMethod(actualLoader, accessible = true)
         check(method.declaringClass === utility && method.returnType == Void.TYPE &&
           method.parameterTypes.contentEquals(arrayOf(Context::class.java, expanded,
             ImageView::class.java, Boolean::class.javaPrimitiveType)))
-        method.isAccessible = true
         val custom = candidate.invokes.filter {
           it.returnTypeName == Drawable::class.java.name &&
             it.paramTypeNames == listOf(Notification::class.java.name, Context::class.java.name) &&
             it.usingStrings.containsAll(listOf("miui.opPkg", "miui.appIcon"))
-        }.singleOrNull()?.getMethodInstance(actualLoader)?.also {
+        }.singleOrNull()?.reflectMethod(actualLoader, accessible = true)?.also {
           check(it.declaringClass === utility && Modifier.isStatic(it.modifiers))
-          it.isAccessible = true
         }
         val callers = (candidate.callers.filter { it.isMethod } + writer + candidate)
           .distinctBy { it.descriptor }
         check(callers.size <= 16) { "Notification app-icon caller budget exceeded" }
-        val row = Class.forName("com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
-          false, actualLoader).asSubclass(View::class.java)
-        val rowEntry = row.getMethod("getEntry")
-        val privateLayout = row.getMethod("getPrivateLayout")
-        check(View::class.java.isAssignableFrom(privateLayout.returnType))
-        val entryNotification = rowEntry.returnType.declaredFields.single {
-          it.type === expanded && !Modifier.isStatic(it.modifiers)
-        }.apply { isAccessible = true }
-        val headerId = context.resources.getIdentifier("app_icon", "id", context.packageName)
-        check(headerId != 0)
-        SystemUiNotificationAppIconProfile(method, custom, callers.map { it.getMethodInstance(actualLoader) },
-          expanded, pkg, uid, icon, rowEntry, privateLayout, entryNotification, headerId)
+        val reflectedCallers = callers.map { it.reflectMethod(actualLoader) }
+        val resolved = assemble(method, custom, reflectedCallers, pkg, uid, icon)
+        profileCache?.recordNotification(method, custom, reflectedCallers, pkg, uid, icon)
+        resolved
       }
     }
   }

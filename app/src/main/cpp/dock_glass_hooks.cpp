@@ -69,7 +69,7 @@ bool InstallPreparedDockGlass() {
         {p.glass_scope_store,p.glass_scope_expected,kh_dock_glass_scope,false},
         {p.glass_child_scope_store,p.glass_child_scope_expected,kh_dock_glass_child_scope,false},
         {p.glass_clip_alloc_call,p.glass_clip_alloc_expected,kh_dock_glass_clip,true},
-        {p.parent_clip_store,0xb801b001u,kh_dock_parent_clip,false},
+        {p.parent_clip_store,0xb801b001u,p.theme_precedes_glass ? kh_dock_themed_clip : kh_dock_parent_clip,false},
         {p.gate,p.gate_expected,kh_dock_gate,false},
         {p.background_call,p.background_expected,kh_dock_background,true},
         {r.second_event_call,r.second_event_expected,kh_dock_refresh_event,true},
@@ -164,6 +164,6 @@ bool InstallPreparedDockGlass() {
     }
     __atomic_store_n(&kh_dock_glass_installed,1u,__ATOMIC_RELEASE);
     __atomic_store_n(&phase,4u,__ATOMIC_RELEASE);
-    __android_log_print(ANDROID_LOG_INFO,"KeiHomeDock","Dock native glass installed: render, native unlock, material selection, revision refresh; phone=%zx mode=%zx",p.phone,p.mode);
+    __android_log_print(ANDROID_LOG_INFO,"KeiHomeDock","Dock native glass installed: render, native unlock, material selection, revision refresh; child=%d phone=%zx mode=%zx",int(p.theme_precedes_glass),p.phone,p.mode);
     return true;
 }

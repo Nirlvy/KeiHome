@@ -45,7 +45,7 @@ bool Match(const IconHighlightImage& im,size_t p,const DockPattern& pat) {
     for(size_t j=0;j<pat.count;++j) {
         const uint32_t expected_word=pat.words[j];
         const uint32_t expected_mask=pat.mask(j);
-        const uint32_t word=Word(im,p+4*j);
+        const uint32_t word=kh::arm64::ReadWordUnchecked(im,p+4*j);
         if((word&expected_mask)!=expected_word)return false;
         if(expected_mask==0xffc003ffu &&
            (expected_word&0xffc00000u)==0x91000000u) {
@@ -53,10 +53,10 @@ bool Match(const IconHighlightImage& im,size_t p,const DockPattern& pat) {
             // PP page + ADD + closure entry/context pair + BLR sequence.
             const uint32_t reg=word&31u;
             if(j==0||j+2>=pat.count||reg==27u||reg==31u||
-               (Word(im,p+(j-1)*4)&0xffc003ffu)!=(0x91400360u|reg)||
+               (kh::arm64::ReadWordUnchecked(im,p+(j-1)*4)&0xffc003ffu)!=(0x91400360u|reg)||
                (word&0xffc003ffu)!=(0x91000000u|(reg<<5u)|reg)||
-               Word(im,p+(j+1)*4)!=(0xa940141eu|(reg<<5u))||
-               Word(im,p+(j+2)*4)!=0xd63f03c0u)return false;
+               kh::arm64::ReadWordUnchecked(im,p+(j+1)*4)!=(0xa940141eu|(reg<<5u))||
+               kh::arm64::ReadWordUnchecked(im,p+(j+2)*4)!=0xd63f03c0u)return false;
         }
     }
     return true;
@@ -64,8 +64,26 @@ bool Match(const IconHighlightImage& im,size_t p,const DockPattern& pat) {
 template<size_t N> size_t Find(const IndexedArm64Image& im,const DockPattern(&v)[N]) {
     size_t found=0;bool indexed=true,ambiguous=false;
     for(const auto& p:v)indexed&=im.Covers(p.words,p.masks,kDockMasks,p.count);
-    im.VisitCandidates(indexed,[&](size_t at,uint32_t first) {
-        bool ok=false;for(const auto& p:v) if((first&p.mask(0))==p.words[0]&&Match(im,at,p)){ok=true;break;}
+    if(indexed) {
+        im.VisitEntries([&](size_t at,uint32_t third) {
+            bool ok=false;
+            for(const auto& p:v) {
+                if(p.count>=3 && (third&p.mask(2))!=p.words[2]) continue;
+                if(Match(im,at,p)){ok=true;break;}
+            }
+            if(ok){if(found&&found!=at){ambiguous=true;return false;}found=at;}
+            return true;
+        });
+        return ambiguous?0:found;
+    }
+    im.VisitCandidates(false,[&](size_t at,uint32_t first) {
+        bool ok=false;
+        for(const auto& p:v) {
+            if((first&p.mask(0))!=p.words[0]) continue;
+            if(p.count>=2 && at+8<=im.size &&
+               (kh::arm64::ReadWordUnchecked(im,at+4)&p.mask(1))!=p.words[1]) continue;
+            if(Match(im,at,p)){ok=true;break;}
+        }
         if(ok){if(found&&found!=at){ambiguous=true;return false;}found=at;}
         return true;
     });
@@ -316,17 +334,37 @@ uint32_t RenderCid(const IconHighlightImage& im,size_t at,size_t bytes) {
     }
     return cid;
 }
-template<size_t N> size_t FindCalling(const IconHighlightImage& im,const DockPattern(&patterns)[N],
-                                    size_t call_offset,size_t target) {
-    size_t found=0;if(!target)return 0;
-    for(size_t i=0;i<im.range_count;++i) {const auto& range=im.ranges[i];if(!range.executable)continue;
-        for(size_t at=range.begin;at+4<=range.end;at+=4) {
-            if((Word(im,at)&patterns[0].mask(0))!=patterns[0].words[0]||
-               Branch(im,at+call_offset)!=target||!Role(im,at,patterns))continue;
-            if(found)return 0;found=at;
-        }
+template<size_t N> size_t FindCalling(const IndexedArm64Image& im,const DockPattern(&patterns)[N],
+                                      size_t call_offset,size_t target) {
+    size_t found=0;
+    if (!target) return 0;
+    bool indexed=true, ambiguous=false;
+    for (const auto& p : patterns) indexed &= im.Covers(p.words,p.masks,kDockMasks,p.count);
+    if (indexed) {
+        im.VisitEntries([&](size_t at, uint32_t third) {
+            for (const auto& p : patterns) {
+                if (p.count >= 3 && (third & p.mask(2)) != p.words[2]) continue;
+                if (!Contains(im, at, call_offset + 4) ||
+                    Branch(im, at + call_offset) != target || !Match(im, at, p)) continue;
+                if (found && found != at) { ambiguous = true; return false; }
+                found = at;
+                break;
+            }
+            return true;
+        });
+        return ambiguous ? 0 : found;
     }
-    return found;
+    im.VisitCandidates(false,[&](size_t at,uint32_t first) {
+        for (const auto& p : patterns) {
+            if ((first&p.mask(0))!=p.words[0] || !Contains(im,at,call_offset+4) ||
+                Branch(im,at+call_offset)!=target || !Match(im,at,p)) continue;
+            if(found && found!=at) { ambiguous=true; return false; }
+            found=at;
+            break;
+        }
+        return true;
+    });
+    return ambiguous ? 0 : found;
 }
 int32_t FrameSlot(uint32_t word) {
     const uint32_t offset=word>>12&511u;return int32_t(offset)-(offset&256u?512:0);
@@ -589,7 +627,10 @@ bool ResolveRecentsCorners(const IndexedArm64Image& im,DockGlassProfile& p,const
     p.recents_stacked_radius=Find(im,kDockRecentsStacked);
     const size_t task_radius=Find(im,kDockRecentsTaskRadius);
     p.recents_task_radius=task_radius;
-    if(!p.recents_stacked_radius||!task_radius||Branch(im,task_radius+0xac)!=p.recents_stacked_radius)
+    if(!p.recents_stacked_radius||!task_radius)
+        return Fail(why,"native ordinary/stacked radius graph");
+    const size_t task_call=Branch(im,task_radius+0xac)==p.recents_stacked_radius?0xac:0xbc;
+    if(Branch(im,task_radius+task_call)!=p.recents_stacked_radius)
         return Fail(why,"native ordinary/stacked radius graph");
     const auto* task_role=Role(im,p.recents_task_radius,kDockRecentsTaskRadius);
     size_t radius_returns=0;
@@ -604,7 +645,7 @@ bool ResolveRecentsCorners(const IndexedArm64Image& im,DockGlassProfile& p,const
     p.recents_stacked_min_radius_bits=DoubleImmediate(Word(im,p.recents_stacked_radius+0x14));
     if(!p.recents_default_radius_bits||!p.recents_stacked_min_radius_bits||
        p.recents_stacked_min_radius_bits!=DoubleImmediate(Word(im,p.recents_stacked_radius+0x40))||
-       p.recents_default_radius_bits!=DoubleImmediate(Word(im,task_radius+0x9c))||
+       p.recents_default_radius_bits!=DoubleImmediate(Word(im,task_radius+task_call-0x10))||
        p.recents_default_radius_bits!=DoubleImmediate(Word(im,radius_caller+0xd4)))
         return Fail(why,"native radius constant consistency");
 
@@ -630,8 +671,10 @@ bool ResolveClipNone(const IndexedArm64Image& im,DockGlassProfile& p,
     if(!p.stack_paint||!p.push_clip_rect||!p.stack_create||!p.stack_constructor)
         return Fail(why,"ambiguous Dock clip instruction roles");
     p.clip_pp=Pool(im,p.stack_paint+0x28);
+    const bool family = (Word(im,p.stack_paint+0x90)&0xffe0001fu)==0x92800011u;
+    const size_t paint_delta = family ? 4u : 0u;
     if(!p.clip_pp||Pool(im,p.push_clip_rect+0x108)!=p.clip_pp||
-       Branch(im,p.stack_paint+0x120)!=p.push_clip_rect)
+       Branch(im,p.stack_paint+0x120+paint_delta)!=p.push_clip_rect)
         return Fail(why,"native Stack/painting no-clip graph");
 
     // Stack.createRenderObject reads widget+1b into x3 and forwards that exact
@@ -639,16 +682,20 @@ bool ResolveClipNone(const IndexedArm64Image& im,DockGlassProfile& p,
     // The allocation CID must also equal paint's native RenderStack type guard.
     const uint32_t render_tag=Tag(im,Branch(im,p.stack_create+0x64));
     const uint32_t cid=Word(im,p.stack_paint+0x90);
+    const uint32_t expected_cid = family ? 1u + ((cid >> 5) & 65535u) : (cid >> 5) & 65535u;
+    if (family && (Word(im,p.stack_paint+0x94)!=0x8b110030u ||
+                   Word(im,p.stack_paint+0x98)!=0xf100061fu))
+        return Fail(why,"unproven RenderStack family check");
     const uint32_t clip_store=Word(im,p.stack_constructor+0xcc);
     const uint32_t clip_load=Word(im,p.stack_paint+0x20);
     if(Branch(im,p.stack_create+0x80)!=p.stack_constructor||!render_tag||
        (render_tag&255u)!=0x1cu||
        ((render_tag>>8&15u)*16u)<(clip_load>>12&511u)+4u||
-       (cid&0xffe0001fu)!=0xd2800011u||(cid>>5&65535u)!=(render_tag>>12)||
+       (!family && (cid&0xffe0001fu)!=0xd2800011u)||expected_cid!=(render_tag>>12)||
        (clip_store&0xffe00fffu)!=0xb8000020u||
        (clip_load&0xffe00fffu)!=0xb8400041u||
        (clip_store>>12&511u)!=(clip_load>>12&511u)||
-       (Word(im,p.stack_paint+0xf4)>>12&511u)!=(clip_load>>12&511u))
+       (Word(im,p.stack_paint+0xf4+paint_delta)>>12&511u)!=(clip_load>>12&511u))
         return Fail(why,"native Stack clip creation/forwarding graph");
 
     // The original Hotseat value must be pushClipRect's actual default, not
@@ -682,6 +729,16 @@ bool dock_glass_profile_detail::ResolveRootListSave(const IconHighlightImage& im
     // The call result becomes x2, then survives the Hotseat receiver reload.
     // IC loads may fuse ADD/LDP and move this entire sequence.
     for(size_t at=phone+4;at<=phone+bytes-16;at+=4) {
+        // A themed Hotseat inserts the first child before testing the wallpaper gate.
+        if (at + 32 <= phone + bytes && Branch(im, at-4) && Word(im,at)==0xaa0003e2u &&
+            Word(im,at+4)==0xf85d03a0u && Word(im,at+8)==0xf81d83a2u &&
+            Word(im,at+12)==0xb800f040u && Word(im,at+16)==0xd2800040u &&
+            Word(im,at+20)==0xb800b040u && Word(im,at+24)==0xf85f83a0u &&
+            Word(im,at+28)==0xb841b001u) {
+            if(found)return Fail(why,"multiple native root list saves");
+            found=at+8;
+            continue;
+        }
         if(!Branch(im,at-4)||Word(im,at)!=0xaa0003e2u||
            Word(im,at+4)!=0xf85f83a0u||
            (Word(im,at+8)&0xffe00fffu)!=0xf80003a2u||
@@ -763,6 +820,18 @@ bool ResolveDockGlass(const IconHighlightImage& source,DockGlassProfile* out,con
         return Fail(why,"native parent clip store/root reload liveness");
     if(!ResolveClipNone(im,p,original_clip_pp,why))return false;
     p.native_clip_pp=original_clip_pp;
+    // A prefilled native list owns a theme background at index zero. The
+    // gated append follows it. Verify the store, Smi length and append owner
+    // together before using index one, never infer this from a build number.
+    if (Word(im,root_save_at+4)==0xb800f040u) {
+        if (root_save_at+0x2c!=p.background_call ||
+            Word(im,root_save_at+8)!=0xd2800040u || Word(im,root_save_at+12)!=0xb800b040u ||
+            Word(im,p.background_call+8)!=0xf85d83a0u ||
+            Word(im,p.background_call+0x10)!=0xb840b001u ||
+            Word(im,p.background_call+0x64)!=0xb9000320u)
+            return Fail(why,"unproven themed Hotseat list append");
+        p.theme_precedes_glass=true;
+    }
     p.gate=p.background_call-16;p.gate_expected=Word(im,p.gate);p.background_expected=Word(im,p.background_call);
     if((p.gate_expected&0xfff8001fu)!=0x37200001u)return Fail(why,"native background gate changed");
     int64_t n=p.gate_expected>>5&0x3fff;if(n&0x2000)n-=0x4000;p.skip=size_t(int64_t(p.gate)+n*4);

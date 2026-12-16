@@ -68,7 +68,7 @@ reminder guides users to force-stop and reopen System Launcher once (with a
 direct shortcut to Launcher app info) and fall back to rebooting the device only
 if the new native build still does not load. Releases with native library
 updates (including `1.11.0`, `1.13.0`, `1.14.0`, `1.18.0`, `1.19.0`, `1.20.0`,
-`1.21.0`, and `1.22.0`) enable `recommendSystemRestart = true`.
+`1.21.0`, `1.22.0`, and `1.23.0`) enable `recommendSystemRestart = true`.
 First activation independently requires a full system restart after module
 enablement and scope authorization, followed by unlocking to the home screen.
 Finishing or skipping the guide and confirming version advice cannot satisfy
@@ -116,6 +116,24 @@ Home screen performance optimizations with diagnostics, and OS4 Glass rewrites
 across the Icon Packs status card, Release Notes, Onboarding Guide, Open-source
 Notices, and Contributors screens. Chinese, English and Japanese use matching
 version entries and feature groupings.
+
+The 1.23.0 entry covers Home 1029 and 1036 (plus 0339/0343), six appearance
+controls, per-app adaptive icon editing with incremental rebuilds and live
+single-icon reload, grouped Home screen performance subpages, offscreen work,
+native cold-start `w2` entry-index acceleration and `XposedReflectionCache` /
+verified `deoptimize` hardening, icon pack and lock-screen rebuild fixes,
+notification refresh, HyperOS 4 multi-statusbar `displayId` and Recents
+software-capture coexistence (`MiuiBackGestureHook`) alongside Bilibili
+transparent sheets and BBZQ coexistence, the standalone Environment & versions
+screen with native Launcher Rust SDK inspection, post-update API 102 stale
+binder recovery and hot-reload hardening, edge-to-edge gesture bar immersion
+plus off-blur top-bar surface fixes, sheet and Icon Packs hero-card polish, the
+MIUIX `301cdfcc` snapshot upgrade with live Monet theme previews, refreshed
+device-collected Baseline / Startup Profiles, Gradle 9.9.4, and published
+`libxposed` / contributor skill docs (including `android-arm64-native-hook`).
+See the [Pandora 1029 candidate checks](launcher-1029-release.md),
+[Home 1036 compatibility record](launcher-1036-compatibility.md), and
+[MiuiBackGestureHook coexistence record](miui-back-gesture-hook-coexistence.md).
 
 The 1.22.0 entry covers changes since `v1.21.0`, including Home 0338, folder
 glass, dark-mode names and badges, icon storage and masks, import recovery,

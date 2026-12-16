@@ -14,8 +14,6 @@ import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.security.MessageDigest
-import java.util.zip.ZipFile
 import org.json.JSONArray
 import org.json.JSONObject
 import org.luckypray.dexkit.annotations.DexKitExperimentalApi
@@ -110,7 +108,11 @@ internal data class SystemUiStatusBarIconProfile(
     private const val SCHEMA = 5
     private const val MAX_BYTES = 16 * 1024
 
-    fun resolve(context: Context, loader: ClassLoader): SystemUiStatusBarIconProfile {
+    fun resolve(
+      context: Context,
+      loader: ClassLoader,
+      dexSession: SystemUiDexKitSession? = null,
+    ): SystemUiStatusBarIconProfile {
       val application = context.applicationContext ?: context
       check(application.applicationInfo.packageName == "com.android.systemui")
       val producer = "com.miui.systemui.graphics.AppIconsManager"
@@ -118,12 +120,13 @@ internal data class SystemUiStatusBarIconProfile(
         "Status-bar app-icon producer/supplied loader mismatch"
       }
       val apk = application.packageManager.getApplicationInfo("com.android.systemui", 0).sourceDir
-      return resolve(loader, apk, context.codeCacheDir)
+      return resolve(loader, apk, context.codeCacheDir, dexSession = dexSession)
     }
 
     fun resolve(
       loader: ClassLoader, apkPath: String, directory: File?,
       fresh: (() -> SystemUiStatusBarIconProfile)? = null,
+      dexSession: SystemUiDexKitSession? = null,
     ): SystemUiStatusBarIconProfile {
       val source = sourceFingerprint(apkPath)
       val file = directory?.let { AtomicFile(File(it, "keihome-statusbar-icon-profile.json")) }
@@ -137,7 +140,7 @@ internal data class SystemUiStatusBarIconProfile(
           return restore(j, loader).also(::validate)
         } catch (failure: Throwable) { recoverableSystemUiFailure(failure) }
       }
-      val p = (fresh?.invoke() ?: discover(loader, apkPath, directory)).also(::validate)
+      val p = (fresh?.invoke() ?: discover(loader, apkPath, directory, dexSession)).also(::validate)
       if (file != null) {
         try {
           val j = JSONObject().put("schema", SCHEMA).put("source", source)
@@ -171,18 +174,8 @@ internal data class SystemUiStatusBarIconProfile(
       return p
     }
 
-    internal fun sourceFingerprint(path: String): String {
-      val digest = MessageDigest.getInstance("SHA-256")
-      digest.update(File(path).canonicalPath.toByteArray(Charsets.UTF_8))
-      ZipFile(path).use { zip ->
-        zip.entries().asSequence().filter {
-          it.name == "AndroidManifest.xml" || Regex("classes(?:[0-9]+)?\\.dex").matches(it.name)
-        }.sortedBy { it.name }.forEach {
-          digest.update("\n${it.name}:${it.size}:${it.crc}".toByteArray(Charsets.UTF_8))
-        }
-      }
-      return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    internal fun sourceFingerprint(path: String): String =
+      SystemUiDexKitSession.apkSourceFingerprint(path)
 
     // These framework fields are accessed only inside LSPosed-injected SystemUI.
     @SuppressLint("SoonBlockedPrivateApi")
@@ -292,9 +285,13 @@ internal data class SystemUiStatusBarIconProfile(
 
     @OptIn(DexKitExperimentalApi::class)
     @SuppressLint("SoonBlockedPrivateApi")
-    private fun discover(loader: ClassLoader, path: String, directory: File?): SystemUiStatusBarIconProfile =
-      SystemUiMaterialDexKit.open(path, directory).use { dex ->
-        dex.setThreadNum(1)
+    private fun discover(
+      loader: ClassLoader,
+      path: String,
+      directory: File?,
+      dexSession: SystemUiDexKitSession? = null,
+    ): SystemUiStatusBarIconProfile =
+      SystemUiDexKitSession.useBridge(dexSession, path, directory) { dex ->
         val contract = SystemUiStatusBarIconContract
         val consumers = dex.findMethod { matcher { returnType = contract.STATUS } }
         check(consumers.size <= 64)
@@ -308,8 +305,8 @@ internal data class SystemUiStatusBarIconProfile(
         check(loaders.size <= 64)
         val drawable = loaders.filter { c -> c.invokes.any { it.descriptor == contract.LOAD } }
           .singleOrNull() ?: error("Status-bar user drawable role absent or ambiguous")
-        val updates = dex.findMethod {
-          matcher { declaredClass = drawable.className; returnType = "boolean"; paramTypes("boolean") }
+        val updates = dex.getClassData(drawable.className)?.methods.orEmpty().filter {
+          it.returnTypeName == "boolean" && it.paramTypeNames == listOf("boolean")
         }
         check(updates.size <= 32)
         val update = updates.filter { c -> c.invokes.any { it.descriptor == drawable.descriptor } &&
@@ -343,9 +340,9 @@ internal data class SystemUiStatusBarIconProfile(
           Modifier.isStatic(it.modifiers) && it.paramTypeNames == listOf(Class::class.java.name) &&
             it.returnTypeName == Any::class.java.name
         }
-        val nativeReaders = dex.findMethod {
-          matcher { declaredClass = "com.miui.systemui.graphics.AppIconsManager"
-            returnType = Bitmap::class.java.name; paramTypes("java.lang.String", "int", "boolean") }
+        val nativeReaders = dex.getClassData("com.miui.systemui.graphics.AppIconsManager")?.methods.orEmpty().filter {
+          it.returnTypeName == Bitmap::class.java.name &&
+            it.paramTypeNames == listOf("java.lang.String", "int", "boolean")
         }
         check(nativeReaders.size <= 16)
         val nativeReader = nativeReaders.single { m ->
@@ -370,13 +367,13 @@ internal data class SystemUiStatusBarIconProfile(
           Class.forName(f.owner, false, loader).getDeclaredField(f.id.substringAfter("->").substringBefore(':'))
             .also { check(DexSignUtil.getDescriptor(it) == f.id); it.isAccessible = true }
         val resolved = SystemUiStatusBarIconProfile(
-          consumer.getMethodInstance(loader).apply { isAccessible = true },
-          drawable.getMethodInstance(loader).apply { isAccessible = true },
-          update.getMethodInstance(loader).apply { isAccessible = true },
+          consumer.reflectMethod(loader, accessible = true),
+          drawable.reflectMethod(loader, accessible = true),
+          update.reflectMethod(loader, accessible = true),
           reflected(pack), cached.map(::reflected), reflected(icon), reflected(view), bitmapGetter(),
-          nativeLookup.getMethodInstance(loader).apply { isAccessible = true },
-          nativeFields.map { it.getFieldInstance(loader).apply { isAccessible = true } },
-          nativeReader.getMethodInstance(loader).apply { isAccessible = true },
+          nativeLookup.reflectMethod(loader, accessible = true),
+          nativeFields.map { it.reflectField(loader, accessible = true) },
+          nativeReader.reflectMethod(loader, accessible = true),
           Class.forName(contract.STATUS, false, loader).getDeclaredField("pkg").apply { isAccessible = true },
           Class.forName(contract.STATUS, false, loader).getDeclaredField("user").apply { isAccessible = true },
         )
@@ -390,8 +387,7 @@ internal data class SystemUiStatusBarIconProfile(
     ): SystemUiStatusBarEntryProfile? = try {
       fun reads(m: MethodData) = m.usingFields.filter { it.usingType == FieldUsingType.Read }
         .map { it.field }.distinctBy { it.descriptor }
-      fun handle(f: org.luckypray.dexkit.result.FieldData) = f.getFieldInstance(loader)
-        .apply { isAccessible = true }
+      fun handle(f: org.luckypray.dexkit.result.FieldData) = f.reflectField(loader, accessible = true)
       val registryClass = p.nativeManager!!.declaringClass
       val roots = reads(registry).map(::handle).filter { Modifier.isStatic(it.modifiers) &&
         (it.type === registryClass || Map::class.java.isAssignableFrom(it.type)) }
@@ -432,18 +428,21 @@ internal data class SystemUiStatusBarIconProfile(
       }
       val rows = paths.distinct()
       check(rows.size <= 8)
-      val pairReaders = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; paramTypes(entry.name) }
-      }.filter { m -> m.invokes.any { it.descriptor == DexSignUtil.getDescriptor(p.consumer) } }
-      val updates = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; returnType = "void";
-          paramTypes(entry.name, "boolean") }
-      }.filter { m -> p.cached.all { cached -> m.usingFields.any {
-        it.usingType == FieldUsingType.Write && it.field.descriptor == DexSignUtil.getDescriptor(cached)
-      } } && m.invokes.any { called -> pairReaders.any { it.descriptor == called.descriptor } } }
-      val safe = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; returnType = "void"; paramTypes(entry.name) }
-      }.filter { m -> m.invokes.any { called -> updates.any { it.descriptor == called.descriptor } } }
+      val consumerMethods = dex.getClassData(p.consumer.declaringClass.name)?.methods.orEmpty()
+      val pairReaders = consumerMethods.filter { m ->
+        m.paramTypeNames == listOf(entry.name) &&
+          m.invokes.any { it.descriptor == DexSignUtil.getDescriptor(p.consumer) }
+      }
+      val updates = consumerMethods.filter { m ->
+        m.returnTypeName == "void" && m.paramTypeNames == listOf(entry.name, "boolean") &&
+          p.cached.all { cached -> m.usingFields.any {
+            it.usingType == FieldUsingType.Write && it.field.descriptor == DexSignUtil.getDescriptor(cached)
+          } } && m.invokes.any { called -> pairReaders.any { it.descriptor == called.descriptor } }
+      }
+      val safe = consumerMethods.filter { m ->
+        m.returnTypeName == "void" && m.paramTypeNames == listOf(entry.name) &&
+          m.invokes.any { called -> updates.any { it.descriptor == called.descriptor } }
+      }
       val localCalls = setOf(
         "Landroid/service/notification/NotificationListenerService\$Ranking;->getChannel()Landroid/app/NotificationChannel;",
         "Landroid/service/notification/NotificationListenerService\$Ranking;->getConversationShortcutInfo()Landroid/content/pm/ShortcutInfo;",
@@ -524,7 +523,7 @@ internal data class SystemUiStatusBarIconProfile(
       val views = p.entryPack.type.declaredFields.filter { !Modifier.isStatic(it.modifiers) &&
         p.drawable.declaringClass.isAssignableFrom(it.type) }.onEach { it.isAccessible = true }
       SystemUiStatusBarEntryProfile(roots, maps, rows, views,
-        safe.single().getMethodInstance(loader).apply { isAccessible = true },
+        safe.single().reflectMethod(loader, accessible = true),
         viewNotification, entryNotification, important, entryMaps, stores)
         .also { it.validate(p) }
     } catch (failure: Throwable) {
@@ -538,11 +537,8 @@ internal data class SystemUiStatusBarIconProfile(
       localCalls: Set<String>,
     ): Method {
       val entry = p.consumer.parameterTypes.first()
-      val consumers = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; name = p.consumer.name
-          paramTypes(entry.name, "boolean") }
-      }
-      val candidates = consumers.single().invokes.filter {
+      val consumerMethod = checkNotNull(dex.getMethodData(DexSignUtil.getDescriptor(p.consumer)))
+      val candidates = consumerMethod.invokes.filter {
         it.className == p.consumer.declaringClass.name && it.returnTypeName == "boolean" &&
           it.paramTypeNames == listOf(entry.name) &&
           it.invokes.any { call -> call.descriptor == "Landroid/app/NotificationChannel;->isImportantConversation()Z" }
@@ -557,7 +553,7 @@ internal data class SystemUiStatusBarIconProfile(
           call.invokes.isEmpty() && call.opNames.none { it.startsWith("new-") || it.startsWith("aput") ||
             it.startsWith("sput") || it.startsWith("iput") })
       }) { "Conversation predicate contains an unverified call" }
-      return predicate.getMethodInstance(loader).apply { isAccessible = true }
+      return predicate.reflectMethod(loader, accessible = true)
     }
   }
 }

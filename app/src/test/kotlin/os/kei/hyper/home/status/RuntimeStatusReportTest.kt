@@ -7,6 +7,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeStatusReportTest {
+  @Test fun retirementDiagnosticsAreOptionalAndDoNotChangeLegacyReports() {
+    val sample = RetirementSnapshot(4, 12, RetirementSnapshot.Maintenance.REQUESTED)
+    assertEquals(sample, RetirementSnapshot.decode(sample.encode()))
+    assertTrue(RuntimeStatusInbox.accept(ready.encode(), retirement = sample.encode()))
+    assertEquals(ready.copy(retirement = sample), RuntimeStatusInbox.reports.value)
+    assertEquals(ready.encode(), ready.copy(retirement = sample).encode())
+    for (invalid in listOf(null, "", "1|0|REQUESTED|", "-1|1|NONE", "17|2|NONE",
+      "3|-1|RUNNING", "3|${Long.MAX_VALUE}|NONE", "0|2|UNKNOWN")) {
+      assertNull(RetirementSnapshot.decode(invalid))
+      assertTrue(RuntimeStatusInbox.accept(ready.encode(), retirement = invalid))
+      assertEquals(ready, RuntimeStatusInbox.reports.value)
+    }
+  }
+
+
+  @Test fun drawerIdleReceiptIsIndependentAndStrict() {
+    val report = ready.copy(launcherCapabilities = LauncherRuntimeCapabilities.DRAWER_IDLE,
+      launcherAppearance = null, launcherDrawerIdleEnabled = false)
+    val restored = requireNotNull(RuntimeStatusReport.decode(report.encode()))
+    assertTrue(restored.acknowledgesDrawerIdle(false))
+    assertFalse(restored.acknowledgesDrawerIdle(true))
+    assertFalse(restored.acknowledgesDrawerBlur(false))
+    assertNull(restored.launcherAppearance)
+    assertNull(RuntimeStatusReport.decode(report.encode().dropLast(1) + "2"))
+    assertNull(RuntimeStatusReport.decode(report.encode().substringBeforeLast('|')))
+  }
+  @Test fun carouselIdleReceiptIsIndependentAndStrict() {
+    val report = ready.copy(launcherCapabilities = LauncherRuntimeCapabilities.CAROUSEL_IDLE,
+      launcherAppearance = null, launcherCarouselIdleEnabled = false)
+    val restored = requireNotNull(RuntimeStatusReport.decode(report.encode()))
+    assertNull(restored.launcherDrawerIdleEnabled)
+    assertTrue(restored.acknowledgesCarouselIdle(false))
+    assertFalse(restored.acknowledgesCarouselIdle(true))
+    assertFalse(restored.acknowledgesDrawerBlur(false))
+    assertNull(restored.launcherAppearance)
+    assertNull(RuntimeStatusReport.decode(report.encode().dropLast(1) + "2"))
+    assertNull(RuntimeStatusReport.decode(report.encode().substringBeforeLast('|')))
+  }
+
+  @Test fun transitionCapabilitiesRequireIndividualAcknowledgements() {
+    val report = ready.copy(launcherCapabilities = LauncherRuntimeCapabilities.FOLDER_BLUR or
+      LauncherRuntimeCapabilities.DRAWER_BLUR, launcherFolderBlurEnabled = false,
+      launcherDrawerBlurEnabled = true)
+    val restored = requireNotNull(RuntimeStatusReport.decode(report.encode()))
+    assertTrue(restored.acknowledgesFolderBlur(false))
+    assertFalse(restored.acknowledgesFolderBlur(true))
+    assertTrue(restored.acknowledgesDrawerBlur(true))
+    assertFalse(restored.acknowledgesDrawerBlur(false))
+    assertFalse(ready.acknowledgesFolderBlur(false))
+    assertNull(RuntimeStatusReport.decode(report.encode().dropLast(1) + "2"))
+    assertNull(RuntimeStatusReport.decode(report.encode() + "|1"))
+  }
+
   @Test fun inboxLogsSanitizedStatusChangesWithoutRepeatingObservations() {
     val unavailable = ready.copy(nativeState = NativeRuntimeState.UNAVAILABLE,
       detail = "broker\nbusy\u0000again\u2028later\u2029now", launcherCapabilities = 0)
@@ -142,10 +195,11 @@ class RuntimeStatusReportTest {
   @Test fun capabilitiesAllowZeroAndRequireKnownBitsAndAResidentLauncherIdentity() {
     assertEquals(8192, LauncherRuntimeCapabilities.PERSISTENT_CHANNEL)
     assertEquals(16384, LauncherRuntimeCapabilities.RECENTS_WHITE_BACKING)
-    assertEquals(65535, LauncherRuntimeCapabilities.KNOWN)
+    assertEquals(4194303, LauncherRuntimeCapabilities.KNOWN)
     for (bits in 0..LauncherRuntimeCapabilities.KNOWN) {
       val report = ready.copy(launcherCapabilities = bits)
-      if ((bits and 64 == 0 || bits and 16 != 0) && (bits and 128 == 0 || bits and 40 == 40))
+      if ((bits and (1 shl 21) == 0 || bits and 65536 != 0) &&
+        (bits and 65536 == 0 || bits and 4 != 0) && (bits and 64 == 0 || bits and 16 != 0) && (bits and 128 == 0 || bits and 40 == 40))
         assertEquals(report, RuntimeStatusReport.decode(report.encode()))
       else assertNull("Extension capability needs its base capabilities: $bits", RuntimeStatusReport.decode(report.encode()))
     }
@@ -303,6 +357,21 @@ class RuntimeStatusReportTest {
     assertTrue(legacy.acknowledgesDockGlass(os.kei.hyper.home.data.DockGlassChoice(true)))
     assertFalse(legacy.acknowledgesDockGlass(os.kei.hyper.home.data.DockGlassChoice(true, verticalPaddingDp = 0)))
     assertFalse(legacy.acknowledgesDockGlass(os.kei.hyper.home.data.DockGlassChoice(true, verticalOffsetDp = 1)))
+  }
+
+  @Test fun appearanceAckRequiresCurrentLabelSupportAndValidBits() {
+    val withOptions = ready.copy(launcherCapabilities = 65540, launcherLabelMode = 2, launcherAppearance = 14)
+    assertEquals(withOptions, RuntimeStatusReport.decode(withOptions.encode()))
+    val titles = withOptions.copy(launcherCapabilities = 65540 or LauncherRuntimeCapabilities.INDEPENDENT_TITLES)
+    for (options in 0..256) {
+      val valid = options < 256 && options and 3 != 3 && options and 48 != 48
+      val report = titles.copy(launcherAppearance = options)
+      assertEquals(if (valid) report else null, RuntimeStatusReport.decode(report.encode()))
+      val legacy = withOptions.copy(launcherAppearance = options)
+      assertEquals(if (valid && options < 16) legacy else null, RuntimeStatusReport.decode(legacy.encode()))
+    }
+    assertNull(RuntimeStatusReport.decode(withOptions.copy(launcherLabelMode = null).encode()))
+    assertNull(RuntimeStatusReport.decode(withOptions.copy(launcherCapabilities = 4).encode()))
   }
 
   @Test fun labelAcknowledgementsRoundTripAndOldReportsRemainReadable() {

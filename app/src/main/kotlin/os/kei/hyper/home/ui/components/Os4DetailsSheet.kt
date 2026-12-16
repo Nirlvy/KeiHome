@@ -1,10 +1,13 @@
 package os.kei.hyper.home.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,11 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import os.kei.hyper.home.ui.theme.LocalKeiHomeDarkTheme
@@ -37,6 +42,22 @@ import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val LocalOs4GlassSurface = staticCompositionLocalOf { false }
+internal val LocalOs4SheetHeaderPadding = staticCompositionLocalOf { PaddingValues(0.dp) }
+
+@Composable
+internal fun os4SheetBottomSafeInsets(): WindowInsets =
+  WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
+
+@Composable
+internal fun os4SheetScrollPadding(extraBottom: Dp = 16.dp): PaddingValues {
+  val top = LocalOs4SheetHeaderPadding.current.calculateTopPadding()
+  val bottom = os4SheetBottomSafeInsets().asPaddingValues().calculateBottomPadding() + extraBottom
+  return PaddingValues(top = top, bottom = bottom)
+}
+
+@Composable
+internal fun os4SheetHeaderTabHorizontalPadding(sheetHorizontalMargin: Dp = 24.dp): Dp =
+  (sheetHorizontalMargin - os4ViewTabsShadowPadding(LocalDensity.current)).coerceAtLeast(0.dp)
 
 /** Keep this composed while hidden so the native drag/back exit can finish. */
 @Composable
@@ -53,9 +74,10 @@ internal fun Os4DetailsSheet(
   endAction: (@Composable () -> Unit)? = null,
   headerBottomContent: @Composable () -> Unit = {},
   scrollOffset: (() -> Float)? = null,
+  footer: (@Composable () -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
+  val maxHeight = LocalWindowInfo.current.containerDpSize.height * 0.8f
   val backdrop = LocalKeiHomeBackdrop.current
   val dark = LocalKeiHomeDarkTheme.current
   val locals = currentCompositionLocalContext
@@ -91,21 +113,91 @@ internal fun Os4DetailsSheet(
       )
     },
     scrollOffset = effectiveScrollOffset) { headerPadding ->
+    val bottomSafeInsets = os4SheetBottomSafeInsets()
     CompositionLocalProvider(locals) {
-      CompositionLocalProvider(LocalOs4GlassSurface provides true) {
-        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
-          // Cover navigationBars, freeform captionBar, and bottom displayCutout OUTSIDE the scroll
-          // viewport so overflowed sheet content never collides with the system gesture pill.
-          .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom))
-          .then(if (scrollContent) Modifier.verticalScroll(bodyScroll) else Modifier)
-          .padding(headerPadding)
-          .padding(bottom = 16.dp)) {
-          Column(Modifier.fillMaxWidth().os4ContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            summary?.let {
-              Text(it, style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceSecondary)
+      CompositionLocalProvider(
+        LocalOs4GlassSurface provides true,
+        LocalOs4SheetHeaderPadding provides headerPadding,
+      ) {
+        when {
+          scrollContent && footer == null -> {
+            // Apply bottom safe insets INSIDE the scroll viewport so content flows seamlessly
+            // behind the system gesture pill while resting cleanly above it at the end of scroll.
+            Column(
+              Modifier.fillMaxWidth().heightIn(max = maxHeight)
+                .verticalScroll(bodyScroll)
+                .padding(headerPadding)
+                .windowInsetsPadding(bottomSafeInsets)
+                .padding(bottom = 16.dp),
+            ) {
+              Column(Modifier.fillMaxWidth().os4ContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                summary?.let {
+                  Text(it, style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                }
+                content()
+              }
             }
-            content()
+          }
+          scrollContent -> {
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+              Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false)
+                  .verticalScroll(bodyScroll)
+                  .padding(headerPadding)
+                  .padding(bottom = 12.dp),
+              ) {
+                Column(Modifier.fillMaxWidth().os4ContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  summary?.let {
+                    Text(it, style = MiuixTheme.textStyles.body2,
+                      color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                  }
+                  content()
+                }
+              }
+              Box(
+                Modifier.fillMaxWidth()
+                  .windowInsetsPadding(bottomSafeInsets)
+                  .padding(top = 4.dp, bottom = 16.dp),
+              ) {
+                footer?.invoke()
+              }
+            }
+          }
+          footer != null -> {
+            Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)) {
+              Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                summary?.let {
+                  Text(it, style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                }
+                content()
+              }
+              Box(
+                Modifier.fillMaxWidth()
+                  .windowInsetsPadding(bottomSafeInsets)
+                  .padding(top = 8.dp, bottom = 16.dp),
+              ) {
+                footer.invoke()
+              }
+            }
+          }
+          else -> {
+            // Callers managing their own LazyColumn/verticalScroll consume LocalOs4SheetHeaderPadding
+            // and os4SheetBottomSafeInsets() inside their scroll viewport so both ends stay immersive.
+            Column(
+              Modifier.fillMaxWidth().heightIn(max = maxHeight),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              summary?.let {
+                Text(it, style = MiuixTheme.textStyles.body2,
+                  color = MiuixTheme.colorScheme.onSurfaceSecondary)
+              }
+              content()
+            }
           }
         }
       }

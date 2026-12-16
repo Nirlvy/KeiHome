@@ -53,11 +53,11 @@ struct Body {
     uint8_t digest[32];
     uint16_t edge_begin, edge_count;
 };
-struct Pattern { size_t role; uint32_t prefix[4]; uint16_t body; };
+struct Pattern { size_t role; uint32_t prefix[4]; uint16_t body; bool requires_delete = false; };
 #include "monet_selection_patterns.h"
 constexpr auto kEntryFilter = MakeArm64EntryFilter(kPatterns);
 bool OptionalRole(size_t role) {
-    return role == kIconQueryCallback || role == kCacheQuery || role == kPreviewUpdate;
+    return role == kDeleteIcon || role == kIconQueryCallback || role == kCacheQuery || role == kPreviewUpdate;
 }
 struct Candidate { uintptr_t address; const Pattern* pattern; };
 // Relocated bodies can have several dependency contracts at the same entry.
@@ -395,9 +395,10 @@ bool CheckIncoming(const View& view, const uintptr_t r[kPatternCount],
     // A partially matched optional family must not hide a damaged caller.
     // Each reviewed graph has either the legacy query closure, or both the
     // cache query and preview update. None/mixed is an unknown contract.
-    const bool legacy = r[kIconQueryCallback] && !r[kCacheQuery] && !r[kPreviewUpdate];
+    const bool legacy = !r[kDeleteIcon] && r[kIconQueryCallback] && !r[kCacheQuery] && !r[kPreviewUpdate];
     const bool cache = !r[kIconQueryCallback] && r[kCacheQuery] && r[kPreviewUpdate];
     if (!legacy && !cache) return false;
+    if (selected[kShould]->requires_delete != (r[kDeleteIcon] != 0)) return false;
     size_t seen[4]{};
     size_t expected_count[4]{};
     for (size_t caller = 0; caller < kPatternCount; ++caller) {
@@ -435,7 +436,7 @@ bool CheckIncoming(const View& view, const uintptr_t r[kPatternCount],
     }
     if (expected_count[kHas] != 2 || expected_count[kUpdate] != 2 ||
         expected_count[kResource] != (cache ? 1u : 2u) ||
-        expected_count[kShould] != (cache ? 3u : 2u)) return false;
+        expected_count[kShould] != (cache ? (r[kDeleteIcon] ? 4u : 3u) : 2u)) return false;
     for (size_t root = 0; root < 4; ++root)
         if (seen[root] != expected_count[root]) return false;
     return true;

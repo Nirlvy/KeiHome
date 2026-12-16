@@ -120,8 +120,46 @@ internal object NativeAppearanceVariants {
     val name: String,
     val files: Set<String>,
     val palette: Boolean,
+    val distinctNight: Boolean,
   )
   private class Plan(val flattened: List<Selector>, val retained: Int)
+
+  /**
+   * Exact pure predicate matching [write] plus [os.kei.hyper.home.xposed.ThemeAppearanceVariants.register]'s
+   * registration contract (`paletteFlattened || light != dark`). Short-circuits on the first
+   * qualifying selector so export stamping pays minimal overhead.
+   */
+  fun hasFlattenableSelectors(
+    paths: Collection<String>,
+    read: (String, Int) -> ByteArray?,
+    systemNames: Set<String>,
+    generation: IconGenerationManifest?,
+    check: () -> Unit = {},
+  ): Boolean {
+    val groups = LinkedHashMap<String, MutableSet<String>>()
+    for (path in paths) {
+      check()
+      if (path.startsWith(FANCY)) {
+        val relative = path.removePrefix(FANCY)
+        val slash = relative.indexOf('/')
+        if (slash > 0) groups.getOrPut(relative.substring(0, slash)) { linkedSetOf() } += path
+      }
+    }
+    if (groups.isEmpty()) return false
+    val competing = competingNames(paths)
+    val foreignProtected = protectedForeignNames(paths, generation)
+    val maskCache = NativePaletteIcon.ValidatedMaskCache()
+    for ((name, files) in groups) {
+      check()
+      if (name in systemNames || requiresDescriptor(name) || name in competing ||
+        name in foreignProtected || "$FANCY$name/manifest.xml" !in files
+      ) continue
+      val selector = recognize(name, files, read, maskCache) ?: continue
+      // ThemeAppearanceVariants.register requires (paletteFlattened || light != dark).
+      if (selector.palette || selector.distinctNight) return true
+    }
+    return false
+  }
 
   private fun plan(zip: ZipFile, check: () -> Unit, limits: IconPackLimits): Plan {
     require(zip.size() in 1..limits.maxEntries) { "Icon archive entry limit" }
@@ -280,12 +318,12 @@ internal object NativeAppearanceVariants {
       val nightSize = try { NativeDayNightIcon.pngSize(night) } catch (_: IllegalArgumentException) { return null }
       if (nightSize != size) return null
       if (!NativeDayNightIcon.manifest(size, compact).contentEquals(manifest)) return null
-      return Selector(name, files, palette = false)
+      return Selector(name, files, palette = false, distinctNight = !identical)
     }
     val mask = read(maskPath, MAX_IMAGE_BYTES) ?: return null
     val background = read(bgPath, MAX_IMAGE_BYTES) ?: return null
     if (!NativePaletteIcon.recognizes(name, manifest, day, night, mask, background,
         legacyExpanded = legacyExpanded, maskCache = maskCache)) return null
-    return Selector(name, files, palette = true)
+    return Selector(name, files, palette = true, distinctNight = !identical)
   }
 }

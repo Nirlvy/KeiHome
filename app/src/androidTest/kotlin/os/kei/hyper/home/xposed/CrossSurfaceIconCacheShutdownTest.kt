@@ -41,6 +41,34 @@ class CrossSurfaceIconCacheShutdownTest {
     }
   }
 
+  @Test fun shutdownStillInterruptsAnActiveLoadButNotObserverCleanup() {
+    val context = RecordingContext()
+    val gate = Gate()
+    val cancelled = AtomicBoolean()
+    val cache = CrossSurfaceIconCache(context, acceptsComponent = {
+      try {
+        gate.await()
+      } catch (_: InterruptedException) {
+        cancelled.set(true)
+        Thread.currentThread().interrupt()
+      }
+      false
+    })
+    try {
+      cache.start()
+      awaitRegistration(cache)
+      cache.get("com.example.blocked")
+      assertTrue(gate.entered.await(3, TimeUnit.SECONDS))
+      assertTrue(cache.stop())
+      assertTrue(cancelled.get())
+      assertEquals(1, context.componentUnregistrations)
+      assertEquals(1, context.receiverUnregistrations)
+    } finally {
+      gate.release.countDown()
+      cache.stop()
+    }
+  }
+
   @Test fun firstFrameworkStopWaitsForCleanupAndWorkerExit() {
     val gate = Gate()
     val context = RecordingContext().apply { unregisterGate = gate }

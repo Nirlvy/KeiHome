@@ -27,6 +27,24 @@ class NativeDefaultAliasCompletionTest {
     "nightmode/layer_animating_icons/$pkg/1/fancy/num_31.png",
   )
 
+  @Test fun hyperBrowserAliasMovesOnlyTheSiblingLottieProgram() {
+    val root = "layer_animating_icons/$pkg/1/fancy/"
+    val xml = """<Icon><Lottie src="$pkg.json"/></Icon>""".toByteArray()
+    val files = closure + setOf(root + "$pkg.json", "nightmode/" + root + "manifest.xml",
+      "nightmode/" + root + "$pkg.json")
+    val alias = NativeDefaultAliasCompletion.plan(files, listOf(target), emptySet(), { proof }).single()
+    for (prefix in listOf("", "nightmode/")) {
+      val source = prefix + root + "manifest.xml"
+      val (dest, rewritten) = CustomIconResources.rekey(source, xml, pkg, alias.name)
+      assertTrue(alias.movesLottie(dest))
+      assertTrue(rewritten.decodeToString().contains("""src="${alias.name}.json""""))
+      assertEquals(prefix + root + "$pkg.json",
+        alias.paths[dest.removeSuffix("manifest.xml") + alias.name + ".json"])
+      assertFalse(alias.movesLottie(dest.replace("/1/", "/0/")))
+      assertFalse(alias.movesLottie(dest.replace("manifest.xml", "image.png")))
+    }
+  }
+
   @Test fun identicalEffectiveResourceCopiesWholeClosureUsingNativeFilename() {
     val unrelated = "fancy_icons/os.other.icon/manifest.xml"
     val result = NativeDefaultAliasCompletion.plan(closure + unrelated, listOf(target), emptySet(), { proof })

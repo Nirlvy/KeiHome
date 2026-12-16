@@ -170,10 +170,71 @@ static constexpr uint8_t kDockPhone2M[] = {
     0, 0, 0, 0, 0, 0, 0, 2, 2, 1, 1, 0, 1, 1, 0, 1,
     1, 0, 0, 0, 0, 0, 0, 2,
 };
+static constexpr uint32_t kDockPhone3W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd101e1efu, 0xf94003a0u, 0xb8417001u, 0x8b1c8021u, 0xf81f83a1u, 0xd2800041u,
+    0x94000000u, 0xaa0003e1u, 0xf85f83a0u, 0xf81e03a1u, 0xb800b020u, 0xf94003a2u, 0xb800f022u, 0xf94003a2u,
+    0xb8013022u, 0xb840b003u, 0x8b1c8063u, 0xf81e83a3u, 0xb8413064u, 0x8b1c8084u, 0xf81f03a4u, 0xfc40f040u,
+    0xfc1a03a0u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000081u, 0x91400362u, 0xf9400042u,
+    0x94000000u, 0xfc407000u, 0x1e601001u, 0x1e610802u, 0xfc5a03a0u, 0x1e623803u, 0xf85f03a1u, 0x6b16003fu,
+    0x54001f40u, 0xfc0cb023u, 0xf85e03a2u, 0xb8413040u, 0x8b1c8000u, 0xfc40f000u, 0x1e621002u, 0x1e621803u,
+    0xfc0d3023u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u,
+    0xf85e03a2u, 0x91400361u, 0xf9400021u, 0xf81d83a0u, 0x94000000u, 0xf85d83a1u, 0xaa0003e3u, 0x91400362u,
+    0xf9400042u, 0xf9400364u, 0x94000000u, 0xf85f03a1u, 0x94000000u, 0xfc1a03a0u, 0xf9400340u, 0xf9400000u,
+    0x6b16001fu, 0x540001e1u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u,
+    0x94000000u, 0x91400370u, 0xf9400210u, 0xf90001f0u, 0xf9400364u, 0x94000000u, 0xaa0003e1u, 0x14000002u,
+    0xaa0003e1u, 0xf85f83a0u, 0xfc5a03a0u, 0x94000000u, 0x4ea01c01u, 0x1e601000u, 0x1e601822u, 0xfc5a03a0u,
+    0x1e622801u, 0xfc1983a1u, 0x94000000u, 0xfc5983a0u, 0xf81d83a0u, 0xfc00b000u, 0xaa1603e1u, 0xd2800042u,
+    0x94000000u, 0xaa0003e2u, 0xf85d83a0u, 0xf81d03a2u, 0xb800f040u, 0xf9400361u, 0x94000000u, 0xaa0003e2u,
+    0xf85d03a0u, 0xf81d83a2u, 0xb800f040u, 0xd2800040u, 0xb800b040u, 0xf85f83a0u, 0xb841b001u, 0x8b1c8021u,
+    0x372004a1u, 0xf85e83a3u, 0xb840f061u, 0x8b1c8021u, 0x94000000u, 0xaa0003e2u, 0xf85d83a0u, 0xf81d03a2u,
+    0xb840b001u, 0xb840f003u, 0x8b1c8063u, 0xb840b064u, 0x93417c23u, 0xf81c83a3u, 0x93417c81u, 0xeb01007fu,
+    0x54000061u, 0xaa0003e1u, 0x94000000u, 0xf85d83a2u, 0xf85c83a3u, 0x91000460u, 0xd37ff801u, 0xb800b041u,
+    0xb840f041u, 0x8b1c8021u, 0xf85d03a0u, 0x8b030839u, 0x91003f39u, 0xb9000320u, 0x360000e0u, 0x385ff030u,
+    0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0xf85f83a0u, 0xf85e03a3u, 0xf85e83a1u,
+    0xf85f03a6u, 0xfc5a03a0u, 0xb8417004u, 0x8b1c8084u, 0xf81b03a4u, 0xb8413065u, 0x8b1c80a5u, 0xf81b83a5u,
+    0xb840f003u, 0x8b1c8063u, 0xf81c03a3u, 0xb8413007u, 0x8b1c80e7u, 0xf81d03a7u, 0xb841b008u, 0x8b1c8108u,
+    0xf81e03a8u, 0x94000000u, 0xaa0003e4u, 0xf85b83a0u, 0xf81a83a4u, 0xb801b080u, 0xf85d03a5u, 0xb800f085u,
+    0xf85c03a0u, 0x93417c01u, 0x36000040u, 0xf8407001u, 0xf8013081u, 0xf85e03a0u, 0xb801f080u, 0xf85b03a0u,
+    0x93417c01u, 0x36000040u, 0xf8407001u, 0xf8023081u, 0xfc5a03a0u, 0xfc02b080u, 0xf85f03a0u, 0xb8033080u,
+    0xf85e83a1u, 0xb840f022u, 0x8b1c8042u, 0xf85f83a1u, 0xb8423023u, 0x8b1c8063u, 0xb841f026u, 0x8b1c80c6u,
+    0xaa0203e1u, 0xaa0303e2u, 0xaa0603e3u, 0xaa0003e6u, 0x94000000u, 0xaa0003e2u, 0xf9400361u, 0x94000000u,
+    0xf81f83a0u, 0x94000000u, 0xaa0003e2u, 0xf85a83a0u, 0xf81e83a2u, 0xb800f040u, 0xf85f83a0u, 0xb800b040u,
+    0xf9400361u, 0x94000000u, 0xaa0003e1u, 0xf85e83a0u, 0xf81f83a1u, 0xb800f020u, 0xf85f03a0u, 0xb8013020u,
+    0x9100c2c0u, 0xb8017020u, 0xb801b020u, 0x94000000u, 0xf81f03a0u, 0x91400370u, 0xf9400210u, 0xf85f83beu,
+    0xa90041feu, 0xaa0003e1u, 0x91400364u, 0xf9400084u, 0x94000000u, 0xf85d83a0u, 0xb840b001u, 0xb840f002u,
+    0x8b1c8042u, 0xb840b043u, 0x93417c22u, 0xf81c83a2u, 0x93417c61u, 0xeb01005fu, 0x54000061u, 0xaa0003e1u,
+    0x94000000u, 0xf85d83a2u, 0xf85c83a3u, 0x91000460u, 0xd37ff801u, 0xb800b041u, 0xb840f041u, 0x8b1c8021u,
+    0xf85f03a0u, 0x8b030839u, 0x91003f39u, 0xb9000320u, 0x360000e0u, 0x385ff030u, 0x385ff011u, 0x8a500a30u,
+    0xea5c821fu, 0x54000040u, 0x94000000u, 0x94000000u, 0x91400361u, 0xf9400021u, 0xb800f001u, 0x91400361u,
+    0xf9400021u, 0xb8017001u, 0x91400361u, 0xf9400021u, 0xb801b001u, 0xf85d83a1u, 0xb800b001u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u, 0x94000000u,
+};
+static constexpr uint8_t kDockPhone3M[] = {
+    0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1,
+    2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 1, 1, 0, 0, 1, 2, 0, 1, 1, 0, 2, 0, 0, 1,
+    1, 1, 2, 0, 2, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1,
+    2, 1, 1, 0, 1, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
+    0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 2, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 2, 0, 1, 2, 0, 2, 0, 0, 0, 0, 0, 0,
+    1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 1, 0,
+    0, 0, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 2, 2, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0,
+    0, 0, 2,
+};
 static constexpr DockPattern kDockPhone[] = {
     {kDockPhone0W, kDockPhone0M, sizeof(kDockPhone0W) / sizeof(uint32_t)},
     {kDockPhone1W, kDockPhone1M, sizeof(kDockPhone1W) / sizeof(uint32_t)},
     {kDockPhone2W, kDockPhone2M, sizeof(kDockPhone2W) / sizeof(uint32_t)},
+    {kDockPhone3W, kDockPhone3M, sizeof(kDockPhone3W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockOuter0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10181efu, 0xf94003a0u, 0xb8417001u, 0x8b1c8021u, 0xf81f83a1u, 0xd28000c1u,
@@ -331,10 +392,63 @@ static constexpr uint8_t kDockOuter2M[] = {
     2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 0, 2,
     0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockOuter3W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u,
+    0x94000000u, 0xaa0003e1u, 0x91400362u, 0xf9400042u, 0x91400363u, 0xf9400063u, 0xf9400364u, 0x94000000u,
+    0xaa1603e0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0xa9bf79fdu, 0xaa0f03fdu, 0xd10121efu, 0xf94003a0u,
+    0xb8417001u, 0x8b1c8021u, 0xf81f83a1u, 0xd28000c1u, 0x94000000u, 0xaa0003e2u, 0xf85f83a0u, 0xf81e83a2u,
+    0xb800b040u, 0xb8413003u, 0x8b1c8063u, 0xf81f03a3u, 0x6b16007fu, 0x54001960u, 0xb843b061u, 0x8b1c8021u,
+    0x94000000u, 0xf85e83a2u, 0xb800f040u, 0x360000e0u, 0x385ff050u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu,
+    0x54000040u, 0x94000000u, 0xf85f03a0u, 0xb842f001u, 0x8b1c8021u, 0x910082d0u, 0xf90001f0u, 0xf9400364u,
+    0x94000000u, 0xaa0003e3u, 0xaa1603e2u, 0xaa1603e1u, 0xf81e03a3u, 0x91400368u, 0xf9400108u, 0x91400363u,
+    0xf9400063u, 0x94000000u, 0xf85e03a0u, 0xf85e83a2u, 0xb8013040u, 0x385ff050u, 0x385ff011u, 0x8a500a30u,
+    0xea5c821fu, 0x54000040u, 0x94000000u, 0xf85f03a0u, 0xb8457001u, 0x8b1c8021u, 0x94000000u, 0xf85e83a2u,
+    0xb8017040u, 0x360000e0u, 0x385ff050u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u,
+    0xf85f03a0u, 0xb8453001u, 0x8b1c8021u, 0x94000000u, 0xf85e83a2u, 0xb801b040u, 0xf85f03a3u, 0xb8447060u,
+    0x8b1c8000u, 0xb801f040u, 0x385ff050u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u,
+    0xb844b061u, 0x8b1c8021u, 0x94000000u, 0xaa0003e1u, 0xf85e83a0u, 0xb8023001u, 0xf85f83a4u, 0xb840f082u,
+    0x8b1c8042u, 0xb8413003u, 0x8b1c8063u, 0xb841f005u, 0x8b1c80a5u, 0xaa0103e6u, 0xaa0203e1u, 0xf85f03a2u,
+    0x94000000u, 0xf85e83a2u, 0xb8423040u, 0x8b1c8000u, 0x36200300u, 0xb840f040u, 0x8b1c8000u, 0xb8413041u,
+    0x8b1c8021u, 0xb840b023u, 0x6b03001fu, 0x54000220u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu,
+    0x54000061u, 0xf9400362u, 0x94000000u, 0xf85e83a2u, 0x91400361u, 0xf9400021u, 0xf81f03a0u, 0x94000000u,
+    0xf85f03a1u, 0xaa0003e3u, 0xf9400362u, 0x94000000u, 0xf85f83a0u, 0x94000000u, 0xaa0003e1u, 0xf85f83a0u,
+    0xb840f002u, 0x8b1c8042u, 0xb8423040u, 0x8b1c8000u, 0x6b00003fu, 0x540000a0u, 0xb8023041u, 0xb8413041u,
+    0x8b1c8021u, 0x94000000u, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x540001e1u, 0xf9400340u, 0xf9400000u,
+    0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0x91400370u, 0xf9400210u, 0xf90001f0u,
+    0xf9400364u, 0x94000000u, 0xaa0003e1u, 0x14000002u, 0xaa0003e1u, 0x94000000u, 0xfc44b000u, 0xfc1d83a0u,
+    0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000081u, 0x91400362u, 0xf9400042u, 0x94000000u,
+    0xfc407000u, 0xfc1d03a0u, 0x94000000u, 0xfc5d03a0u, 0xf81f83a0u, 0xfc007000u, 0xf800f01fu, 0xfc017000u,
+    0xf801f01fu, 0xf85e83a2u, 0x91400361u, 0xf9400021u, 0x94000000u, 0x91400361u, 0xf9400021u, 0xf81f03a0u,
+    0x94000000u, 0xaa0003e1u, 0xf85f03a0u, 0xf81e83a1u, 0xb800f020u, 0xfc5d83a0u, 0xa9460b40u, 0x91004000u,
+    0xeb00005fu, 0x54000309u, 0xf9003340u, 0xd1003c00u, 0xd29c2b82u, 0xf2a00062u, 0xf81ff002u, 0xfc007000u,
+    0xf81f03a0u, 0x94000000u, 0xf81e03a0u, 0xf85f03b0u, 0xf85f83beu, 0xa900c1feu, 0xf85e83b0u, 0xf90001f0u,
+    0xaa0003e1u, 0x91400364u, 0xf9400084u, 0x94000000u, 0xf85e03a0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+    0x94000000u, 0x3c9f0de0u, 0xf81f8de1u, 0x94000000u, 0xf84085e1u, 0x3cc105e0u, 0x17ffffe9u, 0xa9bf79fdu,
+    0xaa0f03fdu, 0xd10101efu, 0xaa0103e0u, 0xf81f83a1u, 0xaa0303e1u, 0xf81f03a2u, 0xf81e83a3u, 0xf81e03a5u,
+};
+static constexpr uint8_t kDockOuter3M[] = {
+    0, 0, 1, 1, 1, 0, 0, 1, 2, 0, 1, 1, 1, 1, 1, 2,
+    0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    0, 2, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 1, 1, 1,
+    1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0,
+    0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 2, 0, 1, 1, 0, 2,
+    0, 0, 1, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 2, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 1, 0,
+    1, 2, 0, 0, 0, 2, 0, 0, 1, 1, 1, 0, 0, 1, 1, 2,
+    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 1, 0,
+    2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 0,
+    2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockOuter[] = {
     {kDockOuter0W, kDockOuter0M, sizeof(kDockOuter0W) / sizeof(uint32_t)},
     {kDockOuter1W, kDockOuter1M, sizeof(kDockOuter1W) / sizeof(uint32_t)},
     {kDockOuter2W, kDockOuter2M, sizeof(kDockOuter2W) / sizeof(uint32_t)},
+    {kDockOuter3W, kDockOuter3M, sizeof(kDockOuter3W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockBottomMargin0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd100c1efu, 0xf81f83a1u, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x540001a1u,
@@ -409,10 +523,29 @@ static constexpr uint8_t kDockCellWidth2M[] = {
     0, 1, 1, 1, 0, 0, 1, 2, 1, 1, 0, 1, 2, 0, 0, 2,
     0, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockCellWidth3W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10021efu, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x54000181u, 0xf9400340u,
+    0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0xf9400370u, 0xf90001f0u,
+    0xf9400364u, 0x94000000u, 0xb84eb001u, 0x8b1c8021u, 0x37200321u, 0xf9400340u, 0xf9400000u, 0x6b16001fu,
+    0x540001a1u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u,
+    0x91400370u, 0xf9400210u, 0xf90001f0u, 0xf9400364u, 0x94000000u, 0xb842f001u, 0x8b1c8021u, 0x94000000u,
+    0xfc477000u, 0x1e669001u, 0x1e612802u, 0x4ea21c40u, 0x14000016u, 0xf9400340u, 0xf9400000u, 0x6b16001fu,
+    0x540001a1u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u,
+    0x91400370u, 0xf9400210u, 0xf90001f0u, 0xf9400364u, 0x94000000u, 0xb842f001u, 0x8b1c8021u, 0x94000000u,
+    0xfc42b001u, 0x4ea11c20u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockCellWidth3M[] = {
+    0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 0,
+    1, 2, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2,
+    1, 1, 0, 1, 2, 0, 0, 2, 0, 0, 0, 0, 0, 1, 1, 0,
+    0, 1, 1, 1, 0, 0, 1, 2, 1, 1, 0, 1, 2, 0, 0, 2,
+    0, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockCellWidth[] = {
     {kDockCellWidth0W, kDockCellWidth0M, sizeof(kDockCellWidth0W) / sizeof(uint32_t)},
     {kDockCellWidth1W, kDockCellWidth1M, sizeof(kDockCellWidth1W) / sizeof(uint32_t)},
     {kDockCellWidth2W, kDockCellWidth2M, sizeof(kDockCellWidth2W) / sizeof(uint32_t)},
+    {kDockCellWidth3W, kDockCellWidth3M, sizeof(kDockCellWidth3W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockMaxCount0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0x94000000u, 0xf27c001fu, 0x9a9f07e1u, 0xd1000421u, 0x927ff821u, 0x91002821u,
@@ -708,9 +841,35 @@ static constexpr uint8_t kDockInk1M[] = {
     0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0,
     0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockInk2W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd100e1efu, 0xf81f83a1u, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x540001e1u,
+    0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0x91400370u,
+    0xf9400210u, 0xf90001f0u, 0xf9400364u, 0x94000000u, 0xaa0003e1u, 0x14000002u, 0xaa0003e1u, 0xf81f03a1u,
+    0x94000000u, 0x37200220u, 0xf85f03a1u, 0x94000000u, 0xf85f03a1u, 0xfc1e03a0u, 0x94000000u, 0xb846b001u,
+    0x8b1c8021u, 0xfc417020u, 0xfc5e03a1u, 0x1e603822u, 0x1e601000u, 0x1e601841u, 0x6e221c42u, 0x4e61f443u,
+    0x4ea31c60u, 0x14000008u, 0x1e601000u, 0x6e221c42u, 0xf85f03a1u, 0x94000000u, 0xb846b001u, 0x8b1c8021u,
+    0xfc41f020u, 0xf85f83a0u, 0xf85f03a1u, 0xfc1e03a0u, 0x94000000u, 0xf85f03a1u, 0xfc1d83a0u, 0x94000000u,
+    0xb846b001u, 0x8b1c8021u, 0xfc417020u, 0xfc5d83a1u, 0x1e603822u, 0x1e601000u, 0x1e601841u, 0xf85f83a0u,
+    0xfc1d83a1u, 0xf843f002u, 0xf81e83a2u, 0xb8457001u, 0x8b1c8021u, 0x94000000u, 0x93417c03u, 0x36000040u,
+    0xf8407003u, 0xf85f83a1u, 0xf85e83a2u, 0xf9400364u, 0x94000000u, 0x4ea01c01u, 0xfc5d83a0u, 0x1e602822u,
+    0xf85f03a1u, 0xfc1d03a2u, 0x94000000u, 0x4ea01c01u, 0x6e201c00u, 0x1e600822u, 0xfc5e03a0u, 0x1e602841u,
+    0xf85f83a0u, 0xfc1d83a1u, 0xd2802571u, 0xb8716801u, 0x8b1c8021u, 0xf81f03a1u, 0x94000000u, 0xfc5d03a0u,
+    0xfc007000u, 0xfc5d83a0u, 0xfc00f000u, 0xf85f03a1u, 0xaa0003e2u, 0x94000000u, 0xaa1603e0u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockInk2M[] = {
+    0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1,
+    1, 0, 1, 2, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 2, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0,
+    0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0,
+    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0,
+    0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockInk[] = {
     {kDockInk0W, kDockInk0M, sizeof(kDockInk0W) / sizeof(uint32_t)},
     {kDockInk1W, kDockInk1M, sizeof(kDockInk1W) / sizeof(uint32_t)},
+    {kDockInk2W, kDockInk2M, sizeof(kDockInk2W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockCellHeight0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10041efu, 0xf81f83a1u, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x54000181u,
@@ -754,10 +913,29 @@ static constexpr uint8_t kDockCellHeight2M[] = {
     1, 0, 0, 1, 2, 1, 1, 0, 1, 2, 0, 0, 2, 0, 0, 0,
     0, 0,
 };
+static constexpr uint32_t kDockCellHeight3W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10021efu, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x54000181u, 0xf9400340u,
+    0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0xf9400370u, 0xf90001f0u,
+    0xf9400364u, 0x94000000u, 0xb84eb001u, 0x8b1c8021u, 0x372002c1u, 0xf9400340u, 0xf9400000u, 0x6b16001fu,
+    0x540001a1u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u,
+    0x91400370u, 0xf9400210u, 0xf90001f0u, 0xf9400364u, 0x94000000u, 0xb842f001u, 0x8b1c8021u, 0x94000000u,
+    0xfc477000u, 0x14000016u, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x540001a1u, 0xf9400340u, 0xf9400000u,
+    0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0x91400370u, 0xf9400210u, 0xf90001f0u,
+    0xf9400364u, 0x94000000u, 0xb842f001u, 0x8b1c8021u, 0x94000000u, 0xfc433001u, 0x4ea11c20u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockCellHeight3M[] = {
+    0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 0,
+    1, 2, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2,
+    1, 1, 0, 1, 2, 0, 0, 2, 0, 0, 1, 1, 0, 0, 1, 1,
+    1, 0, 0, 1, 2, 1, 1, 0, 1, 2, 0, 0, 2, 0, 0, 0,
+    0, 0,
+};
 static constexpr DockPattern kDockCellHeight[] = {
     {kDockCellHeight0W, kDockCellHeight0M, sizeof(kDockCellHeight0W) / sizeof(uint32_t)},
     {kDockCellHeight1W, kDockCellHeight1M, sizeof(kDockCellHeight1W) / sizeof(uint32_t)},
     {kDockCellHeight2W, kDockCellHeight2M, sizeof(kDockCellHeight2W) / sizeof(uint32_t)},
+    {kDockCellHeight3W, kDockCellHeight3M, sizeof(kDockCellHeight3W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockNoWord0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0x94000000u, 0x36200180u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu,
@@ -1076,6 +1254,39 @@ static constexpr uint8_t kDockStackPaint8M[] = {
     0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1,
     2, 2,
 };
+static constexpr uint32_t kDockStackPaint9W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10101efu, 0xaa0203e0u, 0xf81e03a2u, 0xaa0103e2u, 0xf81e83a1u, 0xf81d83a3u,
+    0xb848b041u, 0x8b1c8021u, 0x91400370u, 0xf9400210u, 0x6b10003fu, 0x54000860u, 0xb8477041u, 0x8b1c8021u,
+    0x372007c1u, 0xb848f044u, 0x8b1c8084u, 0xf81f03a4u, 0xb843b045u, 0x8b1c80a5u, 0xf9400370u, 0x6b1000bfu,
+    0x54000f20u, 0xaa0203e1u, 0xf81f83a5u, 0x94000000u, 0xaa0003e2u, 0xf9400361u, 0x94000000u, 0xaa0003e3u,
+    0xf85e83a0u, 0xf81d03a3u, 0xf85ff001u, 0xd34c7c21u, 0x9282e3d1u, 0x8b110030u, 0xf100061fu, 0x540000e8u,
+    0xaa0003e2u, 0x91400361u, 0xf9400021u, 0x94000000u, 0xaa0003e6u, 0x1400000fu, 0xd2800011u, 0xeb11003fu,
+    0x540000e1u, 0xf85e83a2u, 0x91400361u, 0xf9400021u, 0x94000000u, 0xaa0003e6u, 0x14000006u, 0xf85e83a2u,
+    0x91400361u, 0xf9400021u, 0x94000000u, 0xaa0003e6u, 0xf85e83a0u, 0xf85f03a4u, 0xb848b001u, 0x8b1c8021u,
+    0xb840b080u, 0x8b1c8000u, 0xa90005e0u, 0xf85e03a1u, 0xf85f83a2u, 0xf85d83a3u, 0xf85d03a5u, 0x91400364u,
+    0xf9400084u, 0x94000000u, 0xf85f03a1u, 0xaa0003e2u, 0x94000000u, 0x14000040u, 0xaa0203e0u, 0x14000002u,
+    0xaa0203e0u, 0xb848f001u, 0x8b1c8021u, 0xaa1603e2u, 0x94000000u, 0xf85e83a1u, 0xf85ff020u, 0xd34c7c00u,
+    0x9282e3d1u, 0x8b110010u, 0xf100061fu, 0x540000a8u, 0xf85e03a2u, 0xf85d83a3u, 0x94000000u, 0x1400002eu,
+    0xd2800011u, 0xeb11001fu, 0x54000461u, 0x94000000u, 0xaa0003e3u, 0xf81f03a3u, 0x6b16007fu, 0x540004c0u,
+    0xb8407064u, 0x8b1c8084u, 0xf81f83a4u, 0x6b16009fu, 0x540004e0u, 0xaa0403e0u, 0xaa1603e2u, 0xaa1603e1u,
+    0xf85ff004u, 0xd34c7c84u, 0x92830ab1u, 0x8b110084u, 0xf100049fu, 0x540000c9u, 0x91400368u, 0xf9400108u,
+    0x91400363u, 0xf9400063u, 0x94000000u, 0xf85f83a0u, 0xb8407001u, 0x8b1c8021u, 0xf85d83a2u, 0x94000000u,
+    0xf85e03a1u, 0xf85f03a2u, 0xaa0003e3u, 0x94000000u, 0x14000009u, 0xf85ff020u, 0xd34c7c00u, 0xf85e03a2u,
+    0xf85d83a3u, 0xd2800011u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xaa1603e0u, 0xaa1d03efu, 0xa8c179fdu,
+    0xd65f03c0u, 0xf9400369u, 0x94000000u, 0x94000000u,
+};
+static constexpr uint8_t kDockStackPaint9M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 1, 2, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 3, 0,
+    0, 0, 1, 1, 2, 0, 0, 0, 1, 1, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 2, 0, 0, 0,
+    0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0,
+    3, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 0, 0, 0, 0, 2,
+    0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0,
+    0, 1, 2, 2,
+};
 static constexpr DockPattern kDockStackPaint[] = {
     {kDockStackPaint0W, kDockStackPaint0M, sizeof(kDockStackPaint0W) / sizeof(uint32_t)},
     {kDockStackPaint1W, kDockStackPaint1M, sizeof(kDockStackPaint1W) / sizeof(uint32_t)},
@@ -1086,6 +1297,7 @@ static constexpr DockPattern kDockStackPaint[] = {
     {kDockStackPaint6W, kDockStackPaint6M, sizeof(kDockStackPaint6W) / sizeof(uint32_t)},
     {kDockStackPaint7W, kDockStackPaint7M, sizeof(kDockStackPaint7W) / sizeof(uint32_t)},
     {kDockStackPaint8W, kDockStackPaint8M, sizeof(kDockStackPaint8W) / sizeof(uint32_t)},
+    {kDockStackPaint9W, kDockStackPaint9M, sizeof(kDockStackPaint9W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockPushClipRect0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10161efu, 0xf81e83a1u, 0xaa0503f0u, 0xaa0103e5u, 0xaa1003e1u, 0xf81e03a2u,
@@ -1272,6 +1484,32 @@ static constexpr uint8_t kDockRecentsEnabled7M[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1,
     2, 0, 1, 1, 0, 2, 0, 0, 1, 2, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockRecentsEnabled8W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10041efu, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x54000080u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u, 0x94000000u, 0xf81f83a0u, 0xd2800021u, 0x94000000u, 0xaa0003e1u, 0xf85f83a0u,
+    0xf81f03a1u, 0xb800f020u, 0x6b16001fu, 0x540000a1u, 0x9100c2c0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+    0xf9400342u, 0xf92b1040u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u,
+    0x94000000u, 0xf85f03a2u, 0x91400361u, 0xf9400021u, 0xf81f03a0u, 0x94000000u, 0xf85f03a1u, 0xaa0003e2u,
+    0xf9400364u, 0x94000000u, 0xf85f83a0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsEnabled8M[] = {
+    0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1,
+    2, 0, 1, 1, 0, 2, 0, 0, 1, 2, 0, 0, 0, 0,
+};
+static constexpr uint32_t kDockRecentsEnabled9W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10041efu, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x54000080u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u, 0x94000000u, 0xf81f83a0u, 0xd2800021u, 0x94000000u, 0xaa0003e1u, 0xf85f83a0u,
+    0xf81f03a1u, 0xb800f020u, 0x6b16001fu, 0x540000a1u, 0x9100c2c0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+    0xf9400342u, 0xf92dd040u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u,
+    0x94000000u, 0xf85f03a2u, 0x91400361u, 0xf9400021u, 0xf81f03a0u, 0x94000000u, 0xf85f03a1u, 0xaa0003e2u,
+    0xf9400364u, 0x94000000u, 0xf85f83a0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsEnabled9M[] = {
+    0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1,
+    2, 0, 1, 1, 0, 2, 0, 0, 1, 2, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockRecentsEnabled[] = {
     {kDockRecentsEnabled0W, kDockRecentsEnabled0M, sizeof(kDockRecentsEnabled0W) / sizeof(uint32_t)},
     {kDockRecentsEnabled1W, kDockRecentsEnabled1M, sizeof(kDockRecentsEnabled1W) / sizeof(uint32_t)},
@@ -1281,6 +1519,8 @@ static constexpr DockPattern kDockRecentsEnabled[] = {
     {kDockRecentsEnabled5W, kDockRecentsEnabled5M, sizeof(kDockRecentsEnabled5W) / sizeof(uint32_t)},
     {kDockRecentsEnabled6W, kDockRecentsEnabled6M, sizeof(kDockRecentsEnabled6W) / sizeof(uint32_t)},
     {kDockRecentsEnabled7W, kDockRecentsEnabled7M, sizeof(kDockRecentsEnabled7W) / sizeof(uint32_t)},
+    {kDockRecentsEnabled8W, kDockRecentsEnabled8M, sizeof(kDockRecentsEnabled8W) / sizeof(uint32_t)},
+    {kDockRecentsEnabled9W, kDockRecentsEnabled9M, sizeof(kDockRecentsEnabled9W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsEligibility0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10201efu, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u,
@@ -1676,6 +1916,45 @@ static constexpr uint8_t kDockRecentsEligibility9M[] = {
     0, 0, 1, 2, 0, 1, 1, 0, 2, 0, 0, 1, 2, 0, 0, 0,
     0, 0, 0, 2, 0, 1, 1, 2,
 };
+static constexpr uint32_t kDockRecentsEligibility10W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10201efu, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u,
+    0xf9400362u, 0x94000000u, 0xf9400370u, 0xf90001f0u, 0xf9400364u, 0x94000000u, 0x362000a0u, 0xaa1603e0u,
+    0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x540000a1u, 0xf9400370u,
+    0xf90001f0u, 0xf9400364u, 0x94000000u, 0xf81b03a0u, 0xb84ef001u, 0x8b1c8021u, 0x362000a1u, 0xaa1603e0u,
+    0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0x94000000u, 0x37200060u, 0x910082c1u, 0x14000011u, 0xf9400340u,
+    0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000081u, 0x91400362u, 0xf9400042u, 0x94000000u, 0xb841f001u,
+    0x8b1c8021u, 0xf9400370u, 0xa900c1e0u, 0xf90001e1u, 0xf9400364u, 0x94000000u, 0xaa0003e1u, 0xf85b03a0u,
+    0xb84eb002u, 0x8b1c8042u, 0x37200762u, 0x362006c1u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu,
+    0x54000081u, 0x91400362u, 0xf9400042u, 0x94000000u, 0xf81b03a0u, 0xb840f001u, 0x8b1c8021u, 0x91400370u,
+    0xf9400210u, 0xa900c1e0u, 0xf90001e1u, 0xf9400364u, 0x94000000u, 0xf8413001u, 0xf85b03a0u, 0xf81a83a1u,
+    0xb8413002u, 0x8b1c8042u, 0x91400370u, 0xf9400210u, 0xa900c1e0u, 0xf90001e2u, 0xf9400364u, 0x94000000u,
+    0xf8413001u, 0xf85a83a0u, 0xeb01001fu, 0x9a80c022u, 0xf100045fu, 0x54000280u, 0xf9400340u, 0xf9400000u,
+    0xf9400370u, 0x6b10001fu, 0x54000081u, 0x91400362u, 0xf9400042u, 0x94000000u, 0xb840b002u, 0x8b1c8042u,
+    0xf9400370u, 0x6b10005fu, 0x54000960u, 0x91400361u, 0xf9400021u, 0x94000000u, 0xd27c0001u, 0xaa0103e0u,
+    0x14000002u, 0x9100c2c0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0xd27c0020u, 0xaa1d03efu, 0xa8c179fdu,
+    0xd65f03c0u, 0xd10203afu, 0xaa0003e4u, 0xaa0103e3u, 0xf81b03a0u, 0xf81a03a1u, 0xaa1603e2u, 0xaa1603e1u,
+    0x6b16001fu, 0x54000220u, 0x36000200u, 0xf85ff003u, 0xd34c7c63u, 0xd2850c51u, 0xeb11007fu, 0x540001a0u,
+    0xd2854431u, 0xeb11007fu, 0x54000140u, 0xd2855311u, 0xeb11007fu, 0x540000e0u, 0x92855391u, 0x8b110063u,
+    0xf100647fu, 0x54000069u, 0x9100c2c0u, 0x14000002u, 0x910082c0u, 0x37200380u, 0xf85b03a0u, 0xd2800021u,
+    0x94000000u, 0xaa0003e1u, 0xf85b03a0u, 0xf81983a1u, 0xb800f020u, 0xf9400340u, 0xf9400000u, 0xf9400370u,
+    0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0xf85983a2u, 0x91400361u, 0xf9400021u, 0xf81983a0u,
+    0x94000000u, 0xf85983a1u, 0xaa0003e2u, 0xf9400364u, 0x94000000u, 0xaa1603e0u, 0xaa1d03efu, 0xa8c179fdu,
+    0xd65f03c0u, 0xf85b03a0u, 0xf85a03a1u, 0x94000000u, 0xd4200000u, 0x91400369u, 0xf9400129u, 0x94000000u,
+};
+static constexpr uint8_t kDockRecentsEligibility10M[] = {
+    0, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 0, 1, 2, 0, 0,
+    0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 2, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 2, 0,
+    0, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0,
+    0, 1, 1, 2, 0, 0, 0, 1, 1, 0, 0, 1, 2, 0, 0, 0,
+    0, 0, 1, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 1, 1,
+    1, 0, 0, 1, 1, 2, 0, 0, 1, 0, 0, 1, 1, 2, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 1, 1,
+    0, 0, 1, 2, 0, 1, 1, 0, 2, 0, 0, 1, 2, 0, 0, 0,
+    0, 0, 0, 2, 0, 1, 1, 2,
+};
 static constexpr DockPattern kDockRecentsEligibility[] = {
     {kDockRecentsEligibility0W, kDockRecentsEligibility0M, sizeof(kDockRecentsEligibility0W) / sizeof(uint32_t)},
     {kDockRecentsEligibility1W, kDockRecentsEligibility1M, sizeof(kDockRecentsEligibility1W) / sizeof(uint32_t)},
@@ -1687,6 +1966,7 @@ static constexpr DockPattern kDockRecentsEligibility[] = {
     {kDockRecentsEligibility7W, kDockRecentsEligibility7M, sizeof(kDockRecentsEligibility7W) / sizeof(uint32_t)},
     {kDockRecentsEligibility8W, kDockRecentsEligibility8M, sizeof(kDockRecentsEligibility8W) / sizeof(uint32_t)},
     {kDockRecentsEligibility9W, kDockRecentsEligibility9M, sizeof(kDockRecentsEligibility9W) / sizeof(uint32_t)},
+    {kDockRecentsEligibility10W, kDockRecentsEligibility10M, sizeof(kDockRecentsEligibility10W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsForRadius0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10041efu, 0xf81f83a1u, 0xfc1f03a0u, 0x94000000u, 0x362000a0u, 0x9100c2c0u,
@@ -1801,12 +2081,31 @@ static constexpr uint8_t kDockRecentsClip4M[] = {
     0, 0, 0, 0, 1, 1, 0, 2, 0, 0, 1, 1, 0, 0, 0, 0,
     0, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockRecentsClip5W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10061efu, 0xaa0103e0u, 0xf81f83a1u, 0xf81f03a2u, 0xf81e83a3u, 0xb8413081u,
+    0xb841f085u, 0x8b1c80a5u, 0x91400370u, 0xf9400210u, 0x6b1000bfu, 0x540000e1u, 0xb8423085u, 0x8b1c80a5u,
+    0x4b050024u, 0x8b24cba1u, 0xf9400021u, 0x14000002u, 0xaa1603e1u, 0x6b16003fu, 0x54000101u, 0x94000000u,
+    0x36200120u, 0xf85f83a0u, 0xf85f03a3u, 0x91400362u, 0xf9400042u, 0x1400001au, 0xf85f83a2u, 0x94000000u,
+    0x37200260u, 0xf85f83a2u, 0xf85f03a1u, 0xf85e83a0u, 0x94000000u, 0xaa0003e1u, 0xf85f83a0u, 0xb800f020u,
+    0x91400362u, 0xf9400042u, 0xb8017022u, 0xf85e83a0u, 0xb801b020u, 0xf85f03a3u, 0xb800b023u, 0xaa0103e0u,
+    0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0xf85f83a0u, 0xf85f03a3u, 0x91400362u, 0xf9400042u, 0x94000000u,
+    0xf85f83a1u, 0xb800f001u, 0x91400361u, 0xf9400021u, 0xb8017001u, 0x9100c2c1u, 0xb801b001u, 0xf801f01fu,
+    0xf85f03a1u, 0xb800b001u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsClip5M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+    0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 1, 1, 0, 0, 2,
+    0, 0, 0, 0, 2, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 1, 1, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockRecentsClip[] = {
     {kDockRecentsClip0W, kDockRecentsClip0M, sizeof(kDockRecentsClip0W) / sizeof(uint32_t)},
     {kDockRecentsClip1W, kDockRecentsClip1M, sizeof(kDockRecentsClip1W) / sizeof(uint32_t)},
     {kDockRecentsClip2W, kDockRecentsClip2M, sizeof(kDockRecentsClip2W) / sizeof(uint32_t)},
     {kDockRecentsClip3W, kDockRecentsClip3M, sizeof(kDockRecentsClip3W) / sizeof(uint32_t)},
     {kDockRecentsClip4W, kDockRecentsClip4M, sizeof(kDockRecentsClip4W) / sizeof(uint32_t)},
+    {kDockRecentsClip5W, kDockRecentsClip5M, sizeof(kDockRecentsClip5W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsStacked0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10021efu, 0x94000000u, 0x4ea01c01u, 0x1e601000u, 0xfc1f83a1u, 0x1e612000u,
@@ -1846,9 +2145,25 @@ static constexpr uint8_t kDockRecentsTaskRadius1M[] = {
     0, 0, 2, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 1,
     0, 0, 2, 0, 0, 1, 2, 4, 0, 0, 0, 2, 0, 0, 0,
 };
+static constexpr uint32_t kDockRecentsTaskRadius2W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10041efu, 0xf9400340u, 0xf9400000u, 0x6b16001fu, 0x540001a1u, 0xf9400340u,
+    0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u, 0xf9400362u, 0x94000000u, 0x91400370u, 0xf9400210u,
+    0xf90001f0u, 0xf9400364u, 0x94000000u, 0xd28037f1u, 0xb8716801u, 0x8b1c8021u, 0x94000000u, 0x91400370u,
+    0xf9400210u, 0x6b10001fu, 0x540002a0u, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu, 0x54000061u,
+    0xf9400362u, 0x94000000u, 0x91400361u, 0xf9400021u, 0xaa1603e2u, 0xf81f83a0u, 0x94000000u, 0xf85f83a1u,
+    0xaa0003e2u, 0xf9400364u, 0x94000000u, 0x1e601000u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0x94000000u,
+    0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsTaskRadius2M[] = {
+    0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 2, 1, 1,
+    0, 1, 2, 0, 0, 0, 2, 1, 1, 0, 0, 1, 1, 1, 0, 0,
+    1, 2, 1, 1, 0, 0, 2, 0, 0, 1, 2, 4, 0, 0, 0, 2,
+    0, 0, 0,
+};
 static constexpr DockPattern kDockRecentsTaskRadius[] = {
     {kDockRecentsTaskRadius0W, kDockRecentsTaskRadius0M, sizeof(kDockRecentsTaskRadius0W) / sizeof(uint32_t)},
     {kDockRecentsTaskRadius1W, kDockRecentsTaskRadius1M, sizeof(kDockRecentsTaskRadius1W) / sizeof(uint32_t)},
+    {kDockRecentsTaskRadius2W, kDockRecentsTaskRadius2M, sizeof(kDockRecentsTaskRadius2W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsRadiusCaller0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10121efu, 0x6e211c21u, 0xfc1c83a0u, 0xb840b020u, 0x8b1c8000u, 0x6b16001fu,
@@ -1925,11 +2240,24 @@ static constexpr uint8_t kDockRecentsSuperCreate3M[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0,
     0,
 };
+static constexpr uint32_t kDockRecentsSuperCreate4W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd100a1efu, 0xaa0103e0u, 0xf81e83a1u, 0xaa0203e1u, 0xb840f002u, 0x8b1c8042u,
+    0xf81f03a2u, 0xb8413003u, 0x8b1c8063u, 0xf81f83a3u, 0x94000000u, 0xaa0003e2u, 0xf85e83a0u, 0xf81d83a2u,
+    0xb841b005u, 0x8b1c80a5u, 0xf81e03a5u, 0x91400361u, 0xf9400021u, 0x94000000u, 0xaa0003e1u, 0xf85f03a2u,
+    0xf85f83a3u, 0xf85e03a5u, 0xf85d83a6u, 0xf81f83a0u, 0x94000000u, 0xf85f83a0u, 0xaa1d03efu, 0xa8c179fdu,
+    0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsSuperCreate4M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
+    0, 0, 0, 1, 1, 2, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
+    0,
+};
 static constexpr DockPattern kDockRecentsSuperCreate[] = {
     {kDockRecentsSuperCreate0W, kDockRecentsSuperCreate0M, sizeof(kDockRecentsSuperCreate0W) / sizeof(uint32_t)},
     {kDockRecentsSuperCreate1W, kDockRecentsSuperCreate1M, sizeof(kDockRecentsSuperCreate1W) / sizeof(uint32_t)},
     {kDockRecentsSuperCreate2W, kDockRecentsSuperCreate2M, sizeof(kDockRecentsSuperCreate2W) / sizeof(uint32_t)},
     {kDockRecentsSuperCreate3W, kDockRecentsSuperCreate3M, sizeof(kDockRecentsSuperCreate3W) / sizeof(uint32_t)},
+    {kDockRecentsSuperCreate4W, kDockRecentsSuperCreate4M, sizeof(kDockRecentsSuperCreate4W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsRectCreate0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10061efu, 0xaa0103e0u, 0xaa0203e1u, 0xb840f002u, 0x8b1c8042u, 0xf81f03a2u,
@@ -2385,6 +2713,37 @@ static constexpr uint8_t kDockGlassDiagnosticInterpolate9M[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0,
     0, 0, 1, 2, 0, 0, 0,
 };
+static constexpr uint32_t kDockGlassDiagnosticInterpolate10W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10121efu, 0xf94003a1u, 0xf85ff020u, 0xd34c7c00u, 0xf90001e1u, 0xd2952ed1u,
+    0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xaa0003e2u, 0xf81d83a2u, 0x93417c43u, 0xf81e03a3u,
+    0xd2800006u, 0xd2800005u, 0xf94003a4u, 0xf81f03a6u, 0xf81e83a5u, 0xeb0300bfu, 0x54000deau, 0x937f78a0u,
+    0xeb8004bfu, 0x54000060u, 0x94000000u, 0xf8007005u, 0xaa0003e1u, 0xf81f83a1u, 0xf85ff080u, 0xd34c7c00u,
+    0xa90011e1u, 0xd29c0d11u, 0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xd2800781u, 0x36000060u,
+    0xf85ff001u, 0xd34c7c21u, 0xf90001e0u, 0xaa0103e0u, 0xf9400364u, 0xd28d1171u, 0x8b11001eu, 0xf87e7abeu,
+    0xd63f03c0u, 0xaa0003e2u, 0xf94003a1u, 0xf81d03a2u, 0xf85ff020u, 0xd34c7c00u, 0xf85f83b0u, 0xa90085f0u,
+    0xf90001e2u, 0xd29d1731u, 0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xf85d03a0u, 0xf85ff001u,
+    0xd34c7c21u, 0xd37ff821u, 0x7102f03fu, 0x54000141u, 0xf85f03a2u, 0xf85e83a1u, 0xb8407003u, 0x93417c60u,
+    0x8b000046u, 0x91000425u, 0xf85d83a2u, 0xf85e03a3u, 0x17ffffc6u, 0xf85e83a1u, 0xaa0103e0u, 0xf94003a2u,
+    0xf85e03a3u, 0x91000404u, 0xf81e83a4u, 0xeb03009fu, 0x5400052au, 0x937f7880u, 0xeb80049fu, 0x54000060u,
+    0x94000000u, 0xf8007004u, 0xaa0003e1u, 0xf81f83a1u, 0xf85ff040u, 0xd34c7c00u, 0xa90009e1u, 0xd29c0d11u,
+    0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xd2800781u, 0x36000060u, 0xf85ff001u, 0xd34c7c21u,
+    0xf90001e0u, 0xaa0103e0u, 0xf9400364u, 0xd28d1171u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xf94003a1u,
+    0xf85ff022u, 0xd34c7c42u, 0xf85f83b0u, 0xa90085f0u, 0xf90001e0u, 0xaa0203e0u, 0xd29d1731u, 0xf2a00031u,
+    0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xf85e83a0u, 0x17ffffd3u, 0xf94003b0u, 0xa900c1ffu, 0xf85d83b0u,
+    0xf90001f0u, 0x94000000u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0xaa0603e2u, 0xf94003a1u, 0x94000000u,
+    0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockGlassDiagnosticInterpolate10M[] = {
+    0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+    0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+    0, 2, 0, 0, 0, 0, 1, 2, 0, 0, 0,
+};
 static constexpr DockPattern kDockGlassDiagnosticInterpolate[] = {
     {kDockGlassDiagnosticInterpolate0W, kDockGlassDiagnosticInterpolate0M, sizeof(kDockGlassDiagnosticInterpolate0W) / sizeof(uint32_t)},
     {kDockGlassDiagnosticInterpolate1W, kDockGlassDiagnosticInterpolate1M, sizeof(kDockGlassDiagnosticInterpolate1W) / sizeof(uint32_t)},
@@ -2396,6 +2755,7 @@ static constexpr DockPattern kDockGlassDiagnosticInterpolate[] = {
     {kDockGlassDiagnosticInterpolate7W, kDockGlassDiagnosticInterpolate7M, sizeof(kDockGlassDiagnosticInterpolate7W) / sizeof(uint32_t)},
     {kDockGlassDiagnosticInterpolate8W, kDockGlassDiagnosticInterpolate8M, sizeof(kDockGlassDiagnosticInterpolate8W) / sizeof(uint32_t)},
     {kDockGlassDiagnosticInterpolate9W, kDockGlassDiagnosticInterpolate9M, sizeof(kDockGlassDiagnosticInterpolate9W) / sizeof(uint32_t)},
+    {kDockGlassDiagnosticInterpolate10W, kDockGlassDiagnosticInterpolate10M, sizeof(kDockGlassDiagnosticInterpolate10W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockGlassDiagnosticLog0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xaa0303e5u, 0xaa0203e3u, 0xb8413080u, 0xd1001802u, 0x7100085fu, 0x5400024bu,
@@ -2692,6 +3052,28 @@ static constexpr uint8_t kDockGlassStatelessBuild9M[] = {
     0, 0, 0, 0, 0, 1, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0,
     1, 1, 0, 2, 0, 0, 2, 0, 2, 2,
 };
+static constexpr uint32_t kDockGlassStatelessBuild10W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10161efu, 0xaa0103e0u, 0xf81b83a1u, 0xf9400341u, 0xf9400021u, 0x37200401u,
+    0xaa1603e1u, 0xd2800082u, 0x94000000u, 0xf81b03a0u, 0x91400370u, 0xf9400210u, 0xb800f010u, 0xf85b83a2u,
+    0xb8417041u, 0x8b1c8021u, 0x6b16003fu, 0x540008a0u, 0xf90001e1u, 0x94000000u, 0xf90001e0u, 0x94000000u,
+    0xf85b03a1u, 0x91004c39u, 0xb9000320u, 0x360000e0u, 0x385ff030u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu,
+    0x54000040u, 0x94000000u, 0xf85b03b0u, 0xf90001f0u, 0x94000000u, 0xaa0003e1u, 0x94000000u, 0xf85b83a3u,
+    0xb8417064u, 0x8b1c8084u, 0xf81b03a4u, 0x6b16009fu, 0x540005a0u, 0xaa0403e0u, 0xaa1603e2u, 0xaa1603e1u,
+    0xf85ff004u, 0xd34c7c84u, 0x92844091u, 0x8b110084u, 0xf106789fu, 0x540000c9u, 0x91400368u, 0xf9400108u,
+    0x91400363u, 0xf9400063u, 0x94000000u, 0xf85b03a1u, 0xf85ff020u, 0xd34c7c00u, 0xf85b83a2u, 0xd282a291u,
+    0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xf81b83a0u, 0xf9400341u, 0xf9400021u, 0x37200041u,
+    0x94000000u, 0xf85b83a0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u, 0xd10163afu, 0xf81b83a0u, 0xf81b03a1u,
+    0xf9400342u, 0xf9400042u, 0x37200042u, 0x94000000u, 0xf85b83a0u, 0xf85b03a1u, 0x94000000u, 0xd4200000u,
+    0x94000000u, 0x94000000u,
+};
+static constexpr uint8_t kDockGlassStatelessBuild10M[] = {
+    0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 2, 0, 1, 1, 0, 0,
+    0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 2, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 1, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 0, 2, 0, 0, 2, 0, 2, 2,
+};
 static constexpr DockPattern kDockGlassStatelessBuild[] = {
     {kDockGlassStatelessBuild0W, kDockGlassStatelessBuild0M, sizeof(kDockGlassStatelessBuild0W) / sizeof(uint32_t)},
     {kDockGlassStatelessBuild1W, kDockGlassStatelessBuild1M, sizeof(kDockGlassStatelessBuild1W) / sizeof(uint32_t)},
@@ -2703,6 +3085,7 @@ static constexpr DockPattern kDockGlassStatelessBuild[] = {
     {kDockGlassStatelessBuild7W, kDockGlassStatelessBuild7M, sizeof(kDockGlassStatelessBuild7W) / sizeof(uint32_t)},
     {kDockGlassStatelessBuild8W, kDockGlassStatelessBuild8M, sizeof(kDockGlassStatelessBuild8W) / sizeof(uint32_t)},
     {kDockGlassStatelessBuild9W, kDockGlassStatelessBuild9M, sizeof(kDockGlassStatelessBuild9W) / sizeof(uint32_t)},
+    {kDockGlassStatelessBuild10W, kDockGlassStatelessBuild10M, sizeof(kDockGlassStatelessBuild10W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockGlassDockScope0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xaa0103e0u, 0x94000000u, 0x6b16001fu, 0x54000061u, 0xaa1603e1u, 0x14000003u,
@@ -2723,8 +3106,16 @@ static constexpr uint32_t kDockGlassChildCreate0W[] = {
 static constexpr uint8_t kDockGlassChildCreate0M[] = {
     0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockGlassChildCreate1W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xaa0103e0u, 0x91400361u, 0xf9400021u, 0x94000000u, 0xf9400361u, 0xb8017001u,
+    0xb801b001u, 0xb801f001u, 0xb8023001u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockGlassChildCreate1M[] = {
+    0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockGlassChildCreate[] = {
     {kDockGlassChildCreate0W, kDockGlassChildCreate0M, sizeof(kDockGlassChildCreate0W) / sizeof(uint32_t)},
+    {kDockGlassChildCreate1W, kDockGlassChildCreate1M, sizeof(kDockGlassChildCreate1W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockValueKeyCaller0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10081efu, 0xaa0103e4u, 0xaa0203e0u, 0xf81f83a1u, 0xf81f03a2u, 0xf81e83a3u,
@@ -2997,6 +3388,24 @@ static constexpr uint8_t kDockRecentsRenderMount9M[] = {
     0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
     0,
 };
+static constexpr uint32_t kDockRecentsRenderMount10W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10061efu, 0xaa0103e5u, 0xaa0203e4u, 0xaa0303e0u, 0xf81f83a1u, 0xf81f03a3u,
+    0x94000000u, 0xf85f83a2u, 0xf85ff040u, 0xd34c7c00u, 0xaa0203e1u, 0xd2995e51u, 0x8b11001eu, 0xf87e7abeu,
+    0xd63f03c0u, 0xaa0003e3u, 0xaa1603e2u, 0xaa1603e1u, 0xf81e83a3u, 0xf85ff004u, 0xd34c7c84u, 0x92841211u,
+    0x8b110084u, 0xf103b49fu, 0x540000c9u, 0x91400368u, 0xf9400108u, 0x91400363u, 0xf9400063u, 0x94000000u,
+    0xf85e83a1u, 0xf85ff020u, 0xd34c7c00u, 0xf85f83a2u, 0xd29fc871u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u,
+    0xf85f83a2u, 0xb803b040u, 0x385ff050u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u,
+    0xaa0203e1u, 0x94000000u, 0xf85f83a3u, 0xf85ff060u, 0xd34c7c00u, 0xaa0303e1u, 0xf85f03a2u, 0xd283f7d1u,
+    0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u, 0xf85f83a1u, 0x94000000u, 0xaa1603e0u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsRenderMount10M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
+    0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0,
+    0, 0,
+};
 static constexpr DockPattern kDockRecentsRenderMount[] = {
     {kDockRecentsRenderMount0W, kDockRecentsRenderMount0M, sizeof(kDockRecentsRenderMount0W) / sizeof(uint32_t)},
     {kDockRecentsRenderMount1W, kDockRecentsRenderMount1M, sizeof(kDockRecentsRenderMount1W) / sizeof(uint32_t)},
@@ -3008,6 +3417,7 @@ static constexpr DockPattern kDockRecentsRenderMount[] = {
     {kDockRecentsRenderMount7W, kDockRecentsRenderMount7M, sizeof(kDockRecentsRenderMount7W) / sizeof(uint32_t)},
     {kDockRecentsRenderMount8W, kDockRecentsRenderMount8M, sizeof(kDockRecentsRenderMount8W) / sizeof(uint32_t)},
     {kDockRecentsRenderMount9W, kDockRecentsRenderMount9M, sizeof(kDockRecentsRenderMount9W) / sizeof(uint32_t)},
+    {kDockRecentsRenderMount10W, kDockRecentsRenderMount10M, sizeof(kDockRecentsRenderMount10W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsStatefulCreate0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd10021efu, 0xaa0103e2u, 0xf81f83a1u, 0x94000000u, 0xaa0003e1u, 0xf85f83a2u,
@@ -3209,6 +3619,25 @@ static constexpr uint8_t kDockRecentsStatefulConstructor9M[] = {
     0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0,
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockRecentsStatefulConstructor10W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd10061efu, 0x9100c2c3u, 0xaa0103e4u, 0xf81f83a1u, 0xf81f03a2u, 0xb8043083u,
+    0xf85ff040u, 0xd34c7c00u, 0xaa0203e1u, 0xd28129f1u, 0xf2a00031u, 0x8b11001eu, 0xf87e7abeu, 0xd63f03c0u,
+    0xaa0003e3u, 0xf85f83a1u, 0xf81e83a3u, 0xb803f020u, 0x385ff030u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu,
+    0x54000040u, 0x94000000u, 0xf9400360u, 0xb8013020u, 0xf9400360u, 0xb8023020u, 0x9100c2c0u, 0xb802f020u,
+    0x910082c2u, 0xb8033022u, 0xb8037020u, 0xf85f03a0u, 0xb8017020u, 0x385ff030u, 0x385ff011u, 0x8a500a30u,
+    0xea5c821fu, 0x54000040u, 0x94000000u, 0xaa0103e0u, 0xb800f060u, 0x385ff070u, 0x385ff011u, 0x8a500a30u,
+    0xea5c821fu, 0x54000040u, 0x94000000u, 0xb8407062u, 0x8b1c8042u, 0xf85f03a0u, 0xaa1603e1u, 0x6b16001fu,
+    0x54000160u, 0x6b16005fu, 0x54000120u, 0xb8417044u, 0x8b1c8084u, 0x91400368u, 0xf9400108u, 0xf8407089u,
+    0x91400363u, 0xf9400063u, 0xd63f0120u, 0xf85f03a0u, 0xf85e83a1u, 0xb800b020u, 0x385ff030u, 0x385ff011u,
+    0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0xaa1603e0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsStatefulConstructor10M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0,
+    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0,
+    1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockRecentsStatefulConstructor[] = {
     {kDockRecentsStatefulConstructor0W, kDockRecentsStatefulConstructor0M, sizeof(kDockRecentsStatefulConstructor0W) / sizeof(uint32_t)},
     {kDockRecentsStatefulConstructor1W, kDockRecentsStatefulConstructor1M, sizeof(kDockRecentsStatefulConstructor1W) / sizeof(uint32_t)},
@@ -3220,6 +3649,7 @@ static constexpr DockPattern kDockRecentsStatefulConstructor[] = {
     {kDockRecentsStatefulConstructor7W, kDockRecentsStatefulConstructor7M, sizeof(kDockRecentsStatefulConstructor7W) / sizeof(uint32_t)},
     {kDockRecentsStatefulConstructor8W, kDockRecentsStatefulConstructor8M, sizeof(kDockRecentsStatefulConstructor8W) / sizeof(uint32_t)},
     {kDockRecentsStatefulConstructor9W, kDockRecentsStatefulConstructor9M, sizeof(kDockRecentsStatefulConstructor9W) / sizeof(uint32_t)},
+    {kDockRecentsStatefulConstructor10W, kDockRecentsStatefulConstructor10M, sizeof(kDockRecentsStatefulConstructor10W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsSuperConstructor0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xaa0203e0u, 0xaa0103e4u, 0xaa0503e1u, 0xb8073080u, 0x385ff090u, 0x385ff011u,
@@ -3257,10 +3687,21 @@ static constexpr uint8_t kDockRecentsSuperConstructor2M[] = {
     0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 2,
     0, 2, 0, 0, 2, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockRecentsSuperConstructor3W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xaa0203e0u, 0xaa0103e4u, 0xaa0603e1u, 0xb8083080u, 0x385ff090u, 0x385ff011u,
+    0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0xaa0103e0u, 0xb8087080u, 0x385ff090u, 0x385ff011u,
+    0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0xb807f085u, 0xaa0403e1u, 0x91400362u, 0xf9400042u,
+    0x94000000u, 0xaa1603e0u, 0xaa1d03efu, 0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsSuperConstructor3M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0,
+    0, 0, 0, 2, 0, 0, 1, 1, 2, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockRecentsSuperConstructor[] = {
     {kDockRecentsSuperConstructor0W, kDockRecentsSuperConstructor0M, sizeof(kDockRecentsSuperConstructor0W) / sizeof(uint32_t)},
     {kDockRecentsSuperConstructor1W, kDockRecentsSuperConstructor1M, sizeof(kDockRecentsSuperConstructor1W) / sizeof(uint32_t)},
     {kDockRecentsSuperConstructor2W, kDockRecentsSuperConstructor2M, sizeof(kDockRecentsSuperConstructor2W) / sizeof(uint32_t)},
+    {kDockRecentsSuperConstructor3W, kDockRecentsSuperConstructor3M, sizeof(kDockRecentsSuperConstructor3W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockRecentsRectConstructor0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0x9100c2c4u, 0xaa0203e0u, 0xaa0503f0u, 0xaa0103e5u, 0xaa1003e1u, 0xaa0303f0u,
@@ -3300,10 +3741,23 @@ static constexpr uint8_t kDockRecentsRectConstructor2M[] = {
     0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 2,
     0, 2, 0, 0, 2, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockRecentsRectConstructor3W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0x9100c2c4u, 0xaa0203e0u, 0xaa0503f0u, 0xaa0103e5u, 0xaa1003e1u, 0xaa0303f0u,
+    0xaa0203e3u, 0xaa1003e2u, 0xb807f0a0u, 0x385ff0b0u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u,
+    0x94000000u, 0xaa0103e0u, 0xb80830a0u, 0x385ff0b0u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u,
+    0x94000000u, 0xb80870a4u, 0xf808b0bfu, 0xaa0503e1u, 0xaa1603e3u, 0x94000000u, 0xaa1603e0u, 0xaa1d03efu,
+    0xa8c179fdu, 0xd65f03c0u,
+};
+static constexpr uint8_t kDockRecentsRectConstructor3M[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0,
+    0, 0,
+};
 static constexpr DockPattern kDockRecentsRectConstructor[] = {
     {kDockRecentsRectConstructor0W, kDockRecentsRectConstructor0M, sizeof(kDockRecentsRectConstructor0W) / sizeof(uint32_t)},
     {kDockRecentsRectConstructor1W, kDockRecentsRectConstructor1M, sizeof(kDockRecentsRectConstructor1W) / sizeof(uint32_t)},
     {kDockRecentsRectConstructor2W, kDockRecentsRectConstructor2M, sizeof(kDockRecentsRectConstructor2W) / sizeof(uint32_t)},
+    {kDockRecentsRectConstructor3W, kDockRecentsRectConstructor3M, sizeof(kDockRecentsRectConstructor3W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockUnlockSearch0W[] = {
     0x94000000u, 0xaa0003e2u, 0xf85f83a0u, 0xf81d83a2u, 0xb840f001u, 0x8b1c8021u, 0xb8413023u, 0x8b1c8063u,
@@ -3741,8 +4195,43 @@ static constexpr uint8_t kDockUnlockConstructor0M[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 2,
     1, 1, 0, 2, 0, 0, 0, 0,
 };
+static constexpr uint32_t kDockUnlockConstructor1W[] = {
+    0xa9bf79fdu, 0xaa0f03fdu, 0xd100a1efu, 0x9100c2c2u, 0xf9400360u, 0xaa0103e3u, 0xf81f83a1u, 0xf802707fu,
+    0xb8033062u, 0xf803f07fu, 0xf804707fu, 0xf804f07fu, 0xb8057060u, 0xb805b060u, 0xb805f060u, 0xb8063062u,
+    0xb806b060u, 0xb806f060u, 0xb8073060u, 0xb8077060u, 0xb8083060u, 0xb8087060u, 0xb808b062u, 0xb808f060u,
+    0xb8093060u, 0xb8097060u, 0xb809b062u, 0xf9400361u, 0x94000000u, 0xaa0003e1u, 0xf9400360u, 0xf81f03a1u,
+    0xb8027020u, 0xf800703fu, 0xf801303fu, 0xf801b03fu, 0xf9400340u, 0xf9400000u, 0xf9400370u, 0x6b10001fu,
+    0x54000061u, 0xf9400362u, 0x94000000u, 0xaa0003e2u, 0xf85f03a0u, 0xf81e83a2u, 0xb800f002u, 0xf85f83a3u,
+    0xb801b060u, 0x385ff070u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0x91400361u,
+    0xf9400021u, 0x94000000u, 0xaa0003e1u, 0xf9400360u, 0xb8027020u, 0xf800703fu, 0xf801303fu, 0xf801b03fu,
+    0xf85e83a2u, 0xb800f022u, 0xaa0103e0u, 0xf85f83a3u, 0xb801f060u, 0x385ff070u, 0x385ff011u, 0x8a500a30u,
+    0xea5c821fu, 0x54000040u, 0x94000000u, 0xf9400361u, 0x94000000u, 0xaa0003e1u, 0xf9400360u, 0xb8027020u,
+    0xf800703fu, 0xf801303fu, 0xf801b03fu, 0xf85e83a2u, 0xb800f022u, 0xaa0103e0u, 0xf85f83a3u, 0xb8023060u,
+    0x385ff070u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0xf9400361u, 0x94000000u,
+    0xaa0003e1u, 0x9100c2c0u, 0xb8027020u, 0xf800703fu, 0xf801303fu, 0xf801b03fu, 0xf85e83a0u, 0xb800f020u,
+    0xaa0103e0u, 0xf85f83a3u, 0xb802f060u, 0x385ff070u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u,
+    0x94000000u, 0x91400371u, 0xfd400220u, 0xfc037060u, 0xaa1603e1u, 0xd28000c2u, 0x94000000u, 0xf81f03a0u,
+    0xf9400370u, 0xb800f010u, 0xf9400370u, 0xb8013010u, 0xf9400370u, 0xb8017010u, 0xf9400361u, 0x94000000u,
+    0xaa0003e1u, 0xf85f03a0u, 0xb800f020u, 0xd28000c0u, 0xb800b020u, 0xaa0103e0u, 0xf85f83a1u, 0xb807b020u,
+    0x385ff030u, 0x385ff011u, 0x8a500a30u, 0xea5c821fu, 0x54000040u, 0x94000000u, 0xf9400361u, 0xd2800002u,
+    0x94000000u, 0xf9400370u, 0xf940035eu, 0xa90041feu, 0x94000000u, 0xaa1603e0u, 0xaa1d03efu, 0xa8c179fdu,
+    0xd65f03c0u,
+};
+static constexpr uint8_t kDockUnlockConstructor1M[] = {
+    0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0,
+    0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 2, 1, 1, 2, 0, 1, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 2, 0, 1, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 2,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    2, 1, 1, 0, 0, 0, 2, 0, 1, 0, 1, 0, 1, 0, 1, 2,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0,
+    2, 1, 1, 0, 2, 0, 0, 0, 0,
+};
 static constexpr DockPattern kDockUnlockConstructor[] = {
     {kDockUnlockConstructor0W, kDockUnlockConstructor0M, sizeof(kDockUnlockConstructor0W) / sizeof(uint32_t)},
+    {kDockUnlockConstructor1W, kDockUnlockConstructor1M, sizeof(kDockUnlockConstructor1W) / sizeof(uint32_t)},
 };
 static constexpr uint32_t kDockStackRenderConstructor0W[] = {
     0xa9bf79fdu, 0xaa0f03fdu, 0xd100a1efu, 0x9100c2c0u, 0xaa0303e4u, 0xf81e83a3u, 0xaa0503e3u, 0xf81e03a5u,

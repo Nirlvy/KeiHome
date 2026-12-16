@@ -133,6 +133,14 @@ void MamlZipShareOpen(void* result, void* reader) {
         MamlZipKey stat_key{};
         if (fast_stat(fd, &stat_key)) {
             pthread_mutex_lock(&lock);
+            // A policy revoke can publish while fstat runs, before the worker
+            // acquires this lock to drain retained directories.
+            if (!__atomic_load_n(&kh_maml_zip_share_enabled, __ATOMIC_ACQUIRE)) {
+                pthread_mutex_unlock(&lock);
+                Count(&MamlZipShareStats::bypassed);
+                open(result, reader);
+                return;
+            }
             for (size_t i = 0; i < count; ++i) {
                 if (!SameStat(entries[i].key, stat_key)) continue;
                 shared = entries[i].shared;

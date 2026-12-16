@@ -25,8 +25,8 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class SystemUiStatusBarIconRuntimeDeviceTest {
-  class Descriptor(@JvmField val icon: Icon) {
-    @JvmField val pkg = "os.kei"
+  class Descriptor(@JvmField var icon: Icon) {
+    @JvmField var pkg = "os.kei"
     @JvmField val user = Process.myUserHandle()
   }
   class NativeCache {
@@ -457,6 +457,48 @@ class SystemUiStatusBarIconRuntimeDeviceTest {
     runtime.replay()
     assertEquals(before, lookups)
     assertEquals(1, view.refreshes)
+  }
+
+  @Test fun weatherSmallIconReplacementSurvivesReplayAndTintChanges() = fixture {
+    val name = WeatherIconTemperature.PACKAGE
+    val entry = Entry()
+    manager.make = { app(bitmap(), name).also { it.pkg = name } }
+    cache[name] = bitmap(Color.BLUE)
+    val selected = requireNotNull(descriptor(entry))
+    val image = view(selected)
+    assertEquals(name, SystemUiStatusBarIconProof.read(image, selected.icon, 0))
+    // MIUINativeNotifyIcon replaces descriptor.icon before setIcon, then applies its tint.
+    selected.icon = Icon.createWithBitmap(bitmap(Color.WHITE, clipped = true))
+    image.refresh(false)
+    val glyph = image.drawable
+    val count = image.refreshes
+    for (color in listOf(Color.BLACK, Color.WHITE)) {
+      image.setColorFilter(color)
+      val tint = image.colorFilter
+      cache[name] = bitmap(Color.RED)
+      runtime.replay()
+      assertSame(glyph, image.drawable)
+      assertSame(tint, image.colorFilter)
+      assertEquals(count, image.refreshes)
+      assertNull(SystemUiStatusBarIconProof.read(image, selected.icon, 0))
+    }
+  }
+
+  @Test fun cachedWeatherGlyphSurvivesReadyArtworkAndOldUnverifiedTag() = fixture {
+    val name = WeatherIconTemperature.PACKAGE
+    val original = Descriptor(Icon.createWithBitmap(bitmap(Color.WHITE))).also { it.pkg = name }
+    val entry = Entry().apply { pack.small = original }
+    cache[name] = bitmap(Color.BLUE)
+    manager.make = { app(bitmap(Color.CYAN), name) }
+    assertSame(original, descriptor(entry))
+    assertEquals(0, manager.computes)
+    val image = view(original)
+    image.setTag(SystemUiStatusBarIconProof.KEY, arrayOf<Any>(
+      "os.kei.hyper.home.statusbar.app-proof.v1", name, 0, java.lang.ref.WeakReference(original.icon)))
+    assertNull(SystemUiStatusBarIconProof.read(image, original.icon, 0))
+    assertTrue(SystemUiStatusBarIconProof.write(image, original.icon, 0, name))
+    assertEquals(name, SystemUiStatusBarIconProof.read(image, original.icon, 0))
+    assertNull(SystemUiStatusBarIconProof.read(image, Icon.createWithBitmap(bitmap()), 0))
   }
 
   @Test fun emptyNativeCacheRecomputesCachedDescriptorFromReadySharedSnapshotWithFactoryWitness() = fixture {
@@ -1020,14 +1062,15 @@ class SystemUiStatusBarIconRuntimeDeviceTest {
       // AndroidTest does not inherit the module's compileOnly libxposed API.
       val constructor = SystemUiAppIconRuntime::class.java.declaredConstructors.single {
         it.parameterTypes.contentEquals(arrayOf(Context::class.java, ClassLoader::class.java,
-          ThemeCompatibilityLifecycle::class.java, Function3::class.java, Function2::class.java,
+          ThemeCompatibilityLifecycle::class.java, Function3::class.java, Function1::class.java,
+          Function2::class.java, ProcessThemeIconStore::class.java,
           Function3::class.java))
       }.apply { isAccessible = true }
       val replace: (Any?, Any?, Any?) -> Unit = { _, _, _ -> }
       val report: (String, Throwable) -> Unit = { _, _ -> }
       val logger: (Int, String, String) -> Unit = { _, _, _ -> }
       parent = constructor.newInstance(fixture.context, fixture.context.classLoader, fixture.lifecycle,
-        replace, report, logger) as SystemUiAppIconRuntime
+        replace, { _: Any -> Unit }, report, null, logger) as SystemUiAppIconRuntime
       parent.javaClass.getDeclaredField("statusBar").apply { isAccessible = true }.set(parent, fixture.runtime)
       fixture.runtime.bootstrap { listOf(view) }
     }

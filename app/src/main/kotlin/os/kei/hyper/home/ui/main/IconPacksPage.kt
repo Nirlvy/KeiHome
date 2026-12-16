@@ -110,6 +110,7 @@ internal fun IconPacksPage(
   val sort by model.packSort.collectAsStateWithLifecycle()
   val source by model.browserSource.collectAsStateWithLifecycle()
   val needsUpdate by model.iconPackUpdateNeeded.collectAsStateWithLifecycle()
+  val updateAssessment by model.iconPackUpdateAssessment.collectAsStateWithLifecycle()
   val sourceUpdated by model.activeInstalledPackUpdated.collectAsStateWithLifecycle()
   val currentFingerprint by model.currentPackBuildFingerprint.collectAsStateWithLifecycle()
   val activeTheme = runtime.report?.takeIf {
@@ -124,6 +125,9 @@ internal fun IconPacksPage(
     expectedFingerprint = currentFingerprint,
   )
   val activeId = activeTheme?.localId
+  val updateReason = if (section == "home" && pending == null && needsUpdate) {
+    formatIconPackUpdateReason(updateAssessment)
+  } else null
   val readiness = nativeIconImportReadiness(framework, runtime)
   val importReady = readiness.isReady
   val activePackId = remember(activeId, state.nativeSources, state.nativeAssociations) {
@@ -178,6 +182,7 @@ internal fun IconPacksPage(
             runtime = runtime,
             activePack = activePack,
             statusBadge = statusBadge,
+            statusDetail = updateReason,
             staticAppearanceBadge = staticModeBadge,
             colorOsFallbackCount = colorOsFallbackCount,
             appliedFallback = source?.systemFallback,
@@ -239,8 +244,12 @@ internal fun IconPacksPage(
             Os4InsetDivider()
             PackNavigationRow(
               stringResource(R.string.pack_completion_title),
-              stringResource(if (pending != null) R.string.pack_pending_apply_hint
-              else if (needsUpdate) R.string.pack_completion_update_hint else R.string.pack_completion_hint),
+              when {
+                pending != null -> stringResource(R.string.pack_pending_apply_hint)
+                updateReason != null -> updateReason
+                needsUpdate -> stringResource(R.string.pack_completion_update_hint)
+                else -> stringResource(R.string.pack_completion_hint)
+              },
               MiuixIcons.Symbol.Layers.toCachedImageVector(),
               Os4BadgePalette.Pink,
             ) { onNavigate("fallback") }

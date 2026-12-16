@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -139,7 +140,7 @@ internal fun IosLiquidGlassNavigationBar(
     } else remember(indicatorSpecular) { derivedStateOf { indicatorSpecular } }
 
     val combinedBackdrop = backdrop?.let { rememberCombinedBackdrop(it, tabsBackdrop) }
-    val systemBottom = WindowInsets.navigationBars.union(WindowInsets.captionBar)
+    val systemBottom = WindowInsets.navigationBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
     val bottomPaddingValue = if (systemBottom != 0.dp) 8.dp + systemBottom else 36.dp
 

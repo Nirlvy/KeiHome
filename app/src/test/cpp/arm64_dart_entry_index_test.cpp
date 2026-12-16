@@ -30,8 +30,42 @@ int main() {
     };
     const IndexedArm64Image index(image, 8);
     assert(index.Covers(kEntry, 2));
+    assert(index.HasEntries());
     assert(matches(index, true) == std::vector<size_t>({8, 40}));
     assert(matches(index, false) == matches(index, true));
+
+    // VisitEntries caches the 3rd instruction (at + 8) when in-bounds and
+    // yields 0 when the entry ends exactly at range.end - 8.
+    code[16 / 4] = 0xd10041efu;
+    code[48 / 4] = 0xd10081efu;
+    const IconHighlightRange edge_ranges[]{{4, 96, true}, {88, 96, true}};
+    code[88 / 4] = kEntry[0].word;
+    code[92 / 4] = kEntry[1].word;
+    const IconHighlightImage edge_image{
+        reinterpret_cast<const uint8_t*>(code.data()), code.size() * 4, edge_ranges, 1};
+    const IndexedArm64Image edge_index(edge_image, 8);
+    std::vector<std::pair<size_t, uint32_t>> seen_entries;
+    edge_index.VisitEntries([&](size_t at, uint32_t third) {
+        seen_entries.push_back({at, third});
+        return true;
+    });
+    assert(seen_entries.size() == 3);
+    assert(seen_entries[0].first == 8 && seen_entries[0].second == 0xd10041efu);
+    assert(seen_entries[1].first == 40 && seen_entries[1].second == 0xd10081efu);
+    assert(seen_entries[2].first == 88 && seen_entries[2].second == 0u);
+    // Fallback VisitEntries (capacity == 0) must match indexed VisitEntries identically.
+    const IndexedArm64Image unindexed(edge_image, 0);
+    assert(!unindexed.HasEntries());
+    std::vector<std::pair<size_t, uint32_t>> fallback_entries;
+    unindexed.VisitEntries([&](size_t at, uint32_t third) {
+        fallback_entries.push_back({at, third});
+        return true;
+    });
+    assert(fallback_entries == seen_entries);
+    code[88 / 4] = 0;
+    code[92 / 4] = 0;
+    code[16 / 4] = 0;
+    code[48 / 4] = 0;
 
     PatternWord masked[]{{kEntry[0].word, 0xffff0000}, kEntry[1]};
     assert(!index.Covers(masked, 2));
@@ -49,6 +83,27 @@ int main() {
         assert(!fallback.Covers(kEntry, 2));
         assert(matches(fallback, false) == matches(index, true));
         assert(matches(fallback, true) == matches(index, true));
+    }
+
+    // A 1029-sized launcher must stay indexed. Never publish a partial prefix on overflow.
+    constexpr size_t capacity = IndexedArm64Image::kMaxEntries;
+    static_assert(capacity >= 72283);
+    std::vector<uint32_t> big((capacity + 1) * 2);
+    for (size_t i = 0; i < big.size(); i += 2) {
+        big[i] = kEntry[0].word;
+        big[i+1] = kEntry[1].word;
+    }
+    for (size_t size : {size_t{72283}, capacity, capacity + 1}) {
+        const IconHighlightRange range{0, size * 8, true};
+        const IconHighlightImage sample{reinterpret_cast<const uint8_t*>(big.data()), size * 8, &range, 1};
+        const IndexedArm64Image large(sample);
+        assert(large.Covers(kEntry, 2) == (size <= capacity));
+        visited = 0;
+        large.VisitCandidates(true, [&](size_t, uint32_t word) {
+            if (word == kEntry[0].word) ++visited;
+            return true;
+        });
+        assert(visited == size);
     }
 
     // A new invocation indexes newly inserted entries; no cache crosses phases.

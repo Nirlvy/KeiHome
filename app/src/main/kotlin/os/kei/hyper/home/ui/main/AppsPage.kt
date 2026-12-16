@@ -109,20 +109,15 @@ internal fun AppsPage(
       previousOrigin = browser.origin
     }
   }
-  val customIdentity = source?.generation?.customIconIdentity
+  val customIdentity = source?.verifiedCustomIdentity
   val customRevision by CustomIconStore.revision.collectAsStateWithLifecycle()
   val storeCustomSelections by produceState<List<CustomIconSelection>>(emptyList(), customRevision) {
     value = withContext(Dispatchers.IO) {
       runCatching { CustomIconStore.selections(context) }.getOrDefault(emptyList())
     }
   }
-  val customSelections = remember(customIdentity, storeCustomSelections) {
-    if (customIdentity == null) emptyMap()
-    else {
-      val snapshot = CustomIconSnapshot(storeCustomSelections, emptyMap())
-      if (snapshot.identity == customIdentity) storeCustomSelections.associateBy { it.packageName }
-      else emptyMap()
-    }
+  val customSelections = remember(customIdentity, source?.customDigests, storeCustomSelections) {
+    verifiedCustomSelections(source, storeCustomSelections)
   }
   val localConfig = LocalConfiguration.current
   val configKey = remember(localConfig.densityDpi, localConfig.locales) {
@@ -281,6 +276,9 @@ private fun AppsInspectionHost(
         provenance = provenance,
         activePackTitle = source?.pack?.displayName,
         isPreservedPreference = preservedPreference,
+        originals = model.previews,
+        savedChoice = storeCustomSelections.firstOrNull { it.packageName == focused.app.packageName },
+        model = model,
         onTogglePreserveOriginal = {
           val pkg = focused.app.packageName
           val current = model.preferences.state.value.preservedIconPackages
@@ -311,4 +309,17 @@ private fun AppsInspectionHost(
       modifier = Modifier.fillMaxWidth(),
     )
   }
+}
+
+/** Old archives only identify the entire set. New archives can verify one app independently. */
+internal fun verifiedCustomSelections(
+  source: IconBrowserSource?,
+  choices: List<CustomIconSelection>,
+): Map<String, CustomIconSelection> {
+  val identity = source?.verifiedCustomIdentity ?: return emptyMap()
+  if (source.customDigests.isEmpty()) {
+    if (CustomIconSnapshot(choices, emptyMap()).identity != identity) return emptyMap()
+    return choices.associateBy { it.packageName }
+  }
+  return choices.filter { source.customDigests[it.packageName] == it.digest }.associateBy { it.packageName }
 }

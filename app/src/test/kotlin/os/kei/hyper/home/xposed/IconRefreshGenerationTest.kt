@@ -9,6 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IconRefreshGenerationTest {
+  @Test fun coalescedEditsDoNotEnumerateUnrelatedApplications() {
+    val calls = mutableListOf<String?>()
+    fun read(names: Set<String>?) = queryIconOwners(names, { it: String -> it }) { name ->
+      calls += name
+      listOf("a", "b", "c", "d", "e", "other")
+    }
+    assertEquals(listOf("a","b"), read(setOf("a","b")))
+    assertEquals(listOf("a","b"), calls)
+    calls.clear()
+    assertEquals(5, read(setOf("a","b","c","d","e")).size)
+    assertEquals(listOf<String?>(null), calls)
+    assertEquals(6, read(null).size)
+  }
+
   @Test fun resourceQualifierChangesRefreshIconsWithoutTreatingEveryUiChangeAsAnIconChange() {
     for (change in listOf(ActivityInfo.CONFIG_LOCALE, ActivityInfo.CONFIG_LAYOUT_DIRECTION,
       ActivityInfo.CONFIG_DENSITY, ActivityInfo.CONFIG_COLOR_MODE, ActivityInfo.CONFIG_ASSETS_PATHS))

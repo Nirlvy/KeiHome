@@ -63,6 +63,8 @@ import os.kei.hyper.home.status.FrameworkConnection
 import os.kei.hyper.home.status.WallpaperPresetProtocol as Protocol
 import os.kei.hyper.home.ui.components.Os4AnimatedVisibility
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
+import os.kei.hyper.home.ui.components.os4SheetHeaderTabHorizontalPadding
+import os.kei.hyper.home.ui.components.os4SheetScrollPadding
 import os.kei.hyper.home.ui.components.Os4RefreshIconButton
 import os.kei.hyper.home.ui.components.Os4ShimmerPlaceholder
 import os.kei.hyper.home.ui.components.Os4TrailingChevron
@@ -333,11 +335,12 @@ private fun WallpaperPresetSheet(show: Boolean, onDismiss: () -> Unit) {
       )
     },
     headerBottomContent = {
+      val tabInset = os4SheetHeaderTabHorizontalPadding(12.dp)
       Os4ViewTabs(
         listOf(stringResource(R.string.wallpaper_presets_light), stringResource(R.string.wallpaper_presets_dark)),
         mode,
         { mode = it },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = tabInset, vertical = 4.dp),
       )
     },
     scrollOffset = {
@@ -359,22 +362,23 @@ private fun WallpaperPresetSheet(show: Boolean, onDismiss: () -> Unit) {
       catalog != null && items.isEmpty() -> R.string.wallpaper_presets_empty
       else -> null
     }
-    Os4AnimatedVisibility(visible = status != null, label = "wallpaper-presets-status") {
-      status?.let {
-        Text(
-          stringResource(it),
-          modifier = Modifier.padding(horizontal = 12.dp),
-          style = MiuixTheme.textStyles.body2,
-          color = MiuixTheme.colorScheme.onSurfaceSecondary,
-        )
-      }
-    }
     val enabled = choices != null && !saving && !loadFailed
     LazyColumn(
       state = listState,
       modifier = Modifier.selectableGroup(),
+      contentPadding = os4SheetScrollPadding(extraBottom = 16.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      if (status != null) {
+        item(key = "preset.status") {
+          Text(
+            stringResource(status),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+          )
+        }
+      }
       item(key = "preset.keep") {
         PresetOption(
           title = stringResource(R.string.wallpaper_presets_keep),

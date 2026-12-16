@@ -3,6 +3,7 @@
 // MiuiBackGestureHook/miui-home-hyos-native/runtime_profile_resolver.cpp
 // (MiuiBackGestureHook contributors, Apache-2.0). This Dart graph parser is new.
 #include "monochrome_gate_resolver.h"
+#include "arm64_dart_entry_index.h"
 
 #include <string.h>
 
@@ -363,21 +364,41 @@ bool HasUniqueCaller(const MonochromeGateImageView& image, const Graph& g) {
     size_t matches = 0;
     for (size_t i = 0; i < image.executable_range_count; ++i) {
         const auto& range = image.executable_ranges[i];
-        for (uintptr_t at = range.begin; at < range.end; at += 4) {
+        for (uintptr_t at = range.begin; at + 4 <= range.end; at += 4) {
             uint32_t w = 0;
+            memcpy(&w, image.base + at, sizeof(w));
+            if ((w & 0xfc000000u) != 0x94000000u) continue;
             uintptr_t target = 0;
-            if (!Read(image, at, &w) || (w & 0xfc000000u) != 0x94000000u ||
-                    !BranchTarget(image, at, w & 0x03ffffffu, 26, &target) || target != g.entry) continue;
+            if (!BranchTarget(image, at, w & 0x03ffffffu, 26, &target) || target != g.entry) continue;
             // The wrapper's prologue must be in this same bounded function.
             const uintptr_t lower = at - range.begin < 128 ? range.begin : at - 128;
             for (uintptr_t begin = lower; begin < at; begin += 4) {
-                if (Read(image, begin, &w) && w == kEnterFrame && Caller(image, begin, at, g)) {
+                uint32_t b = 0;
+                memcpy(&b, image.base + begin, sizeof(b));
+                if (b == kEnterFrame && Caller(image, begin, at, g)) {
                     if (++matches > 1) return false;
                 }
             }
         }
     }
     return matches == 1;
+}
+
+bool IndexMatchesView(const IndexedArm64Image* index, const MonochromeGateImageView& image) {
+    if (!index || !index->HasEntries() || index->base != image.base || index->size != image.size) {
+        return false;
+    }
+    size_t exec_seen = 0;
+    for (size_t i = 0; i < index->range_count; ++i) {
+        if (!index->ranges[i].executable) continue;
+        if (exec_seen >= image.executable_range_count ||
+                index->ranges[i].begin != image.executable_ranges[exec_seen].begin ||
+                index->ranges[i].end != image.executable_ranges[exec_seen].end) {
+            return false;
+        }
+        ++exec_seen;
+    }
+    return exec_seen == image.executable_range_count;
 }
 
 bool Reject(const char** rejection, const char* reason) {
@@ -388,7 +409,8 @@ bool Reject(const char** rejection, const char* reason) {
 }  // namespace
 
 bool ResolveMonochromeGate(const MonochromeGateImageView& image,
-                           MonochromeGatePatch* out, const char** rejection) {
+                           MonochromeGatePatch* out, const char** rejection,
+                           const IndexedArm64Image* index) {
     if (rejection != nullptr) *rejection = nullptr;
     if (out == nullptr) return Reject(rejection, "missing monochrome gate output");
     *out = {};
@@ -410,15 +432,27 @@ bool ResolveMonochromeGate(const MonochromeGateImageView& image,
     }
     Graph found;
     size_t matches = 0;
-    for (size_t i = 0; i < image.executable_range_count; ++i) {
-        const auto& range = image.executable_ranges[i];
-        for (uintptr_t at = range.begin; at < range.end; at += 4) {
-            uint32_t w = 0;
-            if (!Read(image, at, &w) || w != kEnterFrame) continue;
+    if (IndexMatchesView(index, image)) {
+        index->VisitEntries([&](size_t at, uint32_t) {
             Graph candidate;
-            if (!Candidate(image, at, &candidate)) continue;
-            if (++matches > 1) return Reject(rejection, "ambiguous monochrome support functions");
+            if (!Candidate(image, at, &candidate)) return true;
+            if (++matches > 1) return false;
             found = candidate;
+            return true;
+        });
+        if (matches > 1) return Reject(rejection, "ambiguous monochrome support functions");
+    } else {
+        for (size_t i = 0; i < image.executable_range_count; ++i) {
+            const auto& range = image.executable_ranges[i];
+            for (uintptr_t at = range.begin; at + 8 <= range.end; at += 4) {
+                uint32_t words[2]{};
+                memcpy(words, image.base + at, sizeof(words));
+                if (words[0] != kEnterFrame || words[1] != kSetFrame) continue;
+                Graph candidate;
+                if (!Candidate(image, at, &candidate)) continue;
+                if (++matches > 1) return Reject(rejection, "ambiguous monochrome support functions");
+                found = candidate;
+            }
         }
     }
     if (matches != 1) return Reject(rejection, "monochrome support graph not found");

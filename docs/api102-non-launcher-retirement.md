@@ -309,3 +309,112 @@ The AVD's Settings and SecurityCenter workers briefly deferred b0606 and later
 adopted updates in their original PIDs. The final b0627 AVD install yielded
 nine observed successful Java reloads. The actual native Launcher payload and
 CPU/frame-time impact are outside these measurements.
+
+### Recovery when an adoption cannot start
+
+In b1248 the existing collection budget also covers the system host. At every
+fourth generation with at least four unresolved loaders, or at capacity,
+the maintenance worker waits 250 ms, rechecks weak references and may request
+ART collection. With at least 12 still pending it waits another two seconds,
+rechecks, cleans remaining roots and can request one more collection. A
+subsequent handoff can cancel the wait without interrupting an active cleanup.
+ART may still pause the host during GC. There is no periodic GC task.
+
+If all 16 records are still live, admission preserves the current owner.
+A request at capacity can start another finite sweep after the previous
+worker exits and a 60-second cooldown passes. Repeated attempts during that
+sweep leave it running. Only cleared weak references make space. The normal
+framework or package-update retry must still request the next handoff.
+The module does not initiate reload from inside the refusal callback.
+
+Run `python3 scripts/checks.py hook-lifecycle --run` for deterministic tests
+of failure, cooldown, a late clear and successful replacement after saturation.
+An isolated ART check on pandora performed 40 handoffs using a fresh
+PathClassLoader and a loaded marker class each time. Thirty-six weak references
+cleared and four remained pending. This exercises the production ledger and
+worker with no LSPosed ownership roots. It cannot prove collection inside
+system_server. The same-process update to b1248 was still rejected there by
+the pre-fix owner at 16 pending and zero cleared. A successor cannot change
+the callback already resident in that process. Recheck after the new owner
+has loaded, measuring weak clearing and GC pauses separately.
+
+### System service reflection roots and owned DEX (December 13, 2026)
+
+This supersedes the weak-only collection policy above for Java system hosts.
+The project uses [libxposed API 102.0.0](https://repo.maven.apache.org/maven2/io/github/libxposed/api/102.0.0/)
+and [service 102.0.0](https://repo.maven.apache.org/maven2/io/github/libxposed/service/102.0.0/).
+Keep the saved instance state loader-neutral and reinstall hooks explicitly.
+An accepted framework handoff, weak reference clearance, completed DEX release
+and native activation are separate observations.
+
+Four in-place updates on pandora originally left all four retired system
+loaders alive. A local HPROF captured without requesting collection showed
+two paths. Both started on long-lived Android classes. The ClassValue cache
+on ActivityTaskManagerService held LauncherThemePoke.Manager. The cache on
+WindowProcessController held LauncherThemePoke.Controller. Both descriptors
+were defined by the retiring module loader. After omitting both ClassValue
+paths, the strong-reference search found no other retained path for those
+four loaders in that sample. Both descriptor caches now belong to the
+module generation. No platform class cache is cleared. Older live owners
+cannot be retroactively detached by replacing the new generation's maps.
+
+The optional fourth handoff slot carries only platform references, primitive
+metadata, and the old module's own in-memory DexFile objects. Three-slot
+handoffs remain readable. No native cookies are written. A weak clear alone
+does not allow close. Require a phantom witness followed by a strictly
+later completed ART GC. A missing or regressing counter, a referenced
+loader or a failed close keeps the record pending. Only a cleared internal
+cookie after the supported close operation counts as a confirmed close.
+Admission stops at 16 unresolved records in either queue before owner
+shutdown. There is no fixed-time release.
+
+The cancellable worker does a bounded sweep, waits 5–10.5 seconds depending
+on PID, and requests collection only for backlog. Its one-minute cooldown
+is transferred to the next generation. Subsequent checks after 5, 20 and
+60 seconds use the same fence. A final request requires at least 12
+unresolved DEX records and an expired cooldown. No recurring worker is left.
+Passive Security Center workers with verified system UID have no hooks and
+start no maintenance thread below four records. They are not automatic
+recovery targets. Bilibili remains an optional cold-start host, excluded
+from app-triggered recovery, new DEX capture and collection requests.
+Automatic framework actions are outside KeiHome's control. Home's HYOS
+native library has its own lifecycle.
+
+For the status detail, read loader counts and the last maintenance result
+from the system UID runtime response. Missing metadata must not invalidate
+legacy reports. The counters describe the host process, not device uptime,
+and they do not measure DEX mappings. The detailed log distinguishes
+`dexPending`, live weak references, phantom witnesses and armed fences.
+
+#### Wired phone evidence
+
+On pandora OS4.0.10.0, Home 1029 and LSPosed 7971, 25 sequential signed
+in-place upgrades after the user's restart yielded 228 observed successful
+results across system targets. The system process, SystemUI and Home kept
+their original PIDs. Home was checked separately for native continuity.
+The series included the pre-fix baseline and incremental candidates. Framework
+logs enumerate observed attempts only. No third-party app was required or
+started for acceptance.
+
+- The fourth handoff left 4 pending and 0 cleared. After replacing both
+  reflection caches the eighth left 5 pending and 3 cleared. On the 25th,
+  6 were pending and 19 cleared. Five old generations predated the fix.
+- The same system process confirmed 14 DEX closures by the last sample.
+  A batch of three closures reduced anonymous DEX virtual size from
+  134364 to 109200 KiB. At handoff 25 the corresponding totals were
+  117588 KiB virtual, 45996 KiB PSS and 71592 KiB SwapPSS. The Java heap,
+  native heap and whole-process PSS were 158176, 79228 and 540448 KiB.
+  These are point samples. Total PSS did not return to the pre-series baseline.
+- Measured framework handoff times for the system target ranged from 303
+  to 1938 ms (median 843 ms). This includes dispatch and callback work.
+  ART logs for rounds 4, 8 and 12 reported paired GC pauses of 486/323 µs,
+  4.642 ms/168 µs and 186/232 µs. The full concurrent GC calls took
+  1.342, 2.120 and 1.157 seconds. These are distinct from stop-the-world
+  times. Concurrent installs and other GCs prevent attributing frame timing
+  changes to module maintenance alone.
+- Settings, SystemUI, Themes, Security Center (main and UI) and the share
+  chooser each produced both adoption and confirmed DEX closure evidence.
+  Passive workers received no forced recovery. The power worker cleared
+  four weak references while still waiting for its later collection.
+  Raw per-run receipts, symbol maps and summary CSVs are local under
+  `.artifacts/wired1213/`. The transient heap itself was deleted.

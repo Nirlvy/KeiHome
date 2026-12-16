@@ -2,7 +2,7 @@ package os.kei.hyper.home.iconpack
 
 /** Exact component ownership avoids confusing a package with another channel's namespace. */
 internal class PreservedIconResources(
-  private val packages: Set<String>,
+  val packages: Set<String>,
   components: List<IconPackComponent>,
   otherInstalledPackages: Set<String> = emptySet(),
 ) {
@@ -23,6 +23,9 @@ internal class PreservedIconResources(
 
   fun containsName(name: String): Boolean =
     name in names || '#' in name && name.substringBefore('#') in packages
+
+  /** The generation manifest records package names only. Disabled launcher aliases can also change. */
+  fun aliasIdentity(): String = names.sorted().joinToString("\n")
 
   fun containsPath(path: String): Boolean {
     val owner = NativeArchivePaths.owner(path) ?: return false

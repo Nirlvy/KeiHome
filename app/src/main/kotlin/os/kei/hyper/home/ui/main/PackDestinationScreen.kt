@@ -248,6 +248,7 @@ internal fun PackDestinationScreen(model: HomeViewModel, section: String,
         val runtime by model.runtime.collectAsStateWithLifecycle()
         val readiness = nativeIconImportReadiness(framework, runtime)
         val updateNeeded by model.iconPackUpdateNeeded.collectAsStateWithLifecycle()
+        val updateAssessment by model.iconPackUpdateAssessment.collectAsStateWithLifecycle()
         val currentFingerprint by model.currentPackBuildFingerprint.collectAsStateWithLifecycle()
         val customState by model.customIcons.state.collectAsStateWithLifecycle()
         val preservedCount = prefs.preservedIconPackages.size
@@ -329,6 +330,16 @@ internal fun PackDestinationScreen(model: HomeViewModel, section: String,
                 } else if (updateNeeded) {
                   MetadataPill(stringResource(R.string.pack_update_available_short), MiuixTheme.colorScheme.primary)
                 }
+              }
+              val updateReason = if (!pendingApply && updateNeeded) formatIconPackUpdateReason(updateAssessment) else null
+              if (updateReason != null) {
+                top.yukonga.miuix.kmp.basic.Text(
+                  text = updateReason,
+                  style = MiuixTheme.textStyles.footnote1,
+                  color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                  maxLines = 2,
+                  overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
               }
             }
           }

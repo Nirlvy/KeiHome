@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -45,6 +46,8 @@ import os.kei.hyper.home.data.AppTopBarBlur
 import os.kei.hyper.home.ui.components.Os4DropdownPreference
 import os.kei.hyper.home.ui.components.Os4Motion
 import os.kei.hyper.home.ui.theme.LocalKeiHomeDarkTheme
+import os.kei.hyper.home.ui.theme.LocalKeiHomePalettePreview
+import os.kei.hyper.home.ui.theme.withDarkStyle
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -53,7 +56,10 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 private val appPaletteLabels = listOf(R.string.browser_ui_default, R.string.browser_ui_monet,
@@ -80,17 +86,36 @@ internal fun appThemeSearchMatches(query: String, resources: Resources): Boolean
 internal fun AppThemeSettingsContent(preferences: AppPreferences) {
   val state by preferences.state.collectAsStateWithLifecycle()
   val dark = LocalKeiHomeDarkTheme.current
+  val palettePreview = LocalKeiHomePalettePreview.current
+  val previewUseMonet = when (state.colorMode) {
+    AppColorMode.DEFAULT -> false
+    AppColorMode.MONET -> true
+    AppColorMode.FOLLOW_ICONS -> palettePreview.useMonet
+  }
+  val previewKeyColor = palettePreview.keyColor.takeIf {
+    state.colorMode == AppColorMode.FOLLOW_ICONS && previewUseMonet
+  }
+  val lightPreviewColors = if (previewUseMonet) {
+    rememberMonetPreviewColors(dark = false, keyColor = previewKeyColor, darkStyle = state.darkStyle)
+  } else {
+    null
+  }
+  val darkPreviewColors = if (previewUseMonet) {
+    rememberMonetPreviewColors(dark = true, keyColor = previewKeyColor, darkStyle = state.darkStyle)
+  } else {
+    null
+  }
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
       val wide = maxWidth >= 520.dp
       Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ThemeAppearancePreview(stringResource(R.string.polish_appearance_light), dark = false,
-          wide = wide, darkStyle = state.darkStyle,
+          wide = wide, darkStyle = state.darkStyle, monetColors = lightPreviewColors,
           selected = !dark, onClick = { preferences.setAppearance(AppAppearance.LIGHT) },
           modifier = Modifier.weight(1f).testTag("settings.theme.light"))
         ThemeAppearancePreview(stringResource(R.string.polish_appearance_dark), dark = true,
-          wide = wide, darkStyle = state.darkStyle,
+          wide = wide, darkStyle = state.darkStyle, monetColors = darkPreviewColors,
           selected = dark, onClick = { preferences.setAppearance(AppAppearance.DARK) },
           modifier = Modifier.weight(1f).testTag("settings.theme.dark"))
       }
@@ -149,8 +174,20 @@ internal fun AppThemeSettingsContent(preferences: AppPreferences) {
 }
 
 @Composable
+private fun rememberMonetPreviewColors(dark: Boolean, keyColor: Color?, darkStyle: AppDarkStyle): Colors {
+  val controller = remember(dark, keyColor) {
+    ThemeController(
+      colorSchemeMode = if (dark) ColorSchemeMode.MonetDark else ColorSchemeMode.MonetLight,
+      keyColor = keyColor,
+    )
+  }
+  val resolved = controller.currentColors()
+  return if (dark) resolved.withDarkStyle(darkStyle) else resolved
+}
+
+@Composable
 private fun ThemeAppearancePreview(title: String, dark: Boolean, wide: Boolean, darkStyle: AppDarkStyle,
-  selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  monetColors: Colors?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
   val scheme = MiuixTheme.colorScheme
   val accent = scheme.primary
   val borderColor by animateColorAsState(
@@ -164,7 +201,7 @@ private fun ThemeAppearancePreview(title: String, dark: Boolean, wide: Boolean, 
     label = "theme-preview-label",
   )
   val gradientTop by animateColorAsState(
-    targetValue = when {
+    targetValue = monetColors?.background ?: when {
       !dark -> Color(0xFF406EFF)
       darkStyle == AppDarkStyle.ENHANCED -> Color(0xFF1F387E)
       else -> Color(0xFF2D4EC2)
@@ -173,7 +210,7 @@ private fun ThemeAppearancePreview(title: String, dark: Boolean, wide: Boolean, 
     label = "theme-preview-top",
   )
   val gradientBottom by animateColorAsState(
-    targetValue = when {
+    targetValue = monetColors?.background ?: when {
       !dark -> Color(0xFF55B9FA)
       darkStyle == AppDarkStyle.ENHANCED -> Color(0xFF2B609A)
       else -> Color(0xFF3E89C8)
@@ -181,11 +218,45 @@ private fun ThemeAppearancePreview(title: String, dark: Boolean, wide: Boolean, 
     animationSpec = Os4Motion.colorSpring(),
     label = "theme-preview-bottom",
   )
+  val defaultPanel = if (dark) Color.Black.copy(alpha = if (darkStyle == AppDarkStyle.ENHANCED) 0.34f else 0.24f)
+    else Color.White.copy(alpha = 0.24f)
+  val accentPanelColor by animateColorAsState(
+    targetValue = monetColors?.secondaryContainerVariant ?: defaultPanel,
+    animationSpec = Os4Motion.colorSpring(),
+    label = "theme-preview-accent-panel",
+  )
   val panelColor by animateColorAsState(
-    targetValue = if (dark) Color.Black.copy(alpha = if (darkStyle == AppDarkStyle.ENHANCED) 0.34f else 0.24f)
-      else Color.White.copy(alpha = 0.24f),
+    targetValue = monetColors?.surfaceContainer ?: defaultPanel,
     animationSpec = Os4Motion.colorSpring(),
     label = "theme-preview-panel",
+  )
+  val defaultLine = if (dark) Color.White.copy(alpha = 0.36f) else Color(0xFF285ABC).copy(alpha = 0.58f)
+  val defaultSubLine = if (dark) Color.White.copy(alpha = 0.22f) else Color(0xFF285ABC).copy(alpha = 0.36f)
+  val accentLineColor by animateColorAsState(
+    targetValue = monetColors?.onSecondaryContainerVariant ?: defaultLine,
+    animationSpec = Os4Motion.colorSpring(),
+    label = "theme-preview-accent-line",
+  )
+  val accentSubLineColor by animateColorAsState(
+    targetValue = monetColors?.onSecondaryContainerVariant?.copy(alpha = 0.65f) ?: defaultSubLine,
+    animationSpec = Os4Motion.colorSpring(),
+    label = "theme-preview-accent-subline",
+  )
+  val lineColor by animateColorAsState(
+    targetValue = monetColors?.onSurfaceContainer ?: defaultLine,
+    animationSpec = Os4Motion.colorSpring(),
+    label = "theme-preview-line",
+  )
+  val subLineColor by animateColorAsState(
+    targetValue = monetColors?.onSurfaceContainer?.copy(alpha = 0.65f) ?: defaultSubLine,
+    animationSpec = Os4Motion.colorSpring(),
+    label = "theme-preview-subline",
+  )
+  val panelStroke by animateColorAsState(
+    targetValue = monetColors?.outline?.copy(alpha = if (dark) 0.28f else 0.22f)
+      ?: if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.22f),
+    animationSpec = Os4Motion.colorSpring(),
+    label = "theme-preview-stroke",
   )
   Card(
     modifier = modifier.semantics(mergeDescendants = true) {
@@ -210,20 +281,20 @@ private fun ThemeAppearancePreview(title: String, dark: Boolean, wide: Boolean, 
         val unitX = illustrationWidth / 680f
         val unitY = size.height / 680f
         val cornerUnit = minOf(unitX, unitY)
-        val panelStroke = if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.22f)
-        val lineColor = if (dark) Color.White.copy(alpha = 0.36f) else Color(0xFF285ABC).copy(alpha = 0.58f)
-        val subLineColor = if (dark) Color.White.copy(alpha = 0.22f) else Color(0xFF285ABC).copy(alpha = 0.36f)
-        for (top in listOf(148f, 356f)) {
+        listOf(148f, 356f).forEachIndexed { index, top ->
           val panelLeft = start + 48f * unitX
           val panelTop = top * unitY
           val panelSize = Size(584f * unitX, 176f * unitY)
           val panelRadius = CornerRadius(44f * cornerUnit)
-          drawRoundRect(panelColor, Offset(panelLeft, panelTop), panelSize, panelRadius)
+          drawRoundRect(if (index == 0) accentPanelColor else panelColor,
+            Offset(panelLeft, panelTop), panelSize, panelRadius)
           drawRoundRect(panelStroke, Offset(panelLeft, panelTop), panelSize, panelRadius,
             style = Stroke(width = 1.dp.toPx()))
-          drawRoundRect(lineColor, Offset(start + 108f * unitX, (top + 52f) * unitY),
+          drawRoundRect(if (index == 0) accentLineColor else lineColor,
+            Offset(start + 108f * unitX, (top + 52f) * unitY),
             Size(456f * unitX, 24f * unitY), CornerRadius(12f * cornerUnit))
-          drawRoundRect(subLineColor, Offset(start + 108f * unitX, (top + 102f) * unitY),
+          drawRoundRect(if (index == 0) accentSubLineColor else subLineColor,
+            Offset(start + 108f * unitX, (top + 102f) * unitY),
             Size(304f * unitX, 22f * unitY), CornerRadius(11f * cornerUnit))
         }
       }

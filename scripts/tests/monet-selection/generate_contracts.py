@@ -45,10 +45,11 @@ ROLES = [
     ('Utf8Convert', 'Utf8Encoder.convert'),
     ('Utf8FillPrefix', '_Utf8Encoder._fillBuffer'),
     ('CacheQuery', 'IconCacheV2.getDesktopIconImage'),
+    ('DeleteIcon', 'DeleteIconContainer._buildNormalOrMonochromeIcon'),
     ('PreviewUpdate', 'IconCustomizePreviewGetxController._updateMonochromeState'),
 ]
 ROLE_IDS = {n: i for i, (n, _) in enumerate(ROLES)}
-OPTIONAL_ROLES = {'IconQueryCallback', 'CacheQuery', 'PreviewUpdate'}
+OPTIONAL_ROLES = {'DeleteIcon', 'IconQueryCallback', 'CacheQuery', 'PreviewUpdate'}
 
 
 def branch(pc, w):
@@ -134,7 +135,7 @@ class Fixture:
         # Cache/preview paths are accepted only when their actual bodies call
         # the same String-taking Should role. Other cache implementations are
         # dependencies, not alternative direct-caller contracts.
-        for role in ('CacheQuery', 'PreviewUpdate'):
+        for role in ('CacheQuery', 'PreviewUpdate', 'DeleteIcon'):
             if role not in self.roles:
                 continue
             start, size = self.roles[role]
@@ -157,7 +158,7 @@ class Fixture:
             start, length = self.roles[exclude]
             excluded = [(start, length)]
             if role == 'IconQueryCallback':
-                excluded += [self.roles[r] for r in ('CacheQuery', 'PreviewUpdate') if r in self.roles]
+                excluded += [self.roles[r] for r in ('CacheQuery', 'PreviewUpdate', 'DeleteIcon') if r in self.roles]
             callers = [pc for pc, link in self.incoming[self.roles[callee][0]] if link and
                        not any(a <= pc < a+s for a, s in excluded)]
             if not callers and role == 'IconQueryCallback':
@@ -219,14 +220,14 @@ def emit(fixtures):
                 continue
             address, size = f.roles[role]
             body = add_body(f, address, size, size, root=True)
-            p = (ROLE_IDS[role], tuple(f.words(address, 16)), body)
+            p = (ROLE_IDS[role], tuple(f.words(address, 16)), body, role == "Should" and "DeleteIcon" in f.roles)
             if p not in patterns:
                 patterns.append(p)
             ev['roles'][role] = {'rva': address, 'size': size}
         for role in ['Has', 'Should', 'Update', 'Resource']:
             ev['incoming'][role] = f.incoming[f.roles[role][0]]
             cached = 'CacheQuery' in f.roles and 'PreviewUpdate' in f.roles
-            expected = 3 if role == 'Should' and cached else 1 if role == 'Resource' and cached else 2
+            expected = (3 + int('DeleteIcon' in f.roles)) if role == 'Should' and cached else 1 if role == 'Resource' and cached else 2
             assert len(ev['incoming'][role]) == expected and all(link for _, link in ev['incoming'][role]), role
         evidence.append(ev)
 
@@ -254,7 +255,7 @@ def emit(fixtures):
             tuple((at, role, colors[child] if role < 0 else 0)
                   for at, role, child in edges))
     bodies = compact
-    patterns = list(dict.fromkeys((role, prefix, colors[body]) for role, prefix, body in patterns))
+    patterns = list(dict.fromkeys((role, prefix, colors[body], fourth) for role, prefix, body, fourth in patterns))
     assert len(bodies) <= 65535
 
     out = ['// SPDX-License-Identifier: Apache-2.0',
@@ -273,7 +274,8 @@ def emit(fixtures):
         dg = ','.join(f'0x{x:02x}' for x in digest)
         out.append(f'    {{{count}, {scope}, {{{dg}}}, {start}, {len(edges)}}},')
     out += ['};', 'constexpr Pattern kPatterns[] = {']
-    for role, prefix, body in patterns:
+    for role, prefix, body, fourth in patterns:
+        body = str(body) + (", true" if fourth else "")
         words = ','.join(f'0x{x:08x}u' for x in prefix)
         out.append(f'    {{k{ROLES[role][0]}, {{{words}}}, {body}}},')
     out += ['};', '']

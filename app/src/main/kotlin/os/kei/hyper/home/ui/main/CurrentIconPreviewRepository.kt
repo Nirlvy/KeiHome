@@ -113,7 +113,8 @@ internal class CurrentIconPreviewRepository(
           var compactFancyPair = false
           val mask = archivePool.acquire(file).use { lease ->
             val archive = lease.archive
-            val applied = publishedMask(archive, file, source.revision, epoch)
+            val applied = if (name in source.shapedNames) null
+            else publishedMask(archive, file, source.revision, epoch)
             fun png(path: String, colored: Boolean = false): Bitmap? {
               caller.ensureActive()
               val itemSize = archive.entrySize(path)
@@ -181,11 +182,9 @@ internal class CurrentIconPreviewRepository(
     return synchronized(maskLock) {
       masks.get(key)?.let { return@synchronized it.mask }
       val mask = try {
-        val legacy = NativeIconShapeConfig.hasLegacyStyle(archive.entryNames().asSequence())
-        if (legacy) null else {
-          val bytes = archive.readEntryOrNull(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES)
-          bytes?.let { IconMaskPolicy.fromConfig(it) }
-        }
+        val bytes = archive.readEntryOrNull(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES)
+        if (NativeIconShapeConfig.usesLegacyStyle(archive.entryNames(), bytes)) null
+        else IconMaskPolicy.fromConfig(bytes)
       } catch (cancelled: CancellationException) { throw cancelled
       } catch (_: Exception) { null }
       mask.also { masks.put(key, PublishedMask(it)) }

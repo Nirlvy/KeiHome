@@ -9,12 +9,13 @@ import os.kei.hyper.home.iconpack.validDottedName
 internal object SystemUiStatusBarIconProof {
   const val KEY = 0x7e4b5342
   private const val MARKER = "os.kei.hyper.home.statusbar.app-proof.v1"
+  private const val WEATHER_MARKER = "os.kei.hyper.home.statusbar.weather-proof.v2"
   private val arrayType = arrayOfNulls<Any>(0).javaClass
 
   private fun owned(value: Any?): Array<*>? {
     if (value == null || value.javaClass !== arrayType) return null
     val data = value as Array<*>
-    if (data.size != 4 || (data[0] as? String) != MARKER) return null
+    if (data.size != 4 || data[0] !is String || (data[0] != MARKER && data[0] != WEATHER_MARKER)) return null
     val name = data[1] as? String ?: return null
     val user = data[2] as? Int ?: return null
     if (name.length > 240 || !validDottedName(name) || user < 0) return null
@@ -28,13 +29,15 @@ internal object SystemUiStatusBarIconProof {
     if (icon.type != Icon.TYPE_BITMAP || user < 0 || name.length > 240 || !validDottedName(name)) return false
     val previous = view.getTag(KEY)
     if (previous != null && owned(previous) == null) return false
-    view.setTag(KEY, arrayOf<Any>(MARKER, name, user, WeakReference(icon)))
+    val marker = if (name == WeatherIconTemperature.PACKAGE) WEATHER_MARKER else MARKER
+    view.setTag(KEY, arrayOf<Any>(marker, name, user, WeakReference(icon)))
     return true
   }
 
   fun read(view: View, icon: Icon, user: Int): String? {
     if (icon.type != Icon.TYPE_BITMAP || user < 0) return null
     val data = owned(view.getTag(KEY)) ?: return null
+    if (data[1] == WeatherIconTemperature.PACKAGE && data[0] != WEATHER_MARKER) return null
     if (data[2] != user || (data[3] as WeakReference<*>).get() !== icon) return null
     return data[1] as String
   }

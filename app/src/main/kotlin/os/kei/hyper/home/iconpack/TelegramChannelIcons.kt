@@ -36,7 +36,12 @@ internal class TelegramChannelIcons(entries: List<IconPackEntry>, private val en
     return null
   }
 
-  data class NativeCopy(val names: Set<String>, val paths: Map<String, String>)
+  data class NativeCopy(
+    val names: Set<String>,
+    val paths: Map<String, String>,
+    val sourceName: String = "",
+    val targetOwners: Map<String, String> = emptyMap(),
+  )
   data class NativeAdditions(val resources: Map<String, ByteArray>, val names: Set<String>)
 
   fun nativeAdditions(
@@ -78,9 +83,11 @@ internal class TelegramChannelIcons(entries: List<IconPackEntry>, private val en
         val length = copy.paths.values.sumOf { entries.getValue(it).size }
         if (length > budget - added) continue
         val complete = linkedMapOf<String, ByteArray>()
+        var actualLength = 0L
+        var fits = true
         for ((destination, source) in copy.paths) {
           check()
-          complete[destination] = bytes.getOrPut(source) {
+          val raw = bytes.getOrPut(source) {
             val entry = entries.getValue(source)
             // Budget the complete closure before allocating or publishing any of it.
             val data = ByteArray(entry.size.toInt())
@@ -97,10 +104,30 @@ internal class TelegramChannelIcons(entries: List<IconPackEntry>, private val en
             }
             data
           }
+          val targetOwner = copy.targetOwners[destination]
+          val payload = if (copy.sourceName.isNotEmpty() && targetOwner != null &&
+            source.removePrefix("nightmode/").startsWith("layer_animating_icons/") &&
+            source.endsWith("/fancy/manifest.xml") &&
+            destination.removeSuffix("manifest.xml") + "$targetOwner.json" in copy.paths
+          ) {
+            val rewritten = CustomIconResources.rekey(source, raw, copy.sourceName, targetOwner).second
+            if (rewritten.size > limits.maxXmlBytes) {
+              fits = false
+              break
+            }
+            rewritten
+          } else raw
+          actualLength += payload.size
+          if (actualLength > budget - added) {
+            fits = false
+            break
+          }
+          complete[destination] = payload
         }
+        if (!fits) continue
         output.putAll(complete)
         written += copy.names
-        added += length
+        added += actualLength
       }
     }
     return NativeAdditions(output, written)
@@ -122,6 +149,7 @@ internal class TelegramChannelIcons(entries: List<IconPackEntry>, private val en
     if (closure.isEmpty()) return null
     val names = linkedSetOf<String>()
     val copies = linkedMapOf<String, String>()
+    val targetOwners = linkedMapOf<String, String>()
     for (name in listOfNotNull(nativeLauncherActivityName(target), target.packageName).distinct()) {
       if (!validNativeIconName(name) || name.toByteArray(Charsets.UTF_8).size > 240) continue
       // A partial authored namespace is authoritative too; never graft a donor's night onto it.
@@ -129,17 +157,19 @@ internal class TelegramChannelIcons(entries: List<IconPackEntry>, private val en
       names += name
       for (path in closure.keys) {
         check()
-        copies[requireNotNull(renameNativePath(path, source, name))] = path
+        val destination = requireNotNull(renameNativePath(path, source, name))
+        copies[destination] = path
+        targetOwners[destination] = name
       }
     }
-    return if (copies.isEmpty()) null else NativeCopy(names, copies)
+    return if (copies.isEmpty()) null else NativeCopy(names, copies, source, targetOwners)
   }
 
   private fun renameNativePath(path: String, source: String, target: String): String? =
     NativeArchivePaths.rekeyPath(path, source, target)
 
   companion object {
-    const val NATIVE_REVISION = "telegram-native-closure-1"
+    const val NATIVE_REVISION = "telegram-native-closure-2"
     private val FAMILIES = listOf(
       "org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.messenger.beta",
     )

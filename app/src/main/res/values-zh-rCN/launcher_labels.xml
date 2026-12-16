@@ -9,4 +9,19 @@
     <string name="launcher_labels_pending">等待桌面接收设置…</string>
     <string name="launcher_labels_scope">请将系统框架加入模块作用域。</string>
     <string name="launcher_labels_retry">重试</string>
+    <string name="appearance_title_color">应用名称颜色</string>
+    <string name="appearance_title_help">按壁纸对比度选择主题的浅色或深色文字。</string>
+    <string name="appearance_light">浅色文字</string>
+    <string name="appearance_dark">深色文字</string>
+    <string name="appearance_adaptive">自适应图标蒙版</string>
+    <string name="appearance_adaptive_help">可改用桌面默认蒙版。图标重新加载后生效。</string>
+    <string name="appearance_default_mask">桌面默认蒙版</string>
+    <string name="appearance_big">大图标形状</string>
+    <string name="appearance_big_help">保留原形时跳过额外裁剪。图标重新加载后生效。</string>
+    <string name="appearance_keep_shape">保留原形</string>
+    <string name="appearance_app_shadow">应用名称阴影</string>
+    <string name="appearance_folder_color">文件夹名称颜色</string>
+    <string name="appearance_folder_shadow">文件夹名称阴影</string>
+    <string name="appearance_no_shadow">关闭阴影</string>
+    <string name="appearance_shadow_help">隐藏桌面默认的文字阴影。名称重新绘制后生效。</string>
 </resources>

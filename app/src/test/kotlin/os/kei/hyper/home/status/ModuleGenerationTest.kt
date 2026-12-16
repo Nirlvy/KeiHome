@@ -5,6 +5,7 @@ import io.github.libxposed.service.HotReloadResult.Status
 import os.kei.hyper.home.BuildConfig
 import os.kei.hyper.home.xposed.isTransientRuntimeAuthorityFailure
 import os.kei.hyper.home.xposed.ownsReloadableJava
+import os.kei.hyper.home.xposed.isPassiveSystemWorker
 import os.kei.hyper.home.xposed.supportsRetiredCollectionHint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,13 +31,25 @@ class ModuleGenerationTest {
     assertFalse(ownsReloadableJava("system", 10324))
   }
 
-  @Test fun retiredCollectionHintsCoverQuietAppHostsWithoutTouchingSystemServer() {
+  @Test fun retiredCollectionHintsCoverQuietAppHostsAndSystemServer() {
     for (process in listOf("com.android.systemui", "com.android.settings", "com.android.thememanager",
-      "com.miui.securitycenter", "com.miui.securitycenter:ui", "com.android.intentresolver:chooser",
-      "tv.danmaku.bili"))
+      "com.miui.securitycenter", "com.miui.securitycenter:ui", "com.android.intentresolver:chooser"))
       assertTrue(process, supportsRetiredCollectionHint(process))
-    for (process in listOf("", "system", "system_server"))
+    for (process in listOf("system", "system_server"))
+      assertTrue(process, supportsRetiredCollectionHint(process))
+    for (process in listOf("", "tv.danmaku.bili", "tv.danmaku.bili:download"))
       assertFalse(process, supportsRetiredCollectionHint(process))
+  }
+
+  @Test fun passiveSystemWorkersRetireWithoutBecomingAutoRecoveryTargets() {
+    for (process in listOf("com.miui.securitycenter:cache", "com.miui.securitycenter.remote",
+      "com.miui.securitycenter.power")) {
+      assertTrue(isPassiveSystemWorker(process, 1000))
+      assertFalse(isPassiveSystemWorker(process, 10342))
+      assertFalse(shouldRecoverJavaTarget(process, 1000, State.FAILED, 0))
+    }
+    for (process in listOf("system", "com.miui.home", "com.miui.securitycenter:ui", "tv.danmaku.bili"))
+      assertFalse(isPassiveSystemWorker(process, 1000))
   }
 
   @Test fun transientRuntimeAuthorityFailureIsDetected() {

@@ -39,6 +39,7 @@ import os.kei.hyper.home.iconpack.IconPackException
 import os.kei.hyper.home.iconpack.validNativeIconName
 import os.kei.hyper.home.iconpack.validDottedName
 import os.kei.hyper.home.iconpack.IconGenerationManifest
+import os.kei.hyper.home.iconpack.MappingProvenance
 
 /** Worker-only static snapshots. Foreign MAML is never interpreted or started. */
 internal object SurfaceIconSnapshotRenderer {
@@ -48,6 +49,7 @@ internal object SurfaceIconSnapshotRenderer {
   private val masks = WeakHashMap<ZipFile, NativeAdaptiveIconMask?>()
   private data class PreservedPolicy(val packages: Set<String>, val masked: Boolean)
   private val preserved = WeakHashMap<ZipFile, PreservedPolicy>()
+  private val shaped = WeakHashMap<ZipFile, Set<String>>()
 
   fun render(
     zip: ZipFile, name: String, dark: Boolean, locale: Locale, now: Long,
@@ -74,15 +76,35 @@ internal object SurfaceIconSnapshotRenderer {
     }
     val isPreserved = (packageName ?: name.substringBefore('#')) in skipped.packages
     if (isPreserved && (!skipped.masked || resolvedMask == null)) return originalIcon?.invoke()
+    val shapedNames = synchronized(shaped) {
+      shaped[zip] ?: run {
+        check()
+        val values = zip.getEntry(MappingProvenance.PATH)?.let { entry ->
+          try {
+            if (entry.isDirectory || entry.size !in 1..MappingProvenance.MAX_BYTES.toLong()) emptySet()
+            else MappingProvenance.decode(zip.getInputStream(entry).use {
+              it.readNBytes(MappingProvenance.MAX_BYTES + 1)
+            })?.shapedNames.orEmpty()
+          } catch (_: IllegalArgumentException) { emptySet() }
+        }.orEmpty()
+        if (shaped.size >= 8) shaped.clear()
+        shaped[zip] = values
+        values
+      }
+    }
     val fallback = packageName?.takeIf { it != name && it.length <= 240 && validDottedName(it) }
     val weather = (packageName ?: name) == WeatherIconTemperature.PACKAGE
+    var matchedOwner = name
     val bitmap = renderArtwork(zip, name, dark, locale, now, palette, check, weather,
       weatherTemperature, onDynamic)
-      ?: fallback?.let { renderArtwork(zip, it, dark, locale, now, palette, check, weather,
-        weatherTemperature, onDynamic) }
+      ?: fallback?.let {
+        matchedOwner = it
+        renderArtwork(zip, it, dark, locale, now, palette, check, weather,
+          weatherTemperature, onDynamic)
+      }
       ?: return if (isPreserved) originalIcon?.invoke() else null
     return try {
-      IconMaskPolicy.clipIfExceeds(bitmap, resolvedMask, check)
+      if (matchedOwner in shapedNames) bitmap else IconMaskPolicy.clipIfExceeds(bitmap, resolvedMask, check)
     } catch (failure: Throwable) { bitmap.recycle(); throw failure }
   }
 
@@ -114,18 +136,8 @@ internal object SurfaceIconSnapshotRenderer {
     check()
     return synchronized(masks) {
       if (masks.containsKey(zip)) return@synchronized masks[zip]
-      val hasLegacyStyle = NativeIconShapeConfig.hasLegacyStyle(
-        zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name },
-      )
-      val bytes = if (hasLegacyStyle) null else {
-        val entry = zip.getEntry(NativeIconShapeConfig.PATH)
-        if (entry != null && !entry.isDirectory &&
-            entry.size in 1..NativeIconShapeConfig.MAX_BYTES.toLong()) {
-          zip.getInputStream(entry).use { it.readNBytes(NativeIconShapeConfig.MAX_BYTES + 1) }
-            .takeIf { it.size <= NativeIconShapeConfig.MAX_BYTES }
-        } else null
-      }
-      val mask = IconMaskPolicy.fromConfig(bytes)
+      val config = NativeIconShapeConfig.source(zip)
+      val mask = if (config.legacy) null else IconMaskPolicy.fromConfig(config.bytes)
       check()
       // Missing masks are cached too. ZIP lifetime/revision stays owned by the
       // publisher; weak keys never retain its archives or require main-thread IO.

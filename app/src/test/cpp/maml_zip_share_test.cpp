@@ -273,9 +273,24 @@ size_t RunSuite(MamlZipLayout layout) {
         Drop(hit);
     }
     assert(full_identity_calls == 2 && ReadMamlZipShareStats().hits == 5);
+    // Disable publishes the policy bit before cache draining can take the lock.
+    // Reproduce that interval after the initial enabled check, during fstat.
+    ConfigureMamlZipShare(Release, counted_identity, layout, [](int fd, MamlZipKey* out) {
+        const bool valid = Identity(fd, out);
+        __atomic_store_n(&kh_maml_zip_share_enabled, 0u, __ATOMIC_RELEASE);
+        return valid;
+    });
+    View disabled = Make(20);
+    assert(disabled.arc() != first.arc());
+    assert(Strong(first) == 2 && Strong(disabled) == 1);
+    assert(full_identity_calls == 2 && ReadMamlZipShareStats().bypassed == 1);
+    ClearMamlZipShareCache();
+    assert(Strong(first) == 1);
+    Drop(disabled);
     Drop(first);
+    assert(released == 2);
     ResetMamlZipShareForTest();
-    checks += 2;
+    checks += 7;
     return checks;
 }
 }

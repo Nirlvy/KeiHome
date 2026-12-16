@@ -69,7 +69,7 @@ is not part of these changes.
 
 ## Further observations
 
-Status reporting can open two authenticated capability connections when Monet and
+Before the [Home 1029 IPC update](launcher-1029-p0.md), status reporting could open two authenticated capability connections when Monet and
 Dock are both queried. This is worker/control-path work, about once per visible
 status interval, rather than an animation callback. Combining the probes would
 require explicitly preserving fresh greeting provenance, Dock failure clearing and

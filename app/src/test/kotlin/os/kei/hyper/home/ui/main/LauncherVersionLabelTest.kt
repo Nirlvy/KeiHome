@@ -13,6 +13,10 @@ class LauncherVersionLabelTest {
     assertEquals("Home 311", compactLauncherVersion("RELEASE-8.01.03.311-261102-11302004-R"))
     assertEquals("Home 330", compactLauncherVersion("RELEASE-8.01.03.330-261102-11241730-R"))
     assertEquals("Home 338", compactLauncherVersion("RELEASE-8.01.03.338-261102-11302144-R"))
+    assertEquals("Home 339", compactLauncherVersion("RELEASE-8.01.03.339-261102-12021927-R"))
+    assertEquals("Home 343", compactLauncherVersion("RELEASE-8.01.03.343-261102-12071722-R"))
+    assertEquals("Home 1029", compactLauncherVersion("RELEASE-8.01.03.1029-261123-12081903-R"))
+    assertEquals("Home 1036", compactLauncherVersion("RELEASE-8.01.03.1036-261123-12141725-R"))
   }
 
   @Test fun buildExtractionUsesDigitBoundariesRatherThanTruncatingLongNumbers() {

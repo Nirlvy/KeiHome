@@ -16,6 +16,18 @@ import os.kei.hyper.home.status.RuntimeStatusReport
 import os.kei.hyper.home.status.RuntimeStatusUiState
 
 class DesktopFeatureStatusTest {
+  @Test fun performanceGroupsCountOnlyConfirmedSupportedOptions() {
+    val ready = DesktopFeatureStatus.ACCEPTED
+    val missing = DesktopFeatureStatus.UNAVAILABLE
+    val restart = DesktopFeatureStatus.RESTART_REQUIRED
+    assertEquals(ready, performanceGroupStatus(listOf(ready, missing)))
+    assertEquals(missing, performanceGroupStatus(listOf(missing, missing)))
+    assertEquals(restart, performanceGroupStatus(listOf(ready, restart)))
+    assertEquals(DesktopFeatureStatus.ERROR, performanceGroupStatus(listOf(restart, DesktopFeatureStatus.TIMED_OUT)))
+    assertEquals(DesktopFeatureStatus.CHECKING, performanceGroupStatus(listOf(ready, DesktopFeatureStatus.PENDING)))
+    assertEquals(DesktopFeatureStatus.OUT_OF_SCOPE, performanceGroupStatus(listOf(DesktopFeatureStatus.OUT_OF_SCOPE)))
+  }
+
   private val now = 100_000L
   private val version = 123L
   private val dock = DockGlassUiState(saved = DockGlassChoice(enabled = true))
@@ -55,6 +67,16 @@ class DesktopFeatureStatusTest {
       desktopLabelStatus(labels, runtime, inScope, at, moduleVersion),
       desktopGlassStatus(glass, runtime, inScope, at, moduleVersion),
     ))
+  }
+
+  @Test fun previouslyConfirmedLabelModeDoesNotConfirmNewAppearance() {
+    val saved = LauncherLabelUiState(saved = LauncherLabelMode.NATIVE, options = 9)
+    val ack = report.copy(launcherCapabilities = 65540, launcherLabelMode = 0)
+    fun status(value: Int?) = desktopLabelStatus(saved, runtime.copy(report = ack.copy(launcherAppearance = value)),
+      true, now, version)
+    assertEquals(DesktopFeatureStatus.PENDING, status(null))
+    assertEquals(DesktopFeatureStatus.PENDING, status(1))
+    assertEquals(DesktopFeatureStatus.ACCEPTED, status(9))
   }
 
   @Test fun matchingNativeConfigurationAcceptsAllFeatures() {
@@ -253,6 +275,7 @@ class DesktopFeatureStatusTest {
     for (bit in listOf(LauncherRuntimeCapabilities.DOCK, LauncherRuntimeCapabilities.LABELS,
       LauncherRuntimeCapabilities.GLASS)) {
       val removed = when (bit) {
+        LauncherRuntimeCapabilities.LABELS -> bit or LauncherRuntimeCapabilities.APPEARANCE or LauncherRuntimeCapabilities.INDEPENDENT_TITLES
         LauncherRuntimeCapabilities.GLASS -> bit or LauncherRuntimeCapabilities.GLASS_PAIR
         LauncherRuntimeCapabilities.DOCK ->
           bit or LauncherRuntimeCapabilities.DOCK_LAYOUT or LauncherRuntimeCapabilities.DOCK_HORIZONTAL_PADDING

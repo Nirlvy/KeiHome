@@ -125,6 +125,7 @@ internal fun ExtraIconsScreen(model: HomeViewModel, onBack: () -> Unit) {
   val source by model.browserSource.collectAsStateWithLifecycle()
   val masks by model.iconMasks.state.collectAsStateWithLifecycle()
   val updateNeeded by model.iconPackUpdateNeeded.collectAsStateWithLifecycle()
+  val currentFingerprint by model.currentPackBuildFingerprint.collectAsStateWithLifecycle()
   val framework by model.framework.collectAsStateWithLifecycle()
   val runtime by model.runtime.collectAsStateWithLifecycle()
   val context = LocalContext.current.applicationContext
@@ -151,20 +152,12 @@ internal fun ExtraIconsScreen(model: HomeViewModel, onBack: () -> Unit) {
     masks.custom?.digest,
   ) {
     val resolved = withContext(Dispatchers.IO) {
-      val (configBytes, legacyStyle) = (source?.pack?.source as? IconPackSource.Imported)?.record?.originalFile
-        ?.takeIf { it.isFile }?.let { file ->
-          runCatching {
-            ZipFile(file).use { zip ->
-              val legacy = NativeIconShapeConfig.hasLegacyStyle(
-                zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name },
-              )
-              val bytes = zip.getEntry(NativeIconShapeConfig.PATH)
-                ?.takeIf { it.size in 1..NativeIconShapeConfig.MAX_BYTES.toLong() }
-                ?.let { entry -> zip.getInputStream(entry).use { it.readBytes() } }
-              bytes to legacy
-            }
-          }.getOrNull()
-        } ?: (null to false)
+      val pack = source?.pack
+      val record = (pack?.source as? IconPackSource.Imported)?.record
+      val file = if (pack?.format == IconPackFormat.MIUI_MTZ) record?.iconsFile else record?.originalFile
+      val (configBytes, legacyStyle) = file?.takeIf { it.isFile }?.let {
+        runCatching { ZipFile(it).use(NativeIconShapeConfig::source) }.getOrNull()
+      } ?: NativeIconShapeConfig.Source(null, false)
       IconMaskPolicy.snapshot(context, prefs.iconMaskMode).resolve(configBytes, legacyStyle)
     }
     value = true to resolved
@@ -237,6 +230,14 @@ internal fun ExtraIconsScreen(model: HomeViewModel, onBack: () -> Unit) {
     packs,
     prefs.colorOsComponents,
   )
+  val pendingApply = pendingNativeApplication(
+    state = packs,
+    activeId = runtime.report?.iconTheme?.localId,
+    fallback = prefs.systemIconFallback,
+    expectedBaseSourceId = activePack?.id,
+    expectedFingerprint = currentFingerprint,
+  ) != null
+  val showUpdateNeeded = updateNeeded && !pendingApply
   val isLightOnlyPack = prefs.iconPackAppearance == IconPackAppearance.LIGHT &&
     activePack?.format !in setOf(IconPackFormat.MIUI_MTZ, IconPackFormat.MIUI_ICONS)
   val interactive = packs.nativeImporting == null
@@ -386,7 +387,7 @@ internal fun ExtraIconsScreen(model: HomeViewModel, onBack: () -> Unit) {
                 },
                 modifier = Modifier.testTag("extra-icons.style"),
               )
-              if (installedLoaded || filter.isActive || updateNeeded || isLightOnlyPack) {
+              if (installedLoaded || filter.isActive || showUpdateNeeded || pendingApply || isLightOnlyPack) {
                 Os4InsetDivider(start = 16.dp)
                 Column(
                   Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -418,7 +419,12 @@ internal fun ExtraIconsScreen(model: HomeViewModel, onBack: () -> Unit) {
                         Os4BadgePalette.Purple,
                       )
                     }
-                    if (updateNeeded) {
+                    if (pendingApply) {
+                      MetadataPill(
+                        stringResource(R.string.pack_pending_apply),
+                        MiuixTheme.colorScheme.primary,
+                      )
+                    } else if (showUpdateNeeded) {
                       MetadataPill(
                         stringResource(R.string.pack_update_available_short),
                         Os4BadgePalette.Orange,

@@ -54,6 +54,19 @@ class IconMaskPreviewPipelineDeviceTest {
     }
   }
 
+  @Test fun mixedPackClipsBothLayerPreviewsToTheAuthoredMask() = runBlocking {
+    fixture(NativeIconShapeConfig.generated(circle), layered = true) { pack, entry, _ ->
+      val repository = IconPackPreviewRepository(context)
+      for (policy in listOf(IconMaskPolicy(true), IconMaskPolicy.original())) {
+        val pair = repository.load(pack, entry, maskPolicy = policy)
+        for (image in listOf(requireNotNull(pair.light), requireNotNull(pair.dark))) {
+          assertEquals(0, Color.alpha(image.getPixel(0, 0)))
+          assertEquals(255, Color.alpha(image.getPixel(image.width / 2, image.height / 2)))
+        }
+      }
+    }
+  }
+
   @Test fun rendererClipsOnceAndRawExportInputRetainsItsCorners() = runBlocking {
     fixture(null) { pack, entry, _ ->
       val policy = IconMaskPolicy(true, custom(circle))
@@ -153,24 +166,32 @@ class IconMaskPreviewPipelineDeviceTest {
     } finally { bitmap.recycle() }
   }
 
-  private suspend fun fixture(config: ByteArray?, palette: Boolean = false,
+  private suspend fun fixture(config: ByteArray?, palette: Boolean = false, layered: Boolean = false,
     block: suspend (IconPackDescriptor, IconPackEntry, IconBrowserSource) -> Unit) {
     val file = File.createTempFile("mask-preview-pipeline-", ".zip", context.cacheDir)
     try {
+      val base = "res/drawable-xxhdpi/com.example.app/"
       ZipOutputStream(file.outputStream()).use { zip ->
         fun write(path: String, bytes: ByteArray) {
           zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
         }
         val image = png()
         config?.let { write(NativeIconShapeConfig.PATH, it) }
-        write("probe.png", image)
+        if (layered) {
+          write("icon_mask.png", image)
+          write(base + "0.png", image)
+          write(base + "1.png", image)
+        } else write("probe.png", image)
         if (palette) {
           write("fancy_icons/probe/day.png", image)
           write("fancy_icons/probe/mask.png", image)
           write("fancy_icons/probe/bg.png", image)
         }
       }
-      val image = artwork("probe.png")
+      val image = if (layered) artwork(base + "0.png").copy(
+        layers = listOf(artwork(base + "0.png").variants, artwork(base + "1.png").variants),
+        nativeLayers = true,
+      ) else artwork("probe.png")
       val entry = IconPackEntry("probe", nativeName = "probe", light = image, dark = image)
       val record = StoredIconPack("probe", "Probe", 0, IconPackFormat.MIUI_ICONS,
         file, file, file.length(), null)

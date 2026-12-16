@@ -114,7 +114,7 @@ prefixes may use the index; all other patterns retain the complete scan.
 Visitors receive a first instruction already read within a proved executable
 extent, avoiding another range search for each rejected word.
 
-The index has a 256 KiB allocation cap per invocation. Allocation failure,
+The original 256 KiB index cap was raised to 320 KiB for [Home 1029](launcher-1029-p0.md). Allocation failure,
 saturation and unsupported prefixes use the original complete scan. It is
 destroyed when the resolver returns; no index survives code patching. Nested
 Dock/label resolution may temporarily hold two indexes (512 KiB total).

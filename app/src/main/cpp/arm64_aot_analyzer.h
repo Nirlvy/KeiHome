@@ -35,6 +35,14 @@ inline uint64_t ReadBytes(const IconHighlightImage& im, size_t at, size_t bytes)
     return value;
 }
 
+// Caller must have already proved Contains(im, pc, 4, true) or bounded pc
+// strictly inside a validated executable range [r.begin, r.end - 4].
+inline uint32_t ReadWordUnchecked(const IconHighlightImage& im, size_t pc) {
+    uint32_t word = 0;
+    memcpy(&word, im.base + pc, 4);
+    return word;
+}
+
 inline uint32_t ReadWord(const IconHighlightImage& im, size_t pc) {
     uint32_t word = 0;
     if (Contains(im, pc, 4, true)) memcpy(&word, im.base + pc, 4);
@@ -66,7 +74,9 @@ inline size_t DecodeRelative(const IconHighlightImage& im, size_t pc,
 inline size_t DecodeBranch26(const IconHighlightImage& im, size_t pc, bool link = true) {
     const uint32_t w = ReadWord(im, pc);
     if ((w & 0xfc000000u) != (link ? 0x94000000u : 0x14000000u)) return 0;
-    return DecodeRelative(im, pc, 26, 0);
+    const int64_t dest = static_cast<int64_t>(pc) + DecodeBranchDelta(w & 0x3ffffffu, 26);
+    return dest > 0 && Contains(im, static_cast<size_t>(dest), 4, true)
+        ? static_cast<size_t>(dest) : 0;
 }
 
 inline bool DecodeAnyBranchTarget(uint32_t word, size_t pc, int64_t* target) {
@@ -98,7 +108,7 @@ inline bool MatchWords(const IconHighlightImage& im, size_t pc,
                        const Word* words, size_t count) {
     if (!Contains(im, pc, count * 4, true)) return false;
     for (size_t i = 0; i < count; ++i) {
-        if ((ReadWord(im, pc + i * 4) & words[i].mask) != words[i].word) return false;
+        if ((ReadWordUnchecked(im, pc + i * 4) & words[i].mask) != words[i].word) return false;
     }
     return true;
 }

@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
     const IconHighlightImage image{bytes.data(), bytes.size(), ranges.data(), ranges.size()};
     DockGlassProfile p{}; const char* why=nullptr;
     if (!ResolveDockGlass(image,&p,&why)) {fprintf(stderr,"Rejected: %s\n",why);return 1;}
+    printf("glass_child=%d\n", int(p.theme_precedes_glass));
     printf("phone=%zx bg=%zx gate=%zx outer=%zx mode=%zx tags=%x,%x,%x,%x stack=%x box=%x pos=%x device=%x corner=%x clip_none=%x native_clip=%x parent_clip_store=%zx\n",p.phone,p.background_call,p.gate,p.outer_call,p.mode,p.material_tags[0],p.material_tags[1],p.material_tags[2],p.material_tags[3],p.stack_tag,p.sized_box_tag,p.positioned_tag,p.device_slot,p.corner_field,p.clip_pp,p.native_clip_pp,p.parent_clip_store);
     printf("curve_getter=%zx adaptive=%zx radius=%x border=%x super=%x rect=%x behavior_pp=%x ordinary_bits=%llx stacked_min_bits=%llx dispatch=%zx..%zx\n",p.curve_getter,p.recents_adaptive_clip,p.recents_radius_tag,p.recents_border_radius_tag,p.recents_superellipse_tag,p.recents_rrect_tag,p.recents_clip_pp,(unsigned long long)p.recents_default_radius_bits,(unsigned long long)p.recents_stacked_min_radius_bits,p.recents_dispatch_start,p.recents_dispatch_end);
     printf("glass=%zx scope=%zx/%08x child_scope=%zx/%08x clip_alloc=%zx/%08x roots=%d,%d key_tag=%08x key_alloc=%zx key_caller=%zx key_equals=%zx scope_map=%zx/%02x child_map=%zx/%02x\n",p.glass_build,p.glass_scope_store,p.glass_scope_expected,p.glass_child_scope_store,p.glass_child_scope_expected,p.glass_clip_alloc_call,p.glass_clip_alloc_expected,p.glass_scope_root_slot,p.glass_child_root_slot,p.value_key_tag,p.value_key_alloc,p.value_key_caller,p.value_key_equals,p.glass_scope_stackmap,bytes[p.glass_scope_stackmap],p.glass_child_stackmap,bytes[p.glass_child_stackmap]);
@@ -94,8 +95,8 @@ int main(int argc, char** argv) {
         // Reach the actual uniqueness proof; full Phone contracts reject
         // arbitrary changed instructions before this stage.
         const size_t duplicate_at=p.phone+0x20;
-        uint8_t saved[20];memcpy(saved,bytes.data()+duplicate_at,20);
-        memcpy(bytes.data()+duplicate_at,bytes.data()+root_save-12,20);
+        uint8_t saved[36];memcpy(saved,bytes.data()+duplicate_at,sizeof(saved));
+        memcpy(bytes.data()+duplicate_at,bytes.data()+root_save-12,sizeof(saved));
         const uint32_t call=u32(root_save-12),original=u32(root_save);
         const int64_t immediate=call&0x3ffffffu;
         const int64_t target=int64_t(root_save-12)+
@@ -113,7 +114,7 @@ int main(int argc, char** argv) {
         if(!proof(phone_bytes,root_save,nullptr)||
            !proof(root_save-p.phone,0,"missing native root list save")||
            !proof(0,0,"invalid native root list bounds"))return 1;
-        memcpy(bytes.data()+duplicate_at,saved,20);
+        memcpy(bytes.data()+duplicate_at,saved,sizeof(saved));
         printf("Dock bounded unique-root checks=%u\n",checks);return 0;
     }
     if(argc==3) {
@@ -320,7 +321,7 @@ int main(int argc, char** argv) {
        !rejects(p.recents_stacked_radius+0x44,0xd503201fu))return 1;
     // Coherent changes to the native ordinary and threshold constants are
     // admitted and exported. This rules out production constant allowlists.
-    const size_t ordinary_sites[]={p.recents_stacked_radius+0x24,p.recents_task_radius+0x9c,p.recents_radius_caller+0xd4};
+    const size_t ordinary_sites[]={p.recents_stacked_radius+0x24,p.recents_task_radius+((u32(p.recents_task_radius+0xac)>>26)==37?0x9c:0xac),p.recents_radius_caller+0xd4};
     uint32_t ordinary_words[3]={};
     for(size_t i=0;i<3;++i){ordinary_words[i]=u32(ordinary_sites[i]);write32(ordinary_sites[i],ordinary_words[i]^0x2000u);}
     DockGlassProfile changed{};const char* changed_reason=nullptr;++checks;
@@ -384,7 +385,7 @@ int main(int argc, char** argv) {
     if(!spare_ph)return 1;
     if(!p.mode_stackmap||!rejects(p.mode_stackmap,u32(p.mode_stackmap)^1u))return 1;
     for(const auto& role:std::vector<std::pair<size_t,size_t>>{
-            {p.phone,0x4c0},{p.stack_paint,0x248},{p.push_clip_rect,0x22c},
+            {p.phone,0x4c0},{p.stack_paint,0x250},{p.push_clip_rect,0x22c},
             {p.stack_create,0x94},{p.stack_constructor,0x124},
             {p.glass_build,0x1e4+(glass_none-p.glass_build-0x190)},
             {p.value_key_caller,0xac},{p.value_key_equals,0x108}}) {

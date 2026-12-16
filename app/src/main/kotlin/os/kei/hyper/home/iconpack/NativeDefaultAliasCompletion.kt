@@ -14,7 +14,15 @@ internal object NativeDefaultAliasCompletion {
     val launcher: Boolean,
   )
 
-  data class Alias(val target: IconPackComponent, val name: String, val paths: Map<String, String>)
+  data class Alias(val target: IconPackComponent, val name: String, val paths: Map<String, String>) {
+    // Only rewrite manifests whose sibling JSON actually moved with the owner.
+    fun movesLottie(manifest: String): Boolean {
+      if (!manifest.endsWith("/fancy/manifest.xml") ||
+        !manifest.removePrefix("nightmode/").startsWith("layer_animating_icons/")) return false
+      val sibling = manifest.substringBeforeLast('/') + "/$name.json"
+      return paths[sibling]?.substringAfterLast('/') == "${target.packageName}.json"
+    }
+  }
 
   fun plan(
     paths: Set<String>, targets: List<IconPackComponent>, preservedPackages: Set<String>,

@@ -47,6 +47,8 @@ import os.kei.hyper.home.iconpack.perfect.PerfectGitProxyMode
 import os.kei.hyper.home.ui.components.Os4AnimatedVisibility
 import os.kei.hyper.home.ui.components.Os4BadgePalette
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
+import os.kei.hyper.home.ui.components.Os4DialogAction
+import os.kei.hyper.home.ui.components.Os4DialogActions
 import os.kei.hyper.home.ui.components.Os4DialogButton
 import os.kei.hyper.home.ui.components.Os4DropdownPreference
 import os.kei.hyper.home.ui.components.Os4IconBadge
@@ -56,9 +58,7 @@ import os.kei.hyper.home.ui.components.os4ContentSize
 import os.kei.hyper.home.ui.components.rememberOs4PressSource
 import os.kei.hyper.home.ui.main.MetadataPill
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -188,7 +188,7 @@ internal fun PerfectConnectionSettings(enabled: Boolean = true, onSaved: () -> U
               imeAction = ImeAction.Next,
             ),
           )
-          TextButton(
+          Os4DialogButton(
             text = stringResource(R.string.perfect_connection_fill_example),
             onClick = {
               acceleration.setTextAndPlaceCursorAtEnd("https://gh-proxy.org/")
@@ -196,12 +196,7 @@ internal fun PerfectConnectionSettings(enabled: Boolean = true, onSaved: () -> U
               saveFailed = false
             },
             enabled = canEdit,
-            minHeight = 36.dp,
-            cornerRadius = 18.dp,
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            colors = ButtonDefaults.textButtonColors(),
-            textStyle = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-            modifier = Modifier.testTag("perfect.connection.fill_example"),
+            modifier = Modifier.fillMaxWidth().testTag("perfect.connection.fill_example"),
           )
         }
       }
@@ -279,14 +274,14 @@ internal fun PerfectConnectionSettings(enabled: Boolean = true, onSaved: () -> U
         )
       }
 
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Os4DialogButton(
+      Os4DialogActions(listOf(
+        Os4DialogAction(
           text = stringResource(R.string.perfect_connection_cancel),
           onClick = { if (!saving) show = false },
           enabled = !saving,
-          modifier = Modifier.weight(1f).testTag("perfect.connection.cancel"),
-        )
-        Os4DialogButton(
+          tag = "perfect.connection.cancel",
+        ),
+        Os4DialogAction(
           text = stringResource(if (saving) R.string.perfect_connection_saving else R.string.perfect_connection_save),
           onClick = {
             if (canEdit) {
@@ -325,9 +320,9 @@ internal fun PerfectConnectionSettings(enabled: Boolean = true, onSaved: () -> U
           },
           role = GlassDialogButtonRole.Primary,
           enabled = canEdit,
-          modifier = Modifier.weight(1f).testTag("perfect.connection.save"),
-        )
-      }
+          tag = "perfect.connection.save",
+        ),
+      ))
     }
   }
 }

@@ -83,6 +83,41 @@ internal class ThemeAppearanceVariants(private val context: Context) {
     ) = size > 8
   }
 
+  /** Returns the localId of the record currently applied at [ACTIVE], if any. */
+  fun activeRecordLocalId(): String? = synchronized(lock) {
+    activeRecord(records())?.localId
+  }
+
+  /**
+   * Removes fixed-appearance records for superseded or deleted local icon packs while strictly
+   * preserving the currently active record and any [protectedLocalIds].
+   */
+  fun pruneLocalIds(
+    deletedLocalIds: Set<String>,
+    existingLocalIds: Set<String>,
+    protectedLocalIds: Set<String>,
+  ): Int = synchronized(lock) {
+    sweepTemporaries()
+    val previous = records()
+    if (previous.isEmpty()) return 0
+    val applied = activeRecord(previous)
+    val kept = previous.filter { record ->
+      val isProtected = record == applied || record.localId in protectedLocalIds
+      if (isProtected) return@filter true
+      if (record.localId in deletedLocalIds) return@filter false
+      if (existingLocalIds.isNotEmpty() && record.localId !in existingLocalIds && !File(record.primaryContent).isFile) {
+        return@filter false
+      }
+      true
+    }
+    val removed = previous.size - kept.size
+    if (removed > 0) {
+      persist(kept)
+      removeUnreferencedCopies(kept)
+    }
+    removed
+  }
+
   /** Fixed copies that inherit a primary grant's approval. Empty when unavailable. */
   fun siblings(primary: ConvertedIconArchive.Digests): Set<ConvertedIconArchive.Digests> = try {
     synchronized(lock) { records() }.filter { it.primary == primary }.flatMapTo(HashSet()) { listOf(it.light, it.dark) }
@@ -279,10 +314,16 @@ internal class ThemeAppearanceVariants(private val context: Context) {
       val source = sourceFor(record, role)
       if (!source.isFile) return clearStaging("missing ${role.label}")
       expectedKey = replaceActive(source, expected, active, before) ?: return clearStaging("theme-changed")
-      // Themes has just applied the primary and Home reloaded it, unless this store itself
-      // restored the primary for the live palette (that file keeps its identity until now).
-      if (current == record.primary && before != paletteKey()) "applied ${role.label} $FROM_PRIMARY"
-      else "applied ${role.label}"
+      // Any primary <-> static copy swap adds or removes flattened MAML selectors in
+      // /data/system/theme/icons. Home's running engine cannot switch icons between MAML and
+      // static bitmaps in place (primary -> static leaves flattened MamlIconWidgets blank until
+      // Home restarts), whereas light <-> dark swaps preserve identical MAML structure.
+      when {
+        current == record.primary && before != paletteKey() -> "applied ${role.label} $FROM_PRIMARY"
+        current == record.primary || role == NativeAppearanceVariants.Role.PRIMARY ->
+          "applied ${role.label} $STRUCTURAL_CHANGE"
+        else -> "applied ${role.label}"
+      }
     }
     val activeKey = statKey(active) ?: return clearStaging("unmanaged")
     if (activeKey != expectedKey) return clearStaging("theme-changed")
@@ -674,6 +715,8 @@ internal class ThemeAppearanceVariants(private val context: Context) {
     const val STAGING_DIR = "/data/system/theme_magic"
     /** Sync status marker: the copy replaced the original that Themes had just applied. */
     const val FROM_PRIMARY = "after apply"
+    /** Sync status marker: the swap added or removed flattened MAML selectors (primary <-> static). */
+    const val STRUCTURAL_CHANGE = "structural"
     const val STAGED_PREFIX = ".keihome-appearance-"
     const val IMPORT_STAGE_ROOT = "$STAGING_DIR/.keihome-import"
     private const val THEME_CONTEXT = "u:object_r:theme_data_file:s0"

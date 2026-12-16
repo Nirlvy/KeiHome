@@ -47,6 +47,7 @@ uint32_t kh_theme_materials_installed = 0u;
 uint32_t kh_theme_materials_enabled = 0u;
 uint32_t kh_launcher_labels_installed = 0u;
 uint32_t kh_launcher_label_mode = 0u;
+uint32_t kh_appearance_installed = 0u, kh_appearance_options = 0u;
 uint64_t kh_launcher_label_revision = 0u;
 uint64_t kh_launcher_label_notified = 0u;
 uint32_t kh_dock_glass_installed = 0u;
@@ -67,7 +68,15 @@ uint32_t kh_maml_zip_share_enabled = 0u;
 uint32_t kh_maml_zip_release_installed = 0u;
 uint32_t kh_maml_zip_release_enabled = 0u;
 uint32_t kh_bg_thread_priority_installed = 0u;
+uint32_t kh_folder_blur_installed = 0u;
+uint32_t kh_drawer_blur_installed = 0u;
+uint32_t kh_drawer_idle_installed = 0u;
+uint32_t kh_carousel_idle_installed = 0u;
 uint32_t kh_bg_thread_priority_enabled = 0u;
+uint32_t kh_folder_blur_enabled = 0u;
+uint32_t kh_drawer_blur_enabled = 0u;
+uint32_t kh_drawer_idle_enabled = 0u;
+uint32_t kh_carousel_idle_enabled = 0u;
 uint32_t kh_recents_white_backing_installed = 0u;
 }
 
@@ -115,6 +124,10 @@ struct PolicyState {
     uint64_t maml_zip_share_expires_at;
     uint64_t maml_zip_release_expires_at;
     uint64_t bg_thread_priority_expires_at;
+    uint64_t folder_blur_expires_at;
+    uint64_t drawer_blur_expires_at;
+    uint64_t drawer_idle_expires_at;
+    uint64_t carousel_idle_expires_at;
 };
 
 struct RequestHeader {
@@ -162,13 +175,28 @@ uint32_t InstalledCapabilities() {
     const uint32_t bg_thread_priority =
         __atomic_load_n(&kh_bg_thread_priority_installed, __ATOMIC_ACQUIRE) == 1u
             ? kNativeBgThreadPriorityCapability : 0u;
+    const uint32_t folder_blur =
+        __atomic_load_n(&kh_folder_blur_installed, __ATOMIC_ACQUIRE) == 1u
+            ? kNativeFolderBlurCapability : 0u;
+    const uint32_t drawer_blur =
+        __atomic_load_n(&kh_drawer_blur_installed, __ATOMIC_ACQUIRE) == 1u
+            ? kNativeDrawerBlurCapability : 0u;
+    const uint32_t drawer_idle =
+        __atomic_load_n(&kh_drawer_idle_installed, __ATOMIC_ACQUIRE) == 1u
+            ? kNativeDrawerIdleCapability : 0u;
+    const uint32_t carousel_idle =
+        __atomic_load_n(&kh_carousel_idle_installed, __ATOMIC_ACQUIRE) == 1u
+            ? kNativeCarouselIdleCapability : 0u;
     const uint32_t recents_white_backing =
         __atomic_load_n(&kh_recents_white_backing_installed, __ATOMIC_ACQUIRE) == 1u
             ? kNativeRecentsWhiteBackingCapability : 0u;
     const uint32_t label_badge_dimming = __atomic_load_n(&kh_label_badge_dimming_installed, __ATOMIC_ACQUIRE)
             ? kNativeLabelBadgeDimmingCapability : 0u;
-    return label_badge_dimming | monet | materials | labels | dock | glass | wallpaper_reconnect |
-            icon_dimming | maml_zip_share | maml_zip_release | bg_thread_priority |
+    const uint32_t groups = labels ? __atomic_load_n(&kh_appearance_installed, __ATOMIC_ACQUIRE) : 0u;
+    const uint32_t appearance = groups == 2u ? kAppearanceCapability | kIndependentTitlesCapability :
+            groups == 1u ? kAppearanceCapability : 0u;
+    return appearance | label_badge_dimming | monet | materials | labels | dock | glass | wallpaper_reconnect |
+            icon_dimming | maml_zip_share | maml_zip_release | bg_thread_priority | folder_blur | drawer_blur | drawer_idle | carousel_idle |
             recents_white_backing;
 }
 
@@ -224,7 +252,10 @@ bool ValidateThemeMaterials(const RequestHeader& h) {
     return h.foreground <= 1u && h.background == 0u && h.count == 0u;
 }
 bool ValidateLauncherLabels(const RequestHeader& h) {
-    return h.foreground <= 2u && h.background == 0u && h.count == 0u;
+    if (h.foreground > 2u || h.count || h.background > 255u ||
+            (h.background & 3u) == 3u || (h.background & 48u) == 48u) return false;
+    if (!h.background) return true;
+    return InstalledCapabilities() & (h.background > 15u ? kIndependentTitlesCapability : kAppearanceCapability);
 }
 bool ValidateDockGlass(const RequestHeader& h) {
     return h.foreground <= 1u && h.background <= kNativeDockGlassMaxCornerQ8 &&
@@ -359,8 +390,9 @@ void PublishPolicy(PolicyState* state, PolicyAllocation* next) {
     ReclaimDrainedPolicies(state);
 }
 
-void SetLauncherLabelMode(uint32_t mode) {
-    if (__atomic_exchange_n(&kh_launcher_label_mode, mode, __ATOMIC_ACQ_REL) != mode)
+void SetLauncherLabelMode(uint32_t mode, uint32_t options = 0) {
+    const auto previous = __atomic_exchange_n(&kh_appearance_options, options, __ATOMIC_ACQ_REL);
+    if (__atomic_exchange_n(&kh_launcher_label_mode, mode, __ATOMIC_ACQ_REL) != mode || previous != options)
         __atomic_fetch_add(&kh_launcher_label_revision, uint64_t{1}, __ATOMIC_ACQ_REL);
 }
 
@@ -436,6 +468,20 @@ void DisableMamlZipRelease() {
     __atomic_store_n(&kh_maml_zip_release_enabled, uint32_t{0}, __ATOMIC_RELEASE);
 }
 
+void DisableFolderBlur() {
+    __atomic_store_n(&kh_folder_blur_enabled, uint32_t{0}, __ATOMIC_RELEASE);
+}
+
+void DisableDrawerBlur() {
+    __atomic_store_n(&kh_drawer_blur_enabled, uint32_t{0}, __ATOMIC_RELEASE);
+}
+void DisableDrawerIdle() {
+    __atomic_store_n(&kh_drawer_idle_enabled, uint32_t{0}, __ATOMIC_RELEASE);
+}
+void DisableCarouselIdle() {
+    __atomic_store_n(&kh_carousel_idle_enabled, uint32_t{0}, __ATOMIC_RELEASE);
+}
+
 void DisableBgThreadPriority() {
 #if defined(__ANDROID__)
     SetBgThreadPriorityEnabled(false);
@@ -459,6 +505,10 @@ constexpr PolicyFeatureSlot kPolicyFeatureSlots[] = {
     {&PolicyState::maml_zip_share_expires_at, &kh_maml_zip_share_installed, DisableMamlZipShare},
     {&PolicyState::maml_zip_release_expires_at, &kh_maml_zip_release_installed, DisableMamlZipRelease},
     {&PolicyState::bg_thread_priority_expires_at, &kh_bg_thread_priority_installed, DisableBgThreadPriority},
+    {&PolicyState::folder_blur_expires_at, &kh_folder_blur_installed, DisableFolderBlur},
+    {&PolicyState::drawer_blur_expires_at, &kh_drawer_blur_installed, DisableDrawerBlur},
+    {&PolicyState::drawer_idle_expires_at, &kh_drawer_idle_installed, DisableDrawerIdle},
+    {&PolicyState::carousel_idle_expires_at, &kh_carousel_idle_installed, DisableCarouselIdle},
 };
 
 void MaintainPolicy(PolicyState* state, uint64_t now) {
@@ -524,9 +574,9 @@ bool CommitThemeMaterialsCommand(PolicyState* state, const RequestHeader& header
 }
 
 bool CommitLauncherLabelsCommand(PolicyState* state, const RequestHeader& header, uint64_t now) {
-    state->labels_expires_at = header.foreground
+    state->labels_expires_at = (header.foreground || header.background)
             ? now + uint64_t{kNativeMonetExpiryMs} * kNanosecondsPerMs : 0u;
-    SetLauncherLabelMode(header.foreground);
+    SetLauncherLabelMode(header.foreground, header.background);
     return true;
 }
 
@@ -576,6 +626,32 @@ bool CommitMamlZipReleaseCommand(PolicyState* state, const RequestHeader& header
     return true;
 }
 
+bool CommitFolderBlurCommand(PolicyState* state, const RequestHeader& header, uint64_t now) {
+    state->folder_blur_expires_at = header.foreground
+            ? now + uint64_t{kNativeMonetExpiryMs} * kNanosecondsPerMs : 0u;
+    __atomic_store_n(&kh_folder_blur_enabled, header.foreground, __ATOMIC_RELEASE);
+    return true;
+}
+
+bool CommitDrawerBlurCommand(PolicyState* state, const RequestHeader& header, uint64_t now) {
+    state->drawer_blur_expires_at = header.foreground
+            ? now + uint64_t{kNativeMonetExpiryMs} * kNanosecondsPerMs : 0u;
+    __atomic_store_n(&kh_drawer_blur_enabled, header.foreground, __ATOMIC_RELEASE);
+    return true;
+}
+bool CommitDrawerIdleCommand(PolicyState* state, const RequestHeader& header, uint64_t now) {
+    state->drawer_idle_expires_at = header.foreground
+            ? now + uint64_t{kNativeMonetExpiryMs} * kNanosecondsPerMs : 0u;
+    __atomic_store_n(&kh_drawer_idle_enabled, header.foreground, __ATOMIC_RELEASE);
+    return true;
+}
+bool CommitCarouselIdleCommand(PolicyState* state, const RequestHeader& header, uint64_t now) {
+    state->carousel_idle_expires_at = header.foreground
+            ? now + uint64_t{kNativeMonetExpiryMs} * kNanosecondsPerMs : 0u;
+    __atomic_store_n(&kh_carousel_idle_enabled, header.foreground, __ATOMIC_RELEASE);
+    return true;
+}
+
 bool CommitBgThreadPriorityCommand(PolicyState* state, const RequestHeader& header, uint64_t now) {
     const bool enabled = header.foreground == 1u;
     state->bg_thread_priority_expires_at = enabled
@@ -589,7 +665,16 @@ bool CommitBgThreadPriorityCommand(PolicyState* state, const RequestHeader& head
     return true;
 }
 
+// A status probe on an authenticated persistent lease. This does not publish
+// policy, allocate decode scratch, or renew any deadline.
+constexpr uint32_t kConfirmCapabilities = 0x50494e47u;
+bool ValidateConfirmation(const RequestHeader& h) {
+    return h.background == 0u && h.count == 0u &&
+           (h.foreground & kNativePersistentChannelCapability) != 0u;
+}
+
 constexpr CommandSpec kCommandSpecs[] = {
+    {kConfirmCapabilities, kNativePersistentChannelCapability, ValidateConfirmation, nullptr},
     {0u, kNativeMonetCapability, ValidateMonetDisable, nullptr},
     {1u, kNativeMonetCapability, ValidateMonetPublish, nullptr},
     {kNativeThemeMaterialsCommand, kNativeThemeMaterialsCapability, ValidateThemeMaterials,
@@ -610,6 +695,15 @@ constexpr CommandSpec kCommandSpecs[] = {
      CommitMamlZipReleaseCommand},
     {kNativeBgThreadPriorityCommand, kNativeBgThreadPriorityCapability, ValidateThemeMaterials,
      CommitBgThreadPriorityCommand},
+    {kNativeFolderBlurCommand, kNativeFolderBlurCapability, ValidateThemeMaterials,
+     CommitFolderBlurCommand},
+    {kNativeDrawerBlurCommand, kNativeDrawerBlurCapability, ValidateThemeMaterials,
+     CommitDrawerBlurCommand},
+    {kNativeDrawerIdleCommand, kNativeDrawerIdleCapability, ValidateThemeMaterials,
+     CommitDrawerIdleCommand},
+    {kNativeCarouselIdleCommand, kNativeCarouselIdleCapability, ValidateThemeMaterials,
+     CommitCarouselIdleCommand},
+
 };
 
 const CommandSpec* FindCommandSpec(uint32_t opcode) {
@@ -627,6 +721,22 @@ bool DispatchRequest(PolicyState* state, Reader read_exactly, Clock now_before_d
     if (!ReadRequestHeader(read_exactly, &header)) return false;
     const CommandSpec* spec = FindCommandSpec(header.flags);
     if (spec == nullptr) return false;
+    if (header.flags == kConfirmCapabilities) {
+        const uint64_t now = now_before_deadline();
+        if (!now) return false;
+        MaintainPolicy(state, now);
+        if (header.foreground != GreetingCapabilities()) return false;
+#if defined(__ANDROID__)
+        // Single channel worker. Record the first reuse only, never a line per probe.
+        static bool confirmed = false;
+        if (!confirmed) {
+            __android_log_print(ANDROID_LOG_INFO, "KeiHomeMonet",
+                    "persistent capability confirmation accepted");
+            confirmed = true;
+        }
+#endif
+        return true;
+    }
     if (spec->commit != nullptr) {
         const uint64_t now = now_before_deadline();
         if (now == 0u) return false;

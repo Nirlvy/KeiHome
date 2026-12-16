@@ -18,6 +18,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -48,6 +49,7 @@ import os.kei.hyper.home.iconpack.IconPackRepository
 import os.kei.hyper.home.iconpack.NativeIconAdaptations
 import os.kei.hyper.home.iconpack.apple.AppleIconRepository
 import os.kei.hyper.home.iconpack.perfect.PerfectIconRepository
+import os.kei.hyper.home.status.FrameworkBinderRefresher
 import os.kei.hyper.home.status.FrameworkConnection
 import os.kei.hyper.home.status.FrameworkSnapshot
 import os.kei.hyper.home.status.LibxposedStaticScopeClient
@@ -166,12 +168,19 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     field = MutableStateFlow(false)
   val deviceEnvironment: StateFlow<AboutDeviceDetails?>
     field = MutableStateFlow(null)
+  val deviceEnvironmentRefreshing: StateFlow<Boolean>
+    field = MutableStateFlow(false)
   private var deviceEnvironmentRead: Job? = null
 
-  private fun refreshDeviceEnvironment() {
+  internal fun refreshDeviceEnvironment() {
     deviceEnvironmentRead?.cancel()
     deviceEnvironmentRead = viewModelScope.launch {
-      deviceEnvironment.value = withContext(Dispatchers.IO) { loadAboutDeviceDetails(getApplication()) }
+      deviceEnvironmentRefreshing.value = true
+      try {
+        deviceEnvironment.value = withContext(Dispatchers.IO) { loadAboutDeviceDetails(getApplication()) }
+      } finally {
+        deviceEnvironmentRefreshing.value = false
+      }
     }
   }
 
@@ -314,6 +323,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     },
     disableMonetForNonMonetColorOs = monetController::disableForNonMonetColorOs,
     onRefreshAppliedIconTheme = ::refreshAppliedIconTheme,
+    onEditPrepared = ::observeEditedIcon,
   )
 
   val iconPacks: StateFlow<IconPacksUiState> get() = packImportCoordinator.iconPacks
@@ -403,7 +413,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     runtimeThemeKey = runtime.map { it.report?.iconTheme?.let { t -> t.localId to t.title } },
     staticAppearanceMode = runtime.map {
       it.report?.iconTheme?.staticAppearanceMode
-        ?: os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.NONE
+        ?: os.kei.hyper.home.status.SystemIconThemeReport.StaticAppearanceMode.UNKNOWN
     },
     resolveActivePack = { packImportCoordinator.currentFallbackSource() },
     backend = AndroidCompletionProbeBackend(
@@ -413,8 +423,23 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
       nativeIconAdaptations = nativeIconAdaptations,
       launcherIconTargets = ::launcherIconTargets,
     ),
+    onAssessmentChanged = { assessment ->
+      val summary = assessment.diagnosticSummary()
+      android.util.Log.i("KeiHomePackUpdate", "Active icon pack assessment: $summary")
+      if (assessment.updateNeeded) {
+        viewModelScope.launch(Dispatchers.IO) {
+          os.kei.hyper.home.status.AppLogStore.record(
+            application,
+            os.kei.hyper.home.status.AppLogStore.Level.INFO,
+            "Icon pack update needed: $summary",
+          )
+        }
+      }
+    },
   )
 
+  val iconPackUpdateAssessment: StateFlow<IconPackUpdateAssessment>
+    get() = completionProbeCoordinator.iconPackUpdateAssessment
   val iconPackUpdateNeeded: StateFlow<Boolean> get() = completionProbeCoordinator.iconPackUpdateNeeded
   val activeInstalledPackUpdated: StateFlow<Boolean> get() = completionProbeCoordinator.activeInstalledPackUpdated
   val currentPackBuildFingerprint: StateFlow<String?> get() = completionProbeCoordinator.currentPackBuildFingerprint
@@ -497,8 +522,11 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
           lastService = service
           browserBindingRevision++
           clearBrowserSource()
+          frameworkRead?.deferred?.cancel()
           frameworkRead = null
+          runtimeProbe?.deferred?.cancel()
           runtimeProbe = null
+          homeScreenProbe?.deferred?.cancel()
           homeScreenProbe = null
         }
         scopeClient = service?.let { LibxposedStaticScopeClient(application, it) }
@@ -544,9 +572,12 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
       appsCoordinator.setLocaleAndScanIfVisible(localeTags, scanNow = page in 0..1)
       if (page in 2..3 && packImportCoordinator.iconPacksDirty) launch { packImportCoordinator.readIconPacks() }
       if (page == 4) launch {
-        readFramework()
-        desktopCoordinator.readSplashAppearance()
-        while (true) { desktopCoordinator.readThemeEffects(); delay(30_000L) }
+        FrameworkConnection.service.collectLatest { svc ->
+          if (svc == null) return@collectLatest
+          readFramework()
+          desktopCoordinator.readSplashAppearance()
+          while (true) { desktopCoordinator.readThemeEffects(); delay(30_000L) }
+        }
       }
       if (page == 5) launch { observeDesktopStatus(DesktopSection.OVERVIEW) }
       if (page in 0..3) launch {
@@ -588,16 +619,22 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
   /** Receipts omit the icon inventory; only the visible category's settings are polled. */
   suspend fun observeDesktopStatus(section: DesktopSection? = null, darkPage: DarkModePage? = null): Unit = coroutineScope {
     launch {
-      while (true) {
-        readFramework()
-        if (section != DesktopSection.OVERVIEW) desktopCoordinator.readDesktopSettings(section, darkPage)
-        delay(30_000L)
+      FrameworkConnection.service.collectLatest { svc ->
+        if (svc == null) return@collectLatest
+        while (true) {
+          readFramework()
+          if (section != DesktopSection.OVERVIEW) desktopCoordinator.readDesktopSettings(section, darkPage)
+          delay(30_000L)
+        }
       }
     }
     if (section.needsLauncherReport(darkPage)) {
-      while (true) {
-        refreshHomeScreenStatus()
-        delay(30_000L)
+      FrameworkConnection.service.collectLatest { svc ->
+        if (svc == null) return@collectLatest
+        while (true) {
+          refreshHomeScreenStatus()
+          delay(30_000L)
+        }
       }
     } else awaitCancellation()
   }
@@ -748,6 +785,34 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
 
   fun updateCurrentSystemFallback() = packImportCoordinator.updateCurrentSystemFallback()
 
+  private var editRefreshJob: Job? = null
+  data class EditReceipt(val serial: Long, val selectionToken: String, val revision: String, val result: Int) {
+    fun resultFor(userSerial: Long, token: String?, currentRevision: String?): Int? =
+      result.takeIf { serial == userSerial && selectionToken == token && revision == currentRevision }
+  }
+  private val _editReceipt = MutableStateFlow<EditReceipt?>(null)
+  val editReceipt = _editReceipt.asStateFlow()
+
+  fun publishEditedIcon(edit: AppliedEditRefresh) {
+    packImportCoordinator.updateCurrentSystemFallback(edit)
+  }
+
+  private fun observeEditedIcon(edit: AppliedEditRefresh?, token: String) {
+    editRefreshJob?.cancel()
+    _editReceipt.value = null
+    if (edit == null) return
+    editRefreshJob = viewModelScope.launch {
+      val result = try {
+        edit.dispatchOnce(getApplication(), token, runtime, browserSource)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        null
+      } ?: return@launch
+      _editReceipt.value = EditReceipt(edit.serial, edit.selection.token, result.first, result.second)
+    }
+  }
+
   fun recheckNativeIconImport() = packImportCoordinator.recheckNativeIconImport()
 
   fun backgroundNativeImport() = packImportCoordinator.backgroundNativeImport()
@@ -812,7 +877,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     // Single-flight coalescing: concurrent cold-start/poll callers join the active Binder read
     // instead of racing on StaticScopeRequests.appliedRead and dropping valid snapshots.
     frameworkRead?.takeIf { it.service === service && it.deferred.isActive }?.let {
-      it.deferred.await()
+      awaitSupersededAware(it.deferred)
       return
     }
     val scopeRead = scopeRequests.beginRead(service) ?: return
@@ -827,6 +892,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
           if (accepted) {
             framework.value = FrameworkUiState(true, result)
             initialActivation.observe(result)
+            FrameworkBinderRefresher.onFrameworkSnapshot(getApplication(), service, result)
           }
         }
       } catch (cancellation: CancellationException) {
@@ -843,7 +909,17 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
       }
     }
     frameworkRead = InFlightFrameworkRead(service, deferred)
-    deferred.await()
+    awaitSupersededAware(deferred)
+  }
+
+  private suspend fun awaitSupersededAware(deferred: Deferred<Unit>) {
+    try {
+      deferred.await()
+    } catch (cancelled: CancellationException) {
+      // Only propagate when the caller itself was cancelled; a binding switch cancels the
+      // superseded shared probe without terminating active page polling loops.
+      currentCoroutineContext().ensureActive()
+    }
   }
 
   private fun cancelBrowserSourceRead() {
@@ -919,7 +995,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     if (existing != null && existing.service === service && existing.bindingRevision == bindingRevision &&
       existing.deferred.isActive
     ) {
-      existing.deferred.await()
+      awaitSupersededAware(existing.deferred)
       return
     }
     status.update {
@@ -936,6 +1012,11 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
         )
         if (FrameworkConnection.service.value === service && browserBindingRevision == bindingRevision) {
           status.value = RuntimeStatusUiState(report = report, timedOut = report == null)
+          if (report != null) {
+            FrameworkBinderRefresher.onRuntimeStatusSuccess(getApplication())
+          } else {
+            FrameworkBinderRefresher.onRuntimeStatusTimeout(getApplication(), service, framework.value.snapshot)
+          }
           if (includeIconTheme) {
             val theme = report?.iconTheme
             if (theme != null && theme.source != SystemIconThemeReport.Source.UNAVAILABLE &&
@@ -966,7 +1047,7 @@ internal class HomeViewModel(application: Application) : AndroidViewModel(applic
     }
     val holder = InFlightRuntimeProbe(service, bindingRevision, probeDeferred)
     if (includeIconTheme) runtimeProbe = holder else homeScreenProbe = holder
-    probeDeferred.await()
+    awaitSupersededAware(probeDeferred)
   }
 
   override fun onCleared() {

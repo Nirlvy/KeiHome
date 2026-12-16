@@ -243,7 +243,6 @@ internal class ActiveIconTheme(
     val entries = zip.entries()
     var descriptorBytes = 0L
     var complete = true
-    var hasLegacyStyle = false
     fun reserveDescriptor(size: Long): Boolean {
       if (size !in 1..MAX_DESCRIPTOR_BYTES || size > maxDescriptorsTotal - descriptorBytes) {
         complete = false
@@ -255,7 +254,6 @@ internal class ActiveIconTheme(
     while (entries.hasMoreElements()) {
       val entry = entries.nextElement()
       if (entry.isDirectory) continue
-      if (!hasLegacyStyle && NativeIconShapeConfig.isLegacyStyleAsset(entry.name)) hasLegacyStyle = true
       if (entry.size <= 0) continue
       val resource = resource(entry.name, allowFlat = false) ?: continue
       if (resource.staticCompanion != null) {
@@ -324,18 +322,12 @@ internal class ActiveIconTheme(
         if (hasNight) night += resource.name
       }
     }
-    val maskKind = when {
-      !complete -> SystemIconThemeReport.MaskKind.UNKNOWN
-      hasLegacyStyle -> SystemIconThemeReport.MaskKind.LEGACY
-      else -> {
-        val configEntry = zip.getEntry(NativeIconShapeConfig.PATH)
-        val configBytes = if (configEntry != null && !configEntry.isDirectory &&
-          configEntry.size in 1..NativeIconShapeConfig.MAX_BYTES.toLong()) {
-          zip.getInputStream(configEntry).use { it.readNBytes(NativeIconShapeConfig.MAX_BYTES + 1) }
-            .takeIf { it.size <= NativeIconShapeConfig.MAX_BYTES }
-        } else null
-        if (NativeIconShapeConfig.fullMask(configBytes) != null) SystemIconThemeReport.MaskKind.FULL_MASK
-        else SystemIconThemeReport.MaskKind.NONE
+    val maskKind = if (!complete) SystemIconThemeReport.MaskKind.UNKNOWN else {
+      val config = NativeIconShapeConfig.source(zip)
+      when {
+        config.legacy -> SystemIconThemeReport.MaskKind.LEGACY
+        NativeIconShapeConfig.fullMask(config.bytes) != null -> SystemIconThemeReport.MaskKind.FULL_MASK
+        else -> SystemIconThemeReport.MaskKind.NONE
       }
     }
     Inventory(result, night, metadata.title, time, metadata.version, complete, maskKind)

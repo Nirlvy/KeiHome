@@ -87,8 +87,8 @@ def main():
                     assert w & 0xffe0001f == 0xf2a00011
                     mask = 0xffe0001f
                 if role == "NativeStyleConfigAllocator" and off == 0x18:
-                    assert w & 0xffc003ff == 0xf100013f
-                    mask = 0xffc003ff
+                    assert w & 0xff8003ff == 0xf100013f
+                    mask = 0xff8003ff
                 if role in ("NativeStyleGrowable", "NativeStyleArray", "NativeStyleClosure",
                             "NativeStyleConfigAllocator") and (
                         w & 0xffe00000 in (0xd2800000, 0xf2a00000)):

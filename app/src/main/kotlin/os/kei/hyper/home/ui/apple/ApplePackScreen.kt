@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -349,8 +353,13 @@ internal fun ApplePackScreen(
   val modifier = Modifier.fillMaxSize().testTag("icon-packs.$section")
   val selectionMode = !main && !search && selecting
   Scaffold(
-    if (search) modifier.imePadding() else modifier,
+    modifier,
     backdrop = backdrop,
+    contentWindowInsets = if (search) {
+      WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
+    } else {
+      WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    },
     bottomBar = {
       Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Os4AnimatedVisibility(selectionMode) {

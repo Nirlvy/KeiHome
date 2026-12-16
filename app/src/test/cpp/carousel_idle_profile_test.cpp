@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "carousel_idle.h"
+#include <cassert>
+#include <fstream>
+#include <string>
+#include <vector>
+
+static CarouselIdleSites resolve(const std::vector<uint8_t>& bytes, bool indexed = true) {
+    IconHighlightRange range{0, bytes.size(), true};
+    IconHighlightImage image{bytes.data(), bytes.size(), &range, 1};
+    return ResolveCarouselIdle(Arm64DartEntryIndex(image, indexed ? Arm64DartEntryIndex::kMaxEntries : 0));
+}
+
+int main(int argc, char** argv) {
+    assert(argc > 1);
+    bool tested = false;
+    for (int i = 1; i < argc; ++i) {
+        std::ifstream f(argv[i], std::ios::binary | std::ios::ate);
+        assert(f && f.tellg() > 0);
+        std::vector<uint8_t> bytes(f.tellg());
+        f.seekg(0);
+        assert(f.read(reinterpret_cast<char*>(bytes.data()), bytes.size()));
+        const auto s = resolve(bytes);
+        const auto path = std::string(argv[i]);
+        const auto fallback = resolve(bytes, false);
+        assert(s.prepare == fallback.prepare && s.eager == fallback.eager &&
+               s.visible == fallback.visible && s.drag == fallback.drag && s.host == fallback.host);
+        const bool is_1029 = path.find("/1029/") != std::string::npos;
+        const bool is_1036 = path.find("/1036/") != std::string::npos;
+        if (!is_1029 && !is_1036) {
+            if (path.find("/7722/") != std::string::npos || path.find("/pad-5490/") != std::string::npos) {
+                assert(!s);
+                continue;
+            }
+            assert(s && s.host == CarouselIdleSites::Host::Single);
+            if (path.find("/0343/") != std::string::npos) {
+                assert(s.prepare == 0x15edd7c && s.eager == 0x15f396c);
+                assert(s.visible == 0x19c8c68 && s.drag == 0xe5a3b8);
+                // The old host reads only +7. A changed load, a mixed top
+                // field, or a different resume descriptor must fail closed.
+                for (size_t site : {size_t(0x10b10c8), size_t(0x10b10d0),
+                                    size_t(0xcd5a10), s.eager+5}) {
+                    bytes[site] ^= 4;
+                    assert(!resolve(bytes));
+                    bytes[site] ^= 4;
+                }
+                bytes[s.visible - 11] ^= 0x80;
+                bytes[s.visible - 10] ^= 1;
+                assert(!resolve(bytes));
+            }
+            continue;
+        }
+        assert(s.host == CarouselIdleSites::Host::CurrentOrFallback);
+        if (is_1036) {
+            assert(s.prepare == 0x1612a50 && s.eager == 0x1618684);
+            assert(s.visible == 0x1a07688 && s.drag == 0xc77120);
+            for (size_t site : {s.prepare, s.eager, s.visible, s.drag}) {
+                bytes[site] ^= 1;
+                assert(!resolve(bytes));
+                bytes[site] ^= 1;
+            }
+            continue;
+        }
+        tested = true;
+        assert(s.prepare == 0x16147e8 && s.eager == 0x161a41c);
+        assert(s.visible == 0x1a09444 && s.drag == 0xc78fe8);
+        for (size_t site : {s.prepare, s.eager, s.visible, s.drag, size_t(0x1614a64),
+                            size_t(0x1619a5c), size_t(0x10d6d4c), size_t(0x1a094d8),
+                            size_t(0xda7ac8)}) {
+            bytes[site] ^= 1;
+            assert(!resolve(bytes));
+            bytes[site] ^= 1;
+        }
+        const auto copy = bytes;
+        bytes.insert(bytes.end(), copy.begin(), copy.end());
+        assert(!resolve(bytes));
+    }
+    assert(tested);
+}

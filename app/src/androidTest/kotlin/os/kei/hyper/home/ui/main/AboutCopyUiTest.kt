@@ -84,16 +84,27 @@ class AboutCopyUiTest {
     assertCopiedPayload()
   }
 
-  @Test fun environmentDeepLinkKeepsCopyFixedAndOperable() {
+  @Test fun environmentEntryNavigatesFromAboutToStandaloneRoute() {
+    val navigated = mutableListOf<String>()
+    showAbout(onNavigate = { navigated += it })
+    rule.onNodeWithTag("about.environment").performSemanticsAction(SemanticsActions.OnClick)
+    rule.runOnIdle { assertEquals(listOf("about/environment"), navigated) }
+  }
+
+  @Test fun environmentDeepLinkOpensStandalonePageWithFixedCopyAction() {
     showAbout(route = "about/environment")
-    val copy = rule.onNodeWithTag("aboutCopy").assertIsDisplayed()
+    rule.onNodeWithTag("environment.page").assertIsDisplayed()
+    val copy = rule.onNodeWithTag("environment.copy").assertIsDisplayed().assertHasClickAction()
     val fixedBounds = copy.fetchSemanticsNode().boundsInRoot
-    rule.mainClock.advanceTimeBy(2_000)
-    rule.waitForIdle()
-    assertScrolled()
-    copy.assertIsDisplayed().performClick()
-    assertEquals(fixedBounds, copy.fetchSemanticsNode().boundsInRoot)
-    assertCopiedPayload()
+    val viewport = rule.onNodeWithTag("about.viewport").fetchSemanticsNode().boundsInRoot
+    assertTrue("Copy belongs in the upper-right toolbar", fixedBounds.center.x > viewport.center.x &&
+      fixedBounds.top < viewport.top + viewport.height / 4)
+    copy.performClick()
+    rule.runOnIdle {
+      val payload = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+      assertTrue(payload.contains(application.getString(R.string.app_name)))
+      assertTrue(payload.contains(BuildConfig.APPLICATION_ID))
+    }
   }
 
   @Test fun copyRemainsAvailableWhenToolbarBlurIsDisabled() {
@@ -102,7 +113,11 @@ class AboutCopyUiTest {
     assertCopiedPayload()
   }
 
-  private fun showAbout(route: String = SettingsSection.ABOUT.route, blur: AppTopBarBlur = AppTopBarBlur.PROGRESSIVE) {
+  private fun showAbout(
+    route: String = SettingsSection.ABOUT.route,
+    blur: AppTopBarBlur = AppTopBarBlur.PROGRESSIVE,
+    onNavigate: (String) -> Unit = {},
+  ) {
     // Advance explicitly so the animated backdrop does not drive the test clock.
     rule.mainClock.autoAdvance = false
     rule.runOnIdle {
@@ -116,7 +131,7 @@ class AboutCopyUiTest {
       KeiHomeTheme {
         CompositionLocalProvider(LocalKeiHomeTopBarBlur provides blur) {
           Box(Modifier.fillMaxWidth().height(520.dp).testTag("about.viewport")) {
-            SettingsDestinationScreen(model, route, onBack = {}, onNavigate = {}, onOpenPackSection = {})
+            SettingsDestinationScreen(model, route, onBack = {}, onNavigate = onNavigate, onOpenPackSection = {})
           }
         }
       }

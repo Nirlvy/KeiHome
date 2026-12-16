@@ -1,5 +1,7 @@
 package os.kei.hyper.home.xposed
 
+import os.kei.hyper.home.status.RetirementSnapshot
+
 import os.kei.hyper.home.status.withIdentity
 
 import android.content.Context
@@ -104,8 +106,9 @@ internal class AppearancePrimaryResolver(
  * written by this module from one selected by the user.
  */
 internal class MonetColorSynchronizer(
+  private val retirementSnapshot: () -> RetirementSnapshot,
   private val iconTheme: ActiveIconTheme,
-  hasAppearanceVariants: () -> Boolean = { true },
+  private val hasAppearanceVariants: () -> Boolean = { true },
   private val systemClassLoader: () -> ClassLoader? = { null },
   private val nativeBrokerInstallFailure: () -> String? = { null },
   private val recentBrokerFailure: () -> String? = { NativeMonetSocketBroker.recentFailure() },
@@ -125,6 +128,10 @@ internal class MonetColorSynchronizer(
   private val mamlZipShare = LauncherPerformanceToggleLease()
   private val mamlZipRelease = LauncherPerformanceToggleLease()
   private val bgThreadPriority = LauncherPerformanceToggleLease()
+  private val folderBlur = LauncherPerformanceToggleLease()
+  private val drawerBlur = LauncherPerformanceToggleLease()
+  private val drawerIdle = LauncherPerformanceToggleLease()
+  private val carouselIdle = LauncherPerformanceToggleLease()
   private val appearancePrimary = AppearancePrimaryResolver(iconTheme, hasAppearanceVariants)
   private val themeIdentityCache = ActiveThemeIdentityCache(iconTheme)
 
@@ -170,10 +177,12 @@ internal class MonetColorSynchronizer(
     val user = currentUserId() ?: return false
     val context = contextForUser(baseContext, user) ?: return false
     val mode = os.kei.hyper.home.data.LauncherLabelPreferences.read(preferences).nativeValue
+    val options = os.kei.hyper.home.data.LauncherLabelPreferences.options(preferences)
     val current = { mayWrite() && !Thread.currentThread().isInterrupted && currentUserId() == user &&
-      os.kei.hyper.home.data.LauncherLabelPreferences.read(preferences).nativeValue == mode }
-    return launcherLabels.synchronize(mode, user, SystemClock::elapsedRealtime, current) { attempted ->
-      native.executeForProcess(context, LauncherBridgeCommand.SetLauncherLabels(mode), attempted)
+      os.kei.hyper.home.data.LauncherLabelPreferences.read(preferences).nativeValue == mode &&
+      os.kei.hyper.home.data.LauncherLabelPreferences.options(preferences) == options }
+    return launcherLabels.synchronize(mode or (options shl 2), user, SystemClock::elapsedRealtime, current) { attempted ->
+      native.executeForProcess(context, LauncherBridgeCommand.SetLauncherLabels(mode, options), attempted)
     }
   }
 
@@ -239,6 +248,58 @@ internal class MonetColorSynchronizer(
     }
     return bgThreadPriority.synchronize(enabled, user, SystemClock::elapsedRealtime, current) { attempted ->
       native.executeForProcess(context, LauncherBridgeCommand.SetBgThreadPriority(enabled), attempted)
+    }
+  }
+  fun synchronizeFolderBlur(baseContext: Context, preferences: SharedPreferences?, mayWrite: () -> Boolean): Boolean {
+    if (!mayWrite() || Thread.currentThread().isInterrupted) return false
+    val user = currentUserId() ?: return false
+    val context = contextForUser(baseContext, user) ?: return false
+    val enabled = os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).folderBlur
+    val current = {
+      mayWrite() && !Thread.currentThread().isInterrupted && currentUserId() == user &&
+        os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).folderBlur == enabled
+    }
+    return folderBlur.synchronize(enabled, user, SystemClock::elapsedRealtime, current) { attempted ->
+      native.executeForProcess(context, LauncherBridgeCommand.SetFolderBlur(enabled), attempted)
+    }
+  }
+  fun synchronizeDrawerBlur(baseContext: Context, preferences: SharedPreferences?, mayWrite: () -> Boolean): Boolean {
+    if (!mayWrite() || Thread.currentThread().isInterrupted) return false
+    val user = currentUserId() ?: return false
+    val context = contextForUser(baseContext, user) ?: return false
+    val enabled = os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).drawerBlur
+    val current = {
+      mayWrite() && !Thread.currentThread().isInterrupted && currentUserId() == user &&
+        os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).drawerBlur == enabled
+    }
+    return drawerBlur.synchronize(enabled, user, SystemClock::elapsedRealtime, current) { attempted ->
+      native.executeForProcess(context, LauncherBridgeCommand.SetDrawerBlur(enabled), attempted)
+    }
+  }
+  fun synchronizeDrawerIdle(baseContext: Context, preferences: SharedPreferences?, mayWrite: () -> Boolean): Boolean {
+    if (!mayWrite() || Thread.currentThread().isInterrupted) return false
+    val user = currentUserId() ?: return false
+    val context = contextForUser(baseContext, user) ?: return false
+    val enabled = os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).drawerIdle
+    val current = {
+      mayWrite() && !Thread.currentThread().isInterrupted && currentUserId() == user &&
+        os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).drawerIdle == enabled
+    }
+    return drawerIdle.synchronize(enabled, user, SystemClock::elapsedRealtime, current) { attempted ->
+      native.executeForProcess(context, LauncherBridgeCommand.SetDrawerIdle(enabled), attempted)
+    }
+  }
+  fun synchronizeCarouselIdle(baseContext: Context, preferences: SharedPreferences?, mayWrite: () -> Boolean): Boolean {
+    if (!mayWrite() || Thread.currentThread().isInterrupted) return false
+    val user = currentUserId() ?: return false
+    val context = contextForUser(baseContext, user) ?: return false
+    val enabled = os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).carouselIdle
+    val current = {
+      mayWrite() && !Thread.currentThread().isInterrupted && currentUserId() == user &&
+        os.kei.hyper.home.data.LauncherPerformancePreferences.readChoice(preferences).carouselIdle == enabled
+    }
+    return carouselIdle.synchronize(enabled, user, SystemClock::elapsedRealtime, current) { attempted ->
+      native.executeForProcess(context, LauncherBridgeCommand.SetCarouselIdle(enabled), attempted)
     }
   }
   private val materialIdentityGeneration = AtomicLong()
@@ -397,15 +458,26 @@ internal class MonetColorSynchronizer(
       greeting.capabilities and NativeMonetProtocol.MAML_ZIP_RELEASE_CAPABILITY != 0
     val bgThreadPriorityAvailable = greeting != null &&
       greeting.capabilities and NativeMonetProtocol.BG_THREAD_PRIORITY_CAPABILITY != 0
+    val folderBlurAvailable = greeting != null &&
+      greeting.capabilities and NativeMonetProtocol.FOLDER_BLUR_CAPABILITY != 0
+    val drawerBlurAvailable = greeting != null &&
+      greeting.capabilities and NativeMonetProtocol.DRAWER_BLUR_CAPABILITY != 0
+    val drawerIdleAvailable = greeting != null &&
+      greeting.capabilities and NativeMonetProtocol.DRAWER_IDLE_CAPABILITY != 0
+    val carouselIdleAvailable = greeting != null &&
+      greeting.capabilities and NativeMonetProtocol.CAROUSEL_IDLE_CAPABILITY != 0
     val perfCheckedAt = SystemClock.elapsedRealtime()
     val report = RuntimeStatusReport(
       requestId = request.id, userId = request.userId,
       moduleVersion = BuildConfig.VERSION_CODE.toLong(), checkedAtElapsed = SystemClock.elapsedRealtime(),
       nativeState = state, launcherPid = process?.pid, launcherStartTicks = process?.startTicks,
       refresh = identities.retainEarlierAcknowledgement(refresh),
-      launcherLabelMode = launcherLabels.acknowledgedMode(
-        acknowledgementProcess, SystemClock.elapsedRealtime(), request.userId,
-      ),
+      launcherLabelMode = launcherLabels.acknowledgedMode(acknowledgementProcess, perfCheckedAt, request.userId),
+      launcherAppearance = if (greeting != null &&
+        greeting.capabilities and LauncherRuntimeCapabilities.APPEARANCE != 0
+      ) launcherLabels.acknowledgedOptions(acknowledgementProcess, perfCheckedAt, request.userId)?.let {
+        LauncherRuntimeCapabilities.supportedAppearance(it, greeting.capabilities)
+      } else null,
       dockGlassEnabled = dockEnabled,
       dockGlassCornerStyle = dockOptions,
       dockGlassPid = dockProcess?.pid.takeIf { dockEnabled != null },
@@ -429,6 +501,18 @@ internal class MonetColorSynchronizer(
       launcherBgThreadPriorityEnabled = bgThreadPriority.acknowledgedEnabled(
         acknowledgementProcess.takeIf { bgThreadPriorityAvailable }, request.userId, perfCheckedAt,
       ),
+      launcherFolderBlurEnabled = folderBlur.acknowledgedEnabled(
+        acknowledgementProcess.takeIf { folderBlurAvailable }, request.userId, perfCheckedAt,
+      ),
+      launcherDrawerBlurEnabled = drawerBlur.acknowledgedEnabled(
+        acknowledgementProcess.takeIf { drawerBlurAvailable }, request.userId, perfCheckedAt,
+      ),
+      launcherDrawerIdleEnabled = drawerIdle.acknowledgedEnabled(
+        acknowledgementProcess.takeIf { drawerIdleAvailable }, request.userId, perfCheckedAt,
+      ),
+      launcherCarouselIdleEnabled = carouselIdle.acknowledgedEnabled(
+        acknowledgementProcess.takeIf { carouselIdleAvailable }, request.userId, perfCheckedAt,
+      ),
       iconTheme = if (request.includeIconTheme && activeUser == request.userId) {
         fun describeForStatus(s: ThemeAppearanceVariants.ActiveAppearanceStatus?): SystemIconThemeReport {
           val primarySha = s?.primarySha256?.takeIf {
@@ -438,9 +522,14 @@ internal class MonetColorSynchronizer(
           val nightOverride = s?.primaryNightCount?.takeIf {
             s.mode == SystemIconThemeReport.StaticAppearanceMode.DARK && it >= 0
           }
+          val fallbackMode = if (hasAppearanceVariants()) {
+            SystemIconThemeReport.StaticAppearanceMode.UNKNOWN
+          } else {
+            SystemIconThemeReport.StaticAppearanceMode.NONE
+          }
           return iconTheme.describe(
             primaryIdentity = primarySha,
-            staticAppearanceMode = s?.mode ?: SystemIconThemeReport.StaticAppearanceMode.NONE,
+            staticAppearanceMode = s?.mode ?: fallbackMode,
             nightResourceCountOverride = nightOverride,
             appliedAtMillisOverride = s?.appliedAtMillis?.takeIf { it > 0L },
           )
@@ -475,7 +564,8 @@ internal class MonetColorSynchronizer(
     }
     if (!isCurrent() || currentUserId() != activeUser) return false
     return context.contentResolver.call(
-      RuntimeStatusInbox.AUTHORITY, RuntimeStatusInbox.REPORT_METHOD, report.encode(), null,
+      RuntimeStatusInbox.AUTHORITY, RuntimeStatusInbox.REPORT_METHOD, report.encode(),
+      android.os.Bundle().apply { putString(RetirementSnapshot.EXTRA, retirementSnapshot().encode()) },
     )?.getBoolean("accepted") == true
   }
 

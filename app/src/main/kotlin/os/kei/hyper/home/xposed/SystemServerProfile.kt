@@ -75,7 +75,7 @@ internal data class SystemServerProfile(
   fun iconThemeChanged(activityTaskManager: Any?): Boolean = try {
     val configuration = getGlobalConfiguration.invoke(activityTaskManager)
     val extra = extraConfiguration?.get(configuration)
-    ((themeChangedFlags?.get(extra) as? Number)?.toLong() ?: 0L) and 8L != 0L
+    hasIconThemeChangedFlag(extra, themeChangedFlags)
   } catch (_: Exception) {
     false
   }
@@ -155,7 +155,7 @@ internal data class SystemServerProfile(
         IBinder::class.java,
       )
       val extraConfiguration = runCatching { Configuration::class.java.field("extraConfig") }.getOrNull()
-      val themeChangedFlags = runCatching { extraConfiguration?.type?.field("themeChangedFlags") }.getOrNull()
+      val themeChangedFlags = resolveThemeChangedFlagsField(extraConfiguration?.type, loader)
       return SystemServerProfile(
         launcherClass = launcher,
         cookieClass = cookie,
@@ -198,6 +198,40 @@ internal data class SystemServerProfile(
         userId = UserHandle::class.java.method("getIdentifier"),
         userHandle = userInfo.method("getUserHandle"),
       )
+    }
+
+    internal const val THEME_FLAG_ICON = 8L
+
+    internal fun findFieldInHierarchy(type: Class<*>?, name: String): Field? {
+      var cursor = type
+      while (cursor != null) {
+        try {
+          return cursor.getDeclaredField(name).apply { isAccessible = true }
+        } catch (_: NoSuchFieldException) {
+          cursor = cursor.superclass
+        }
+      }
+      return null
+    }
+
+    /**
+     * On HyperOS 4, `Configuration.extraConfig` has the declared interface type
+     * `android.content.res.IMiuiConfiguration` while the runtime instance is
+     * `android.content.res.MiuiConfiguration`. Resolving against the interface alone throws
+     * `NoSuchFieldException`, so fall back to the concrete `MiuiConfiguration` class.
+     */
+    internal fun resolveThemeChangedFlagsField(extraConfigType: Class<*>?, loader: ClassLoader?): Field? =
+      findFieldInHierarchy(extraConfigType, "themeChangedFlags")
+        ?: runCatching {
+          Class.forName("android.content.res.MiuiConfiguration", false, loader)
+        }.getOrNull()?.let { findFieldInHierarchy(it, "themeChangedFlags") }
+
+    internal fun hasIconThemeChangedFlag(extra: Any?, preResolvedField: Field?): Boolean {
+      if (extra == null) return false
+      val field = preResolvedField?.takeIf { it.declaringClass.isInstance(extra) }
+        ?: findFieldInHierarchy(extra.javaClass, "themeChangedFlags")
+        ?: return false
+      return ((field.get(extra) as? Number)?.toLong() ?: 0L) and THEME_FLAG_ICON != 0L
     }
   }
 }

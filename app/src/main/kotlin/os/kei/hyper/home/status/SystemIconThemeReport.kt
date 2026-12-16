@@ -23,7 +23,7 @@ internal data class SystemIconThemeReport(
   val maskKind: MaskKind = MaskKind.UNKNOWN,
 ) {
   enum class Source { DEFAULT, THEME, UNAVAILABLE }
-  enum class StaticAppearanceMode { NONE, LIGHT, DARK, PAUSED_PRIMARY }
+  enum class StaticAppearanceMode { NONE, LIGHT, DARK, PAUSED_PRIMARY, UNKNOWN }
   enum class MaskKind { UNKNOWN, FULL_MASK, LEGACY, NONE }
 
   /** Filesystem modification time of the primary active theme archive, parsed from [revision] or overridden. */

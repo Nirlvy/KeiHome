@@ -20,7 +20,7 @@ class KeiHomeApplication : Application() {
   override fun onCreate() {
     logStartupPhase("onCreate.begin")
     super.onCreate()
-    if (!Process.isIsolated()) {
+    if (isMainAppProcess()) {
       // Check onboarding before AppLaunchAppearance opens/migrates MMKV display storage.
       OnboardingPreferences.get(this)
       AppLaunchAppearance.initialize(this)
@@ -31,6 +31,9 @@ class KeiHomeApplication : Application() {
     }
     logStartupPhase("onCreate.done")
   }
+
+  private fun isMainAppProcess(): Boolean =
+    !Process.isIsolated() && runCatching { Application.getProcessName() }.getOrNull() == packageName
 
   private fun logStartupPhase(phase: String) {
     Log.i("KeiHomeStartup",

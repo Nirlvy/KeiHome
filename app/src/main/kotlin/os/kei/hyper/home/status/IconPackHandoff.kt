@@ -1,6 +1,9 @@
 package os.kei.hyper.home.status
 
 import os.kei.hyper.home.iconpack.monet.PublishedGenericMonet
+import os.kei.hyper.home.iconpack.AdaptiveEdit
+import os.kei.hyper.home.iconpack.CustomIconResources
+import os.kei.hyper.home.iconpack.sha256
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -68,6 +71,7 @@ import os.kei.hyper.home.iconpack.PreservedIconResources
 internal data class IconPackHandoff(
   val token: String, val file: File, val sourceId: String, val title: String,
   val convertedOrigin: String? = null,
+  val singleEditReused: Boolean = false,
 )
 
 internal object IconPackHandoffs {
@@ -91,6 +95,7 @@ internal object IconPackHandoffs {
     darkIconDimming: DarkIconDimmingConfig = DarkIconDimmingConfig.OFF,
     dynamicIconIdleRate: Boolean = false,
     allowRuntimeOverride: Boolean = true,
+    preservedPackages: Set<String>? = null,
     onProgress: (ColorOsGenerationProgress) -> Unit = {}): IconPackHandoff {
     val sources = if (pack.colorOsProfile != null) ColorOsFallbackRenderer.Sources(context) else null
     fun progress(stage: ColorOsGenerationStage): (Int, Int, String) -> Unit = { done, total, name ->
@@ -114,7 +119,9 @@ internal object IconPackHandoffs {
       } else os.kei.hyper.home.iconpack.CustomIconSnapshot(emptyList(), emptyMap())
     }
     val preserved = withContext(Dispatchers.IO) {
-      if (applyCustomIcons) os.kei.hyper.home.data.PreservedIcons.snapshot(context) - custom.packages else emptySet()
+      if (applyCustomIcons) {
+        (preservedPackages ?: os.kei.hyper.home.data.PreservedIcons.snapshot(context)) - custom.packages
+      } else emptySet()
     }
     val extraIcons = withContext(Dispatchers.IO) {
       if (applyCustomIcons) ExtraIcons.snapshot(context) else emptySet()
@@ -122,11 +129,24 @@ internal object IconPackHandoffs {
     val extraIconStyle = withContext(Dispatchers.IO) {
       ExtraIcons.snapshotStyle(context)
     }
-    val effectiveExtraIcons = extraIcons - preserved - custom.packages
+    val policy = os.kei.hyper.home.iconpack.EffectivePackBuildPolicy.resolve(
+      pack = pack,
+      rawAppearance = appearance,
+      includePalette = includePalette,
+      fallback = systemFallback,
+      darkIconDimming = darkIconDimming,
+      staticAppearanceIcons = false,
+      systemAppNameMatching = systemAppNameMatching,
+      colorOsForOtherPacks = colorOsForOtherPacks,
+      preservedPackages = preserved,
+      customizedPackages = custom.packages,
+      extraIconPackages = extraIcons,
+    )
+    val effectiveExtraIcons = policy.effectiveExtraIcons
     val exportTargets = targets.filterNot { it.packageName in preserved }
-    val isNative = pack.format == IconPackFormat.MIUI_MTZ || pack.format == IconPackFormat.MIUI_ICONS
-    val effectiveDimming = effectiveDarkIconDimming(pack, appearance, darkIconDimming, includePalette)
-    val sourceAppearance = if (isNative) IconPackAppearance.SYSTEM else appearance.normalized()
+    val isNative = policy.isNative
+    val effectiveDimming = policy.effectiveDimming
+    val sourceAppearance = policy.sourceAppearance
     val hasColorOsLive = pack.colorOsProfile?.let { profile ->
       exportTargets.any { profile.source(it)?.requiresLiveIcon == true }
     } == true
@@ -354,8 +374,7 @@ internal object IconPackHandoffs {
           (pack.source as? IconPackSource.Installed)?.versionName,
         )
         try {
-          val replaceExtraIcons = if (!isNative && sourceAppearance == IconPackAppearance.LIGHT)
-            emptySet() else effectiveExtraIcons
+          val replaceExtraIcons = effectiveExtraIcons
           val runMonet = monetUnadaptedIcons || monetFullBleedIconPadding
           val prepareStartNs = System.nanoTime()
           var maskMs = 0L
@@ -363,7 +382,64 @@ internal object IconPackHandoffs {
           var rawWriteMs = 0L
           var hasLegacyShapeStyle = false
           var hasFullMask = false
-          os.kei.hyper.home.iconpack.SpoolIconEntries.open(context.cacheDir, repository.archiveLimits).use { spool ->
+          val edits = custom.selections.filter { AdaptiveEdit.from(it) != null }.mapTo(hashSetOf()) { it.packageName }
+          // Bind the fast path and full writer to the same set of installed activity aliases.
+          val launcherByPkg by lazy(LazyThreadSafetyMode.NONE) {
+            custom.resources.keys.associateWith { pkg ->
+              try {
+                context.packageManager.queryIntentActivities(
+                  android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg),
+                  android.content.pm.PackageManager.ResolveInfoFlags.of(0)
+                ).mapNotNull { it.activityInfo?.name }
+              } catch (_: SecurityException) { emptyList() }
+            }
+          }
+          val plannedNamesByPkg by lazy(LazyThreadSafetyMode.NONE) {
+            launcherByPkg.mapValues { (pkg, classes) -> CustomIconResources.nativeNames(pkg, targets, classes) }
+          }
+          val incremental = if (
+            edits.isNotEmpty() && edits.size == custom.selections.size && isNative && pack.source is IconPackSource.Imported &&
+            !runMonet &&
+            colorOsFallback == null && pack.colorOsProfile == null && (effectiveFallback == null || effectiveFallback == SystemIconFallback.DEFAULT) &&
+            baseIconsFile.length() <= 128L * 1024 * 1024
+          ) {
+            // A dimmed selector can have different PNGs and a different path set. Only
+            // reuse edits exempt from dimming under the same policy as the full writer.
+            if (edits.any { pkg ->
+                launcherByPkg[pkg].isNullOrEmpty() ||
+                  effectiveDimming.shouldDim(customResourcesHaveDistinctDark(custom.resources.getValue(pkg)))
+              }) null else {
+              val installed = context.packageManager.getInstalledApplications(
+                android.content.pm.PackageManager.ApplicationInfoFlags.of(0)
+              ).sortedBy { it.packageName }.joinToString("\n") { info ->
+                caller.ensureActive()
+                val paths = listOfNotNull(info.sourceDir) + info.splitSourceDirs.orEmpty()
+                info.packageName + ":" + info.enabled + ":" + paths.joinToString { path ->
+                  val apk = File(path)
+                  "$path:${apk.length()}:${apk.lastModified()}"
+                }
+              }
+              val key = AdaptivePublication.fingerprint(
+                installed, systemAppNameMatching.toString(),
+                "adaptive-v4", installedOnly.toString(), effectiveDimming.toString(),
+                extraIcons.sorted().joinToString("\n"), effectiveFallback.toString(), pack.displayName, os.kei.hyper.home.BuildConfig.VERSION_CODE.toString(),
+                IconBuildInventory.sourceIdentity(pack), sha256(baseIconsFile) { caller.ensureActive() },
+                targets.joinToString("\n") { it.flattened },
+                iconMask.identity, mappings.bits.toString(), systemFallback.toString(), extraIconStyle.name,
+                dynamicIconIdleRate.toString(), includePalette.toString(), pack.description.toString(),
+                adaptiveResourceKey(context.resources.configuration),
+              )
+              val candidates = custom.selections.map { item ->
+                val pkg = item.packageName
+                AdaptivePublication.Edit(item,
+                  CustomIconResources.retarget(custom.resources.getValue(pkg), plannedNamesByPkg.getValue(pkg)))
+              }
+              AdaptivePublication(context.cacheDir, key, candidates, repository.archiveLimits, preservedExclusions)
+            }
+          } else null
+          val reused = incremental?.patch(publishedIcons) { caller.ensureActive() } == true
+          if (!reused) os.kei.hyper.home.iconpack.SpoolIconEntries.open(context.cacheDir, repository.archiveLimits).use { spool ->
             var writeStage = ColorOsGenerationStage.STAMPING
             val overlay = ZipFile(baseIconsFile).use { sourceZip ->
               val overlay = HandoffArchiveOverlay(sourceZip, spool)
@@ -463,6 +539,7 @@ internal object IconPackHandoffs {
                 darkIconDimming = effectiveDimming.enabled,
                 darkIconDimmingScope = effectiveDimming.scope,
                 dynamicIconIdleRate = dynamicIconIdleRate,
+                sourceAppearance = sourceAppearance,
               )
               caller.ensureActive()
               onProgress(ColorOsGenerationProgress(ColorOsGenerationStage.STAMPING))
@@ -476,16 +553,16 @@ internal object IconPackHandoffs {
               ).encode())
               // Resolve legacy style & complete transform_config.xml BEFORE Stage 1 so custom icons,
               // Extra Icons, foreign shields, composite mask, dimming, and Monet share one contract.
-              val prePaths = overlay.paths()
-              hasLegacyShapeStyle = NativeIconShapeConfig.hasLegacyStyle(prePaths.asSequence())
-              if (iconMask.enabled && !hasLegacyShapeStyle) {
-                val original = overlay.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES) {
-                  caller.ensureActive()
-                }
+              val original = overlay.read(NativeIconShapeConfig.PATH, NativeIconShapeConfig.MAX_BYTES) {
+                caller.ensureActive()
+              }
+              hasLegacyShapeStyle = NativeIconShapeConfig.usesLegacyStyle(overlay.paths(), original)
+              if (!hasLegacyShapeStyle) {
                 val entry = sourceZip.getEntry(NativeIconShapeConfig.PATH)
                 val validSize = entry == null || entry.size in 0..NativeIconShapeConfig.MAX_BYTES.toLong()
                 if (validSize) {
-                  val completed = iconMask.complete(original)
+                  val completed = if (iconMask.enabled) iconMask.complete(original)
+                  else NativeIconShapeConfig.normalizeMisspelledDynamic(original)
                   if (completed != null && (original == null || !completed.contentEquals(original))) {
                     overlay.putInMemory(NativeIconShapeConfig.PATH, completed)
                   }
@@ -500,6 +577,7 @@ internal object IconPackHandoffs {
 
               // Stage 1: Overlay custom icons FIRST so foreign shielding, composite shape masking,
               // and generic Monet operate on a single consistent archive state.
+              val shapedPaths = hashSetOf<String>()
               val customDarkAdaptedNames = linkedSetOf<String>()
               if (custom.selections.isNotEmpty()) {
                 onProgress(ColorOsGenerationProgress(ColorOsGenerationStage.CUSTOM_ICONS))
@@ -514,22 +592,6 @@ internal object IconPackHandoffs {
                       provenance.copy(names = provenance.names.filterNotTo(linkedSetOf(), customExclusions::containsName)).encode(),
                     )
                   }
-                }
-                val launcherByPkg = custom.resources.keys.associateWith { packageName ->
-                  try {
-                    val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
-                      .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(packageName)
-                    context.packageManager.queryIntentActivities(
-                      intent, android.content.pm.PackageManager.ResolveInfoFlags.of(0))
-                      .mapNotNull { it.activityInfo?.name }
-                  } catch (_: SecurityException) {
-                    emptyList()
-                  }
-                }
-                val plannedNamesByPkg = custom.resources.keys.associateWith { packageName ->
-                  os.kei.hyper.home.iconpack.CustomIconResources.nativeNames(
-                    packageName, targets, launcherByPkg[packageName].orEmpty(),
-                  )
                 }
                 val combinedOwners = overlay.paths().mapNotNullTo(hashSetOf()) {
                   os.kei.hyper.home.iconpack.CustomIconResources.owner(it)
@@ -551,10 +613,11 @@ internal object IconPackHandoffs {
                     preservesNativeResources = isNative,
                     needsForeignDescriptor = needsForeignDescriptor,
                     sourceAppearance = sourceAppearance,
-                    mask = shieldMask,
+                    mask = if (packageName in edits) null else shieldMask,
                     check = { caller.ensureActive() },
                   )
                   val retargeted = os.kei.hyper.home.iconpack.CustomIconResources.retarget(normalizedResources, names)
+                  if (packageName in edits) shapedPaths += retargeted.keys
                   customReplacements.putAll(retargeted)
                   if (hasDistinctDark) {
                     retargeted.keys.mapNotNullTo(customDarkAdaptedNames, os.kei.hyper.home.iconpack.CustomIconResources::owner)
@@ -642,10 +705,13 @@ internal object IconPackHandoffs {
                 val collidingPreserved = preservedForeign.filter { component ->
                   os.kei.hyper.home.iconpack.ForeignLauncherClasses.foreignClass(component) in bareOwners
                 }
+                val collidingPreservedPackages = collidingPreserved.mapTo(hashSetOf()) { it.packageName }
+                val preservedShieldTargets = if (collidingPreservedPackages.isEmpty()) emptyList() else {
+                  targets.filter { it.packageName in collidingPreservedPackages && it.packageName !in custom.packages }
+                }
                 val shieldResult = ForeignTelegramAliases.build(
                   paths = overlayPaths.asSequence(),
-                  targets = foreignCandidates + collidingPreserved,
-                  nativeLayers = isNative,
+                  targets = foreignCandidates + preservedShieldTargets,
                   check = { caller.ensureActive() },
                   read = { path ->
                     overlay.read(path, os.kei.hyper.home.iconpack.CustomIconResources.MAX_BYTES) { caller.ensureActive() }
@@ -673,7 +739,7 @@ internal object IconPackHandoffs {
               if (maskPlan != null) {
                 val stage4Candidates = selectStage4MaskCandidates(
                   isNative = isNative,
-                  candidates = maskPlan.candidates,
+                  candidates = maskPlan.candidates - shapedPaths,
                   preMaskedPaths = preMaskedPaths,
                   inMemoryOverlayPaths = overlay.inMemory.keys,
                 )
@@ -747,6 +813,8 @@ internal object IconPackHandoffs {
                 }
                 val monetExcluded = dimExcluded
                 val monetProvenance = PublishedGenericMonet.ProvenanceRecorder()
+                val shapedOwners = shapedPaths.mapNotNullTo(hashSetOf(),
+                  os.kei.hyper.home.iconpack.CustomIconResources::owner)
                 val monetApplied = PublishedGenericMonet.apply(
                   paths = overlay.paths(),
                   read = { path, limit -> overlay.read(path, limit) { caller.ensureActive() } },
@@ -761,6 +829,7 @@ internal object IconPackHandoffs {
                   shieldedOriginalNames = mappingProvenance.shieldedOriginal + dimResult.dimmedUncoveredNames,
                   context = context,
                   dimmedAnimatingNames = dimResult.dimmedAnimatingNames,
+                  shapedNames = shapedOwners,
                   onProgress = { done, total -> monetProgress(done, total, "") },
                   onReplaced = { replaced, written -> overlay.excludeReplaced(replaced, written) },
                   check = { caller.ensureActive() },
@@ -808,7 +877,10 @@ internal object IconPackHandoffs {
                 )
               }
 
-              val mappingSnapshot = mappingProvenance.snapshot().let { raw ->
+              val mappingSnapshot = mappingProvenance.snapshot().copy(
+                shapedNames = shapedPaths.mapNotNullTo(linkedSetOf(), CustomIconResources::owner),
+                customDigests = custom.selections.associate { it.packageName to it.digest },
+              ).let { raw ->
                 if (customExclusions == null) raw
                 else raw.copy(
                   shieldedOriginal = raw.shieldedOriginal.filterNotTo(linkedSetOf(), customExclusions::containsName),
@@ -839,6 +911,7 @@ internal object IconPackHandoffs {
                 }
               }
               val limits = repository.archiveLimits
+              if (isNative) PublishedQuietLayers.prepare(overlay) { caller.ensureActive() }
               val mamlPaths = MamlNonAsciiPathVerifier.verifyAndRepair(
                 overlay,
                 maxEntryBytes = limits.maxEntryBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
@@ -851,6 +924,27 @@ internal object IconPackHandoffs {
                   "MAML paths aliased=${mamlPaths.aliasedCount} unresolvedSample=${mamlPaths.unresolved.size}",
                 )
               }
+              // Stamp exact post-stage archive capabilities (flattenable static selectors and
+              // layer_animating_icons presence) using the same planner as NativeAppearanceVariants.
+              val finalPaths = overlay.paths()
+              val hasLayerPrograms = finalPaths.any(os.kei.hyper.home.iconpack.LayerProgramIdleRate::isProgramPath)
+              val finalSystemNames = overlay.read(SystemIconFallbackManifest.PATH, SystemIconFallbackManifest.MAX_BYTES) {
+                caller.ensureActive()
+              }?.let { runCatching { SystemIconFallbackManifest.decode(it).names }.getOrNull() }.orEmpty()
+              val hasFlattenable = os.kei.hyper.home.iconpack.NativeAppearanceVariants.hasFlattenableSelectors(
+                paths = finalPaths,
+                read = { path, limit -> overlay.read(path, limit) { caller.ensureActive() } },
+                systemNames = finalSystemNames,
+                generation = generation,
+                check = { caller.ensureActive() },
+              )
+              overlay.putInMemory(
+                IconGenerationManifest.PATH,
+                generation.copy(
+                  flattenableSelectors = hasFlattenable,
+                  hasDynamicLayerPrograms = hasLayerPrograms,
+                ).encode(),
+              )
               overlay
             }
             val writeProgress = progress(writeStage)
@@ -941,15 +1035,18 @@ internal object IconPackHandoffs {
               context.getString(os.kei.hyper.home.R.string.pack_local_apply_unavailable) + "\n" + failure.message,
               failure)
           }
+          // The next edit may be for a different app. Keep the just-validated archive as its base.
+          incremental?.remember(publishedIcons, mtzResult.iconsSha256) { caller.ensureActive() }
           val validateMs = (System.nanoTime() - validateStartNs) / 1_000_000L
           val totalMs = (System.nanoTime() - prepareStartNs) / 1_000_000L
-          val summary = "Prepared ${pack.format} maskMode=${iconMask.effectiveMode} " +
-            "legacyStyle=$hasLegacyShapeStyle fullMask=$hasFullMask appearance=$sourceAppearance " +
+          val maskSummary = if (reused) "maskResources=reused" else "legacyStyle=$hasLegacyShapeStyle fullMask=$hasFullMask"
+          val summary = "Prepared ${pack.format} singleEditReuse=$reused maskMode=${iconMask.effectiveMode} " +
+            "$maskSummary appearance=$sourceAppearance " +
             "size=${mtzResult.archiveSize}B total=${totalMs}ms " +
             "(mask=${maskMs}ms monet=${monetMs}ms rawWrite=${rawWriteMs}ms mtz=${mtzMs}ms validate=${validateMs}ms)"
           val _ = runCatching { android.util.Log.i("KeiHomePackImport", summary) }
           val _ = runCatching { AppLogStore.record(context, AppLogStore.Level.INFO, summary) }
-          return@withContext IconPackHandoff(token, target, pack.id, pack.displayName, convertedOrigin)
+          return@withContext IconPackHandoff(token, target, pack.id, pack.displayName, convertedOrigin, singleEditReused = reused)
         } finally { publishedIcons.delete() }
       }
     } catch (failure: Throwable) {

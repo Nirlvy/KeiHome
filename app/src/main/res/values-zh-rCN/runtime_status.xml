@@ -50,4 +50,11 @@
     <string name="runtime_bilibili_optional_title">哔哩哔哩</string>
     <string name="runtime_bilibili_optional_value">冷启动后生效</string>
     <string name="runtime_bilibili_optional_note">哔哩哔哩属于可选第三方后台应用，模块更新时若其已被系统冻结，LSPosed 可能提示其进程热重载失败。KeiHome 不会阻塞等待后台应用，不影响桌面与系统核心功能；下次正常冷启动哔哩哔哩即可生效。</string>
+    <string name="retire_title">系统进程热重载</string>
+    <string name="retire_detail">旧模块加载器 · 待回收 %1$d · 弱引用已清除 %2$d\n%3$s</string>
+    <string name="retire_none">尚未维护</string>
+    <string name="retire_running">正在检查旧加载器</string>
+    <string name="retire_checked">已检查缓存</string>
+    <string name="retire_requested">已请求回收</string>
+    <string name="retire_unavailable">无法请求回收</string>
 </resources>

@@ -111,15 +111,20 @@ internal fun KeiHomeTopAppBar(
   titleAlpha: () -> Float = { 1f },
 ) {
   val backdrop = LocalKeiHomeBackdrop.current
-  val progressive = LocalKeiHomeTopBarBlur.current == AppTopBarBlur.PROGRESSIVE
+  val blurStyle = LocalKeiHomeTopBarBlur.current
+  val progressive = blurStyle == AppTopBarBlur.PROGRESSIVE
+  val gaussianActive = blurStyle == AppTopBarBlur.GAUSSIAN && backdrop != null
   val contentScrolled by remember(scrollBehavior, isContentScrolled) {
     derivedStateOf {
       val overscrolled = scrollBehavior?.state?.let { it.overscrollOffset < -1f } ?: false
       (isContentScrolled ?: (scrollBehavior?.state?.let { it.contentOffset < -1f } ?: true)) || overscrolled
     }
   }
-  val bandBrush = remember(color, progressive) {
-    if (progressive) GlassTopAppBarDefaults.bandBrush(color) else SolidColor(Color.Transparent)
+  // Only suppress GlassTopAppBar's surface band when KeiHomeBarSurface owns a uniform Gaussian blur.
+  // Keeping GlassTopAppBarDefaults.bandBrush(color) for OFF (and no-shader fallback) preserves the
+  // surface backing across scrolled content instead of dropping it to transparent.
+  val bandBrush = remember(color, gaussianActive) {
+    if (gaussianActive) SolidColor(Color.Transparent) else GlassTopAppBarDefaults.bandBrush(color)
   }
   GlassTopAppBar(title = title, isContentScrolled = contentScrolled, modifier = modifier, backdrop = backdrop,
     expandable = expandable,

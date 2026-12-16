@@ -538,7 +538,7 @@ def linked_pair_policy_cases(p):
 
 def fixture_cases(p, image_path, metadata_path, scope="Dock"):
     """Run real native Rx.value/refresh and replay at the original event PC."""
-    assert scope in ("Dock", "searchCapsule")
+    assert scope in ("Dock", "searchCapsule", "sharedDock")
     source_base = 0x71000000
     meta = dict((k, int(v, 16)) for k, v in (
         line.split() for line in metadata_path.read_text().splitlines()))
@@ -571,7 +571,12 @@ def fixture_cases(p, image_path, metadata_path, scope="Dock"):
                  for i in range(len(bitmap))) == bitmap
     live_bits = [i for i in range(event_map["spills"]) if bitmap[i // 8] & (1 << (i % 8))]
     assert live_bits
-    value_call = meta["branch"] - 4
+    if scope == "sharedDock":
+        if not meta.get("split"):
+            return dict(cases=0)
+        meta.update(branch=meta["closure"] + 0x178, dark=meta["closure"] + 0x17c, light=meta["closure"] + 0x1ac)
+    split = scope in ("Dock", "sharedDock") and meta.get("split")
+    value_call = meta["value_call"] if split else meta["branch"] - 4
     call_word = source_word(value_call)
     call_delta = (call_word & 0x3ffffff) ^ 0x2000000
     assert call_word & 0xfc000000 == 0x94000000
@@ -675,6 +680,10 @@ def fixture_cases(p, image_path, metadata_path, scope="Dock"):
                             assert read64(cpu, cpu.reg_read(xreg(29)) - 8) == rx
                             subscriptions.append("native_report_read")
                             cpu.reg_write(UC_ARM64_REG_PC, cpu.reg_read(xreg(30)))
+                        elif split and pc == source_base + value_call + 4:
+                            # Skip unrelated controller lookup. The checked closure saves
+                            # this getter result and restores it into x0 before the choice.
+                            cpu.reg_write(UC_ARM64_REG_PC, source_branch)
                         elif pc == native_refresh:
                             assert cpu.reg_read(xreg(30)) == source_event
                             assert cpu.reg_read(xreg(29)) == frame
@@ -796,7 +805,7 @@ def execute(args):
         result["native_fixtures"] = {version: {scope: fixture_cases(
             p, args.fixtures / version / "libapp.so",
             args.metadata / f"material-{version}.tsv", scope)
-            for scope in ("Dock", "searchCapsule")}
+            for scope in ("Dock", "searchCapsule", "sharedDock")}
             for version in args.versions}
     result["cases"] = sum(result[key] for key in
                           ("choose", "choose_conditions", "refresh", "runtime",

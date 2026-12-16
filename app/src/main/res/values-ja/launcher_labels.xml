@@ -9,4 +9,19 @@
     <string name="launcher_labels_pending">ホーム画面への設定の反映を待っています…</string>
     <string name="launcher_labels_scope">システムフレームワークをモジュールのスコープに追加してください。</string>
     <string name="launcher_labels_retry">再試行</string>
+    <string name="appearance_title_color">アプリ名の色</string>
+    <string name="appearance_title_help">壁紙とのコントラストに合わせてテーマの文字色を選択します。</string>
+    <string name="appearance_light">明るい文字</string>
+    <string name="appearance_dark">暗い文字</string>
+    <string name="appearance_adaptive">アダプティブアイコンのマスク</string>
+    <string name="appearance_adaptive_help">ホームの標準マスクを使用できます。アイコンの再読み込み後に反映されます。</string>
+    <string name="appearance_default_mask">標準マスク</string>
+    <string name="appearance_big">大きいアイコンの形状</string>
+    <string name="appearance_big_help">元の形状を維持すると追加の切り抜きを省きます。再読み込み後に反映されます。</string>
+    <string name="appearance_keep_shape">元の形状を維持</string>
+    <string name="appearance_app_shadow">アプリ名の影</string>
+    <string name="appearance_folder_color">フォルダ名の色</string>
+    <string name="appearance_folder_shadow">フォルダ名の影</string>
+    <string name="appearance_no_shadow">影なし</string>
+    <string name="appearance_shadow_help">ホーム画面の標準の文字の影を非表示にします。名前が再描画されると反映されます。</string>
 </resources>

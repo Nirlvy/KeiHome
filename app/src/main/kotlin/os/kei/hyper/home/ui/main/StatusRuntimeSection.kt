@@ -40,11 +40,13 @@ import os.kei.hyper.home.R
 import os.kei.hyper.home.data.InitialActivationStatus
 import os.kei.hyper.home.status.IconRefreshReceipt
 import os.kei.hyper.home.status.PendingFrameworkTarget
+import os.kei.hyper.home.status.RetirementSnapshot.Maintenance
 import os.kei.hyper.home.status.RuntimeStatusReport
 import os.kei.hyper.home.status.RuntimeStatusUiState
 import os.kei.hyper.home.ui.components.Os4AnimatedVisibility
 import os.kei.hyper.home.ui.components.Os4DialogButton
 import os.kei.hyper.home.ui.components.Os4IconBadge
+import os.kei.hyper.home.ui.components.Os4RefreshIconButton
 import os.kei.hyper.home.ui.theme.LocalKeiHomeDarkTheme
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -110,7 +112,15 @@ internal fun RuntimeStatusSection(
       }
     }
   }
-  RuntimeStatusCard(framework, native, activation, reloadingTargets, onReloadTarget)
+  RuntimeStatusCard(
+    state = framework,
+    runtime = native,
+    activation = activation,
+    reloadingTargets = reloadingTargets,
+    onReloadTarget = onReloadTarget,
+    refreshing = framework.checking || current.checking,
+    onRefresh = onRefresh,
+  )
 }
 
 @Composable
@@ -228,6 +238,8 @@ private fun RuntimeStatusCard(
   activation: InitialActivationStatus,
   reloadingTargets: Set<String>,
   onReloadTarget: ((String, Int) -> Unit)?,
+  refreshing: Boolean,
+  onRefresh: () -> Unit,
 ) {
   val report = runtime.report
   val loadedAccent = colorResource(if (LocalKeiHomeDarkTheme.current)
@@ -263,6 +275,14 @@ private fun RuntimeStatusCard(
       }
     } else null,
     tag = "status.runtime",
+    sheetEndAction = {
+      Os4RefreshIconButton(
+        busy = refreshing,
+        onClick = onRefresh,
+        contentDescription = stringResource(R.string.status_refresh),
+        modifier = Modifier.testTag("status.runtime.sheet.refresh"),
+      )
+    },
     overview = {
       Row(
         Modifier.fillMaxWidth(),
@@ -333,6 +353,21 @@ private fun RuntimeStatusCard(
     },
     footnote = stringResource(R.string.runtime_native_note),
   ) {
+    report?.retirement?.takeIf { it.pending > 0 || it.cleared > 0 }?.let { snapshot ->
+      val status = when (snapshot.maintenance) {
+        Maintenance.NONE -> R.string.retire_none
+        Maintenance.RUNNING -> R.string.retire_running
+        Maintenance.CHECKED -> R.string.retire_checked
+        Maintenance.REQUESTED -> R.string.retire_requested
+        Maintenance.UNAVAILABLE -> R.string.retire_unavailable
+      }
+      DashboardDetail(
+        title = stringResource(R.string.retire_title),
+        value = stringResource(R.string.retire_detail, snapshot.pending, snapshot.cleared, stringResource(status)),
+        stacked = true,
+      )
+      DashboardDetailDivider()
+    }
     report?.detail?.takeIf { it.isNotBlank() }?.let { detail ->
       DashboardDetail(title = stringResource(R.string.runtime_diagnostic), value = detail, stacked = true)
       DashboardDetailDivider()

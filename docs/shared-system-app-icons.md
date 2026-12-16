@@ -235,3 +235,81 @@ known limits are retained under
 `.artifacts/research/sidebar-icons-20261110/`. Host/API matching alone is not
 visual acceptance, and AVD results do not establish physical-device performance
 or universal support for all OEM versions.
+
+## Non-launcher compatibility on pandora OS4.0.10.0.XBLCNXM (2026-12-12)
+
+Settings 17 (API 37, APK SHA-256 prefix `60f8a472`) and SecurityCenter
+13.8.1-261023.0.1 (`bec1ab84`) share a MAML dispatch point.
+`AppIconsHelper.getIconDrawable(Context, PackageItemInfo, PackageManager, long)`
+receives the three-argument calls and the timed ResolveInfo calls. Settings
+also calls it directly from permission headers, running processes and APK
+icon loaders. Select this one static Drawable method when present, falling
+back to the short overload on older hosts. Matching both would process
+delegated loads twice. Keep explicit UserHandle and raw package-name overloads
+outside the hook. The existing user and application identity checks still apply.
+
+The following checks cover static entry points. They do not establish that
+hooks loaded or that a particular icon was displayed. Device hashes and
+DexSQL results are under `.artifacts/research/nonhome-20261212/`. Settings
+and Bilibili checks used selected DEX files from the installed packages.
+
+| Scope | Build | Evidence |
+| --- | --- | --- |
+| system | Android 17 / API 37 | Configuration update, listener registration, profile visibility and registered callback accessors retain their signatures. |
+| SystemUI | 17.03.260226.r, plugin 18.3.2.91.0 | Notification initializer and drawable setter, status icon cache reads, island loader and cache, material mode and theme accessors remain present. |
+| IntentResolver | 2021-11 / 0 | Group binding writes mBoundInfo, reads icon and obtains the display drawable. The OEM loader still requests user badging. |
+| Theme Manager | 11.6.2.2 / 11622 | Installed bytes match the [previously validated archive](theme-import-compatibility.md). |
+| SecurityCenter | 40001381 | Matches the archived sidebar fixture above and shares the timed MAML entry. |
+| Settings | 17 / 37 | DEX 2–4 contain the callers and DEX 5 implements the overload chain. |
+| Bilibili | 9.23.0 / 9230300 | DEX 31 retains the Home activity and BoxWithConstraints footer with Crop, TopCenter, BottomCenter and the ten-argument BiliImage Compose ABI. |
+
+The launcher is outside this pass. Version labels and obfuscated class names
+are evidence only and do not select runtime hooks.
+
+### Weather notification ownership on HyperOS 4
+
+On pandora OS4.0.10.0, SystemUI's IconManager can use NotifSmallIcon
+even for the bitmap from AppIconsManager. The descriptor type and notification
+package do not prove who supplied its current pixels. In particular, the
+[MIUINativeNotifyIcon setIcon hook](https://github.com/fankes/MIUINativeNotifyIcon/blob/3358dbe9771048a66ce9ba8c9ffdca0ad37ffe18/app/src/main/java/com/fankes/miui/notify/hook/entity/SystemUIHooker.kt#L2645-L2710)
+can replace descriptor.icon, clear preloadedIcon and tint its own glyph.
+
+- Follow a fresh, authenticated app bitmap through the factory and exact icon
+  object. Do not reconstruct a Weather descriptor from a ready snapshot,
+  notification resource ID or package name alone. Keep the provider's tint,
+  alpha, preloaded drawable and header wrapper under its control.
+- Previously issued Weather tags can refer to small icons. Ignore those
+  legacy tags on hot reload. Other apps retain their existing proof format.
+- Verify both directions in SystemUiStatusBarIconRuntimeDeviceTest. A real
+  app bitmap can be bound, then a foreign monochrome replacement must
+  survive black/white tint changes and replay. An unproven cached glyph must
+  survive even when the shared Weather snapshot is ready.
+- For end-to-end acceptance use an actual weather notification with both
+  modules enabled. Check light and dark status bars, shade, temperature
+  updates and theme changes. Simulated descriptor replacement on pandora
+  covers the ownership contract only.
+
+### Existing notifications after custom icon changes
+
+KeiHome saves local selections first. Reapply the active pack to publish them
+to all consumers together. Saving several choices must not trigger a full
+theme export and launcher refresh per choice. Keep the pending update visible
+and explain the publication step after a successful save or removal.
+
+On SystemUI, a pending notification row can be detached when the last
+snapshot finishes. Register one attach listener for that row and enqueue a
+normal replay on return. Drop it on reassignment, eviction and retirement.
+Keep the existing 64-row bound. Coalesce native cache refreshes in a fixed
+128 ms window without delaying direct bitmap readiness, and skip writing a
+bitmap still displayed by the same binding. Never use a repeating timer to
+poll the theme file. Only interrupt active loading batches on shutdown.
+Observer registration and cleanup must be allowed to finish.
+
+Pandora OS4.0.10.0 / Home 1029, Hyper dynamic pack, dark mode, HyperPods-X
+notification ID 10. The pre-change b1212 and candidate b1214 both showed
+the custom green shield and reverted to the headset after publication.
+Native cache refresh calls for add/remove were 11/4 and 3/3 respectively.
+These are single-run observations, not frame-time or battery measurements.
+The producer also updates its own notification. Use the detached-row device
+test to isolate the no-repost path. On this ROM keep KeiHome foreground
+during the long timeout test so the process freezer does not suspend JUnit.

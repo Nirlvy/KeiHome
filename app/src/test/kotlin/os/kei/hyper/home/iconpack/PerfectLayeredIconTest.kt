@@ -225,8 +225,17 @@ class PerfectLayeredIconTest {
       val artwork = entry.light as IconPackArtwork.Archive
       if (entry.nativeName in setOf("com.android.calendar", "com.android.deskclock")) {
         assertTrue(artwork.snapshot)
-        assertEquals("layer_animating_icons/${entry.nativeName}/quiet/quietImage.png",
-          artwork.variants.single().path)
+        val base = "layer_animating_icons/${entry.nativeName}/"
+        ZipFile(file).use { zip ->
+          val config = NativeLayerConfig.parse(zip.getInputStream(zip.getEntry(base + "config.xml"))
+            .use { it.readBytes() }, IconPackLimits(), availableLayers =
+              NativeLayerConfig.availableLayerDirectories(base, zip.entries().asSequence().map { it.name }.toSet()))
+          val slots = config.layers.map { base + it + "/quiet/quietImage.png" }
+          val complete = slots.size > 1 && slots.all { zip.getEntry(it) != null }
+          assertEquals(complete, artwork.nativeLayers)
+          assertEquals(if (complete) slots else listOf(base + "quiet/quietImage.png"),
+            artwork.variants.map { it.path })
+        }
       } else assertEquals(2, artwork.layers.size)
     }
     val resources = ZipFile(file).use { zip ->

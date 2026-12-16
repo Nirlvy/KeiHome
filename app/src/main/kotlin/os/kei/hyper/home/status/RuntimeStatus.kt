@@ -23,12 +23,29 @@ internal object LauncherRuntimeCapabilities {
   const val MAML_ZIP_SHARE = 1024
   const val MAML_ZIP_RELEASE = 2048
   const val BG_THREAD_PRIORITY = 4096
+  const val FOLDER_BLUR = 131072
+  const val DRAWER_BLUR = 262144
+  const val DRAWER_IDLE = 524288
+  const val CAROUSEL_IDLE = 1048576
   const val PERSISTENT_CHANNEL = 8192
   const val RECENTS_WHITE_BACKING = 16384
   const val LABEL_BADGE_DIMMING = 32768
-  const val KNOWN = 65535
+  const val APPEARANCE = 65536
+  const val INDEPENDENT_TITLES = 1 shl 21
+  const val KNOWN = 4194303
 
-  fun isValid(bits: Int): Boolean = bits in 0..KNOWN && (bits and GLASS_PAIR == 0 || bits and GLASS != 0) &&
+  fun validAppearance(options: Int): Boolean =
+    options in 0..255 && options and 3 != 3 && options and 48 != 48
+
+  fun supportedAppearance(options: Int, capabilities: Int): Int = when {
+    capabilities and INDEPENDENT_TITLES != 0 -> options
+    capabilities and APPEARANCE != 0 -> options and 15
+    else -> 0
+  }
+
+  fun isValid(bits: Int): Boolean = bits in 0..KNOWN &&
+    (bits and INDEPENDENT_TITLES == 0 || bits and APPEARANCE != 0) &&
+    (bits and APPEARANCE == 0 || bits and LABELS != 0) && (bits and GLASS_PAIR == 0 || bits and GLASS != 0) &&
     (bits and DOCK_HORIZONTAL_PADDING == 0 || bits and (DOCK or DOCK_LAYOUT) == (DOCK or DOCK_LAYOUT))
 }
 
@@ -61,6 +78,7 @@ internal data class RuntimeStatusReport(
   val detail: String? = null,
   val iconTheme: SystemIconThemeReport? = null,
   val launcherLabelMode: Int? = null,
+  val launcherAppearance: Int? = null,
   val dockGlassEnabled: Boolean? = null,
   val dockGlassPid: Int? = null,
   val dockGlassStartTicks: Long? = null,
@@ -74,7 +92,13 @@ internal data class RuntimeStatusReport(
   val launcherMamlZipShareEnabled: Boolean? = null,
   val launcherMamlZipReleaseEnabled: Boolean? = null,
   val launcherBgThreadPriorityEnabled: Boolean? = null,
+  val launcherFolderBlurEnabled: Boolean? = null,
+  val launcherDrawerBlurEnabled: Boolean? = null,
+  val launcherDrawerIdleEnabled: Boolean? = null,
+  val launcherCarouselIdleEnabled: Boolean? = null,
   val launcherLabelBadgeDimmingActive: Boolean? = null,
+  // Sent alongside the versioned report so older apps can still decode the core status.
+  val retirement: RetirementSnapshot? = null,
 ) {
   fun supportsLauncherCapability(capability: Int): Boolean? =
     launcherCapabilities?.takeIf {
@@ -121,6 +145,24 @@ internal data class RuntimeStatusReport(
       supportsLauncherCapability(LauncherRuntimeCapabilities.BG_THREAD_PRIORITY) == true &&
       launcherBgThreadPriorityEnabled == enabled
 
+  fun acknowledgesFolderBlur(enabled: Boolean?): Boolean =
+    enabled != null &&
+      supportsLauncherCapability(LauncherRuntimeCapabilities.FOLDER_BLUR) == true &&
+      launcherFolderBlurEnabled == enabled
+
+  fun acknowledgesDrawerBlur(enabled: Boolean?): Boolean =
+    enabled != null &&
+      supportsLauncherCapability(LauncherRuntimeCapabilities.DRAWER_BLUR) == true &&
+      launcherDrawerBlurEnabled == enabled
+  fun acknowledgesDrawerIdle(enabled: Boolean?): Boolean =
+    enabled != null &&
+      supportsLauncherCapability(LauncherRuntimeCapabilities.DRAWER_IDLE) == true &&
+      launcherDrawerIdleEnabled == enabled
+  fun acknowledgesCarouselIdle(enabled: Boolean?): Boolean =
+    enabled != null &&
+      supportsLauncherCapability(LauncherRuntimeCapabilities.CAROUSEL_IDLE) == true &&
+      launcherCarouselIdleEnabled == enabled
+
   fun isFresh(now: Long): Boolean = now >= checkedAtElapsed && now - checkedAtElapsed <= FRESHNESS_MS
 
   fun matches(request: RuntimeStatusRequest, now: Long): Boolean = request.isPending(now) && requestId == request.id &&
@@ -129,8 +171,20 @@ internal data class RuntimeStatusReport(
   // Schema 11 has 26 pipe-delimited fields; schemas 1..10 retain their field positions.
   // [23] MAML shared ZIP ACK (-1/0/1); [24] MAML deferred release ACK (-1/0/1);
   // [25] Background thread priority governance ACK (-1/0/1).
+  private val hasBlurAck get() = launcherFolderBlurEnabled != null || launcherDrawerBlurEnabled != null
+
+  // Append only the fields supported by this launcher. A carousel receipt
+  // can be present without a drawer receipt, represented by -1 in field 30.
+  private val schema get() = when {
+    launcherCarouselIdleEnabled != null -> 16
+    launcherDrawerIdleEnabled != null -> 15
+    hasBlurAck -> 14
+    launcherAppearance != null -> 13
+    else -> 12
+  }
+
   fun encode(): String = listOf(
-    "12", requestId, userId, moduleVersion, checkedAtElapsed, nativeState.name,
+    schema, requestId, userId, moduleVersion, checkedAtElapsed, nativeState.name,
     launcherPid ?: 0, launcherStartTicks ?: 0, refresh?.callbacks ?: -1,
     refresh?.completedAtMillis ?: 0,
     Base64.getEncoder().encodeToString(detail.orEmpty().take(400).toByteArray(Charsets.UTF_8)),
@@ -147,7 +201,15 @@ internal data class RuntimeStatusReport(
     launcherMamlZipReleaseEnabled?.let { if (it) 1 else 0 } ?: -1,
     launcherBgThreadPriorityEnabled?.let { if (it) 1 else 0 } ?: -1,
     launcherLabelBadgeDimmingActive?.let { if (it) 1 else 0 } ?: -1,
-  ).joinToString("|")
+  ).joinToString("|") + buildString {
+    if (schema >= 13) append('|').append(launcherAppearance ?: -1)
+    if (schema >= 14) {
+      append('|').append(launcherFolderBlurEnabled?.compareTo(false) ?: -1)
+      append('|').append(launcherDrawerBlurEnabled?.compareTo(false) ?: -1)
+    }
+    if (schema >= 15) append('|').append(launcherDrawerIdleEnabled?.compareTo(false) ?: -1)
+    if (schema >= 16) append('|').append(launcherCarouselIdleEnabled?.compareTo(false) ?: -1)
+  }
 
   companion object {
     const val FRESHNESS_MS = 30_000L
@@ -160,7 +222,12 @@ internal data class RuntimeStatusReport(
           (fields.size == 19 && fields[0] == "6") || (fields.size == 20 && fields[0] == "7") ||
           (fields.size == 21 && fields[0] == "8") || (fields.size == 23 && fields[0] == "9") ||
           (fields.size == 25 && fields[0] == "10") || (fields.size == 26 && fields[0] == "11") ||
-          (fields.size == 27 && fields[0] == "12"))) null else {
+          (fields.size == 27 && fields[0] == "12") || (fields.size == 28 && fields[0] == "13") ||
+          (((fields.size == 30 && fields[0] == "14") ||
+            (fields.size == 31 && fields[0] == "15" && fields[30].toInt() in 0..1) ||
+            (fields.size == 32 && fields[0] == "16" && fields[30].toInt() in -1..1 && fields[31].toInt() in 0..1)) &&
+            fields[27].toInt() >= -1 &&
+            fields[28].toInt() in -1..1 && fields[29].toInt() in -1..1))) null else {
         val state = NativeRuntimeState.valueOf(fields[5])
         val pid = fields[6].toInt().takeIf { it > 0 }
         val start = fields[7].toLong().takeIf { it > 0 }
@@ -173,6 +240,11 @@ internal data class RuntimeStatusReport(
           refresh = if (count >= 0 && refreshedAt > 0) IconRefreshReceipt(count, refreshedAt) else null,
           detail = String(Base64.getDecoder().decode(fields[10]), Charsets.UTF_8).takeIf { it.isNotEmpty() },
           iconTheme = fields.getOrNull(11)?.takeIf { it.isNotEmpty() }?.let(SystemIconThemeReport::decode),
+          launcherAppearance = fields.getOrNull(27)?.toInt()?.takeUnless { fields.size >= 30 && it == -1 },
+          launcherFolderBlurEnabled = fields.getOrNull(28)?.toInt()?.takeIf { it >= 0 }?.let { it == 1 },
+          launcherDrawerBlurEnabled = fields.getOrNull(29)?.toInt()?.takeIf { it >= 0 }?.let { it == 1 },
+          launcherDrawerIdleEnabled = fields.getOrNull(30)?.toInt()?.takeIf { it >= 0 }?.let { it == 1 },
+          launcherCarouselIdleEnabled = fields.getOrNull(31)?.toInt()?.takeIf { it >= 0 }?.let { it == 1 },
           launcherLabelMode = fields.getOrNull(12)?.toInt()?.takeIf { it in 0..2 },
           dockGlassEnabled = fields.getOrNull(13)?.toInt()?.takeIf { it in 0..1 }?.let { it == 1 },
           dockGlassPid = fields.getOrNull(14)?.toInt()?.takeIf { it > 0 },
@@ -211,6 +283,10 @@ internal data class RuntimeStatusReport(
               b == -1 || (b in 128..255 && it.launcherIconDimmingActive == true)
             })) &&
             (fields.size < 25 || (fields[23].toInt() in -1..1 && fields[24].toInt() in -1..1)) &&
+            (it.launcherAppearance == null || (LauncherRuntimeCapabilities.validAppearance(it.launcherAppearance) &&
+              (it.launcherAppearance < 16 || it.supportsLauncherCapability(LauncherRuntimeCapabilities.INDEPENDENT_TITLES) == true) &&
+              it.launcherLabelMode != null &&
+              it.supportsLauncherCapability(LauncherRuntimeCapabilities.APPEARANCE) == true)) &&
             (fields.size < 27 || fields[26].toInt() in -1..1) &&
             (fields.size < 26 || fields[25].toInt() in -1..1) &&
             (state != NativeRuntimeState.READY || (pid != null && start != null))

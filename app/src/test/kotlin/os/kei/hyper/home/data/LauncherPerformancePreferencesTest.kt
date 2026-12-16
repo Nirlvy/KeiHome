@@ -19,6 +19,7 @@ import os.kei.hyper.home.status.RuntimeStatusUiState
 import os.kei.hyper.home.ui.main.DesktopFeatureStatus
 import os.kei.hyper.home.ui.main.LauncherPerformanceUiState
 import os.kei.hyper.home.ui.main.desktopBgThreadPriorityStatus
+import os.kei.hyper.home.ui.main.desktopCarouselIdleStatus
 import os.kei.hyper.home.ui.main.desktopMamlZipReleaseStatus
 import os.kei.hyper.home.ui.main.desktopMamlZipShareStatus
 import os.kei.hyper.home.ui.main.launcherNeedsRestartAfterUpdate
@@ -37,6 +38,9 @@ class LauncherPerformancePreferencesTest {
     assertFalse(choice.mamlZipShare)
     assertFalse(choice.mamlZipRelease)
     assertFalse(choice.bgThreadPriority)
+    assertFalse(choice.drawerIdle)
+    assertFalse(choice.carouselIdle)
+    assertTrue(LauncherPerformancePreferences.affects(LauncherPerformancePreferences.KEY_CAROUSEL_IDLE))
     assertFalse(AppPreferencesState().dynamicIconIdleRate)
   }
 
@@ -92,6 +96,18 @@ class LauncherPerformancePreferencesTest {
       DesktopFeatureStatus.ACCEPTED,
       desktopMamlZipReleaseStatus(LauncherPerformanceUiState(saved = saved), runtime, inScope = true, now = 2_000L, moduleVersion = 100L),
     )
+    fun carousel(status: RuntimeStatusReport, restart: Boolean = false) = desktopCarouselIdleStatus(
+      LauncherPerformanceUiState(saved = saved.copy(carouselIdle = true)),
+      RuntimeStatusUiState(report = status),
+      inScope = true, now = 2_000L, moduleVersion = 100L, launcherNeedsRestart = restart,
+    )
+    val accepted = report.copy(launcherDrawerIdleEnabled = false, launcherCarouselIdleEnabled = true)
+    assertEquals(DesktopFeatureStatus.ACCEPTED, carousel(accepted))
+    assertEquals(DesktopFeatureStatus.PENDING, carousel(report.copy(launcherDrawerIdleEnabled = true)))
+    assertEquals(DesktopFeatureStatus.PENDING, carousel(accepted.copy(launcherCarouselIdleEnabled = false)))
+    val old = report.copy(launcherCapabilities = LauncherRuntimeCapabilities.DRAWER_IDLE)
+    assertEquals(DesktopFeatureStatus.UNAVAILABLE, carousel(old))
+    assertEquals(DesktopFeatureStatus.RESTART_REQUIRED, carousel(old, restart = true))
     val pendingOn = LauncherPerformanceChoice(mamlZipShare = true, mamlZipRelease = true)
     assertEquals(
       DesktopFeatureStatus.PENDING,

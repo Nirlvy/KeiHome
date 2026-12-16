@@ -191,7 +191,7 @@ extern uint32_t kh_dock_superellipse_enabled;
 extern uint64_t kh_dock_recents_corner_bits;
 extern uint64_t kh_dock_glass_scope_counts[3];
 extern const uint8_t kh_dock_template[], kh_dock_gate[], kh_dock_background[];
-extern const uint8_t kh_dock_parent_clip[];
+extern const uint8_t kh_dock_parent_clip[], kh_dock_themed_clip[];
 extern const uint8_t kh_dock_parent_cid[];
 extern const uint8_t kh_dock_glass_scope[], kh_dock_glass_child_scope[], kh_dock_glass_clip[], kh_dock_recents_radius[], kh_dock_recents_flight_radius[];
 extern const uint8_t kh_dock_config[], kh_dock_end[];

@@ -7,6 +7,9 @@
 #include "selection_profile.h"
 #include "icon_highlight_hooks.h"
 #include "small_folder_material.h"
+#include "transition_blur.h"
+#include "carousel_idle.h"
+#include "maml_icon_update.h"
 #include "icon_dimming_hooks.h"
 #include "recents_white_backing_hooks.h"
 #include "recents_white_backing_profile.h"
@@ -116,18 +119,26 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
     bool dimming_ready = false;
     RecentsWhiteBackingProfile recents_wb{};
     bool recents_wb_ready = false;
+    IconHighlightProfile highlight_profile{};
+    bool highlight_ready = false;
     SmallFolderMaterial folder{};
+    TransitionBlurSites blur{};
+    CarouselIdleSites carousel{};
+    MamlIconUpdate iconUpdate{};
     const bool first_discovery =
             verified.valid && g_shared_discovery_attempted.exchange(1, std::memory_order_acq_rel) == 0;
     if (first_discovery) {
         const auto image = verified.HighlightView();
         const Arm64DartEntryIndex index(image);
         ResolveSmallFolderMaterial(index, &folder);
+        blur = ResolveTransitionBlur(index);
+        carousel = ResolveCarouselIdle(index);
+        iconUpdate = ResolveMamlIconUpdate(index);
         LauncherLabelProfile state{};
         DockGlassRefreshProfile refresh{};
         const char* why = nullptr;
         if (ResolveLauncherLabelState(image, &state, &why, &index) &&
-                ResolveDockGlassRefresh(image, state, &refresh, &why)) {
+                ResolveDockGlassRefresh(image, state, &refresh, &why, &index)) {
             glass_ready = PrepareLauncherGlassMaterialForVerifiedImage(verified, &index, &state, &refresh);
             dock_ready = PrepareDockGlassForVerifiedImage(verified, &index, &state, &refresh);
         } else {
@@ -142,6 +153,8 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
                     "Recents white-backing fix inactive: %s",
                     recents_why ? recents_why : "recents white-backing contract");
         }
+        const char* highlight_why = nullptr;
+        highlight_ready = ResolveIconHighlight(image, &highlight_profile, &highlight_why, &index);
         labels = InstallLauncherLabelsForVerifiedImage(verified, &index);
     } else if (verified.valid) {
         // Idempotent retry after patches were already installed: avoid rescanning patched code
@@ -150,7 +163,13 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
         dock_ready = PrepareDockGlassForVerifiedImage(verified);
         labels = InstallLauncherLabelsForVerifiedImage(verified);
     }
-    const bool highlight = InstallIconHighlightForVerifiedImage(verified);
+    const bool highlight = InstallIconHighlightForVerifiedImage(
+            verified, highlight_ready ? &highlight_profile : nullptr);
+    if (first_discovery) {
+        InstallTransitionBlur(verified.HighlightView(), blur);
+        InstallCarouselIdle(verified.HighlightView(), carousel);
+        InstallMamlIconUpdate(verified.HighlightView(), iconUpdate);
+    }
     if (highlight && folder.build) {
         const bool installed = InstallSmallFolderMaterial(verified.HighlightView(), folder);
         __android_log_print(installed ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, "KeiHomeMaterial",
@@ -168,17 +187,24 @@ bool InstallMonetHooksAtLibraryLoad(void* handle) {
     // Monet hooks cannot receive policy through a highlight-only endpoint.
     // A verified launcher with no admitted feature still needs to report its
     // zero capability mask. Command handlers independently reject absent hooks.
-    if (!(monet || highlight || labels || dock || glass || icon_dimming || recents_wb_installed)) {
+    const bool folder_blur = __atomic_load_n(&kh_folder_blur_installed, __ATOMIC_ACQUIRE) != 0u;
+    const bool drawer_blur = __atomic_load_n(&kh_drawer_blur_installed, __ATOMIC_ACQUIRE) != 0u;
+    const bool drawer_idle = __atomic_load_n(&kh_drawer_idle_installed, __ATOMIC_ACQUIRE) != 0u;
+    const bool carousel_idle = __atomic_load_n(&kh_carousel_idle_installed, __ATOMIC_ACQUIRE) != 0u;
+    if (!(monet || highlight || labels || dock || glass || icon_dimming || recents_wb_installed ||
+            folder_blur || drawer_blur || drawer_idle || carousel_idle)) {
         __android_log_print(ANDROID_LOG_INFO, "KeiHomeMonet",
                 "No native feature contract admitted; status-only transport requested");
     }
     if (!StartNativeMonetPolicyServer()) {
         __android_log_print(ANDROID_LOG_WARN, "KeiHomeMonet",
                 "Authenticated status transport unavailable "
-                "(Monet=%u highlight=%u labels=%u dock=%u glass=%u iconDimming=%u recentsWb=%u)",
+                "(Monet=%u highlight=%u labels=%u dock=%u glass=%u iconDimming=%u recentsWb=%u "
+                "folderBlur=%u drawerBlur=%u drawerIdle=%u carouselIdle=%u)",
                 monet ? 1u : 0u, highlight ? 1u : 0u, labels ? 1u : 0u,
                 dock ? 1u : 0u, glass ? 1u : 0u, icon_dimming ? 1u : 0u,
-                recents_wb_installed ? 1u : 0u);
+                recents_wb_installed ? 1u : 0u, folder_blur ? 1u : 0u, drawer_blur ? 1u : 0u,
+                drawer_idle ? 1u : 0u, carousel_idle ? 1u : 0u);
     }
     return monet;
 }

@@ -49,6 +49,8 @@ internal class MainThreadReplayGate(
     }
   }
 
+  fun postDelayed(runnable: Runnable, delayMs: Long): Boolean = main.postDelayed(runnable, delayMs)
+
   fun post(runnable: Runnable): Boolean = main.post(runnable)
 
   fun post(action: () -> Unit): Boolean = main.post(action)

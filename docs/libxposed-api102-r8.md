@@ -123,6 +123,29 @@ reflects the original automatic dispatch. The later service callback establishes
 recovery independently. The observation is specific to 7944. A separate b0602
 install lost Security `:cache` to `umms_selfcheck` (4, `PROCESS_DIED`).
 
+### Post-update `IXposedService` binder split-brain recovery
+
+On LSPosed `2.2.2-log (7971)`, an in-place APK update deletes the old `/data/app/~~.../base.apk`
+path before `ConfigManager.cacheModules()` runs. If `os.kei.hyper.home` starts before `PACKAGE_ADDED`
+finishes caching (for example via `MY_PACKAGE_REPLACED` or an immediate launch after install),
+`LSPModuleService` delivers the pre-update `IXposedService` binder holding the old
+`LSPInjectedModuleService` channel and marks `(packageName, uid)` as already delivered. When
+`cacheModules()` then evicts the missing old APK entry and constructs a brand-new
+`LSPInjectedModuleService` for the updated APK, reloaded targets (`system_server`, `SystemUI`,
+`ThemeManager`, etc.) register their `RemotePreferences` listeners on the new channel while the
+app process remains bound to the retired one: writes still persist to SQLite, but push broadcasts
+never reach reloaded targets (producing infinite runtime-status timeouts and silent remote-setting
+drops).
+
+KeiHome recovers cleanly without restarting the UI process: `StaleServiceBinderPolicy` detects
+bindings acquired inside the post-update window (or before `system_server` reaches `UP_TO_DATE`
+on the installed `versionCode`) and also acts as a bounded reactive fallback on `UP_TO_DATE`
+runtime-status timeouts. `FrameworkBinderRefresher` briefly binds the unexported, same-UID helper
+`FrameworkBinderRefreshService` (`:binder_refresh`), causing Android's `IProcessObserver` to push
+the current `IXposedService` binder to `XposedProvider` in the main process, cancels superseded
+probes so `RuntimeStatusProtocol.mailboxMutex` is released immediately, and exits the helper
+process right after unbind.
+
 ### Frozen optional targets and `status=3` (`HOT_RELOAD_IN_PROGRESS`)
 
 On 2026-12-08 on physical `pandora` running LSPosed `2.2.2-log (7961)`, two
@@ -184,3 +207,33 @@ Evidence: `.artifacts/research/status-version-r8-20261112/`.
 The synthetic entry probe does not establish a live system cold boot, framework
 attachment or classloader collection. The dated receipt records final validation;
 do not replace actual reload acceptance with ABI inspection or Hook counts alone.
+
+## Artifact matrix and upstream status (2026-12-15)
+
+| Artifact | KeiHome usage | Upstream status (verified 2026-12-15) |
+| --- | --- | --- |
+| `io.github.libxposed:api` | `compileOnly` + `testImplementation` (`102.0.0`) | Latest Maven Central release is `102.0.0` (`2026-06-13`); `master` (`79b75b49`) has docs/Javadoc updates only. Bytecode (`api-102.0.0-api.jar`) defines `ExceptionMode.{DEFAULT, PROTECTIVE, PASSTHROUGH}`. |
+| `io.github.libxposed:service` | `implementation` (`102.0.0`) | Latest Maven Central release is `102.0.0` (`2026-06-13`). `master` (`4eca9b61` / `0cfe0a4c`) adds `android:directBootAware="true"` to `XposedProvider` and bumps `libVersion` to `102.0.1`, but neither a Maven Central release nor a `102.0.1-SNAPSHOT` has been published. |
+| `io.github.libxposed:interface` | Transitive via `service` (`102.0.0`) | Latest Maven Central release is `102.0.0`; only frameworks depend on it directly. |
+| `io.github.libxposed:lint` | Automatic via `lintPublish` (`1.0.0`) | Latest Maven Central release is `1.0.0`; enforces `XposedNewApi` and `XposedInternalApi`. |
+| `io.github.libxposed:helper` | Unused | Unmaintained since `2023-02-12` (obsolete API 100); HTTP 404 on Maven Central and Snapshots. KeiHome uses `org.luckypray:dexkit:2.3.1` for obfuscated symbol resolution. |
+
+### Direct Boot prerequisite for `service:102.0.1+`
+
+Once `io.github.libxposed:service:102.0.1` (or any later release carrying `4eca9b61`) is published,
+its merged `XposedProvider` declares `android:directBootAware="true"`, allowing LSPosed to launch
+the app process and invoke `KeiHomeApplication.onCreate()` before the user's first unlock after
+reboot. Before upgrading past `service:102.0.0`, guard credential-encrypted (CE) storage
+initialization in `KeiHomeApplication.onCreate()` (`OnboardingPreferences`, `AppLaunchAppearance`
+MMKV setup, and `AppLogStore`) behind `UserManager.isUserUnlocked` or move pre-unlock state to
+device-protected (DE) storage.
+
+### Upstream Sonatype snapshots are not drop-in UI snapshots
+
+Both `libxposed/api` and `libxposed/service` expose a manual `workflow_dispatch` snapshot workflow
+publishing to `https://central.sonatype.com/repository/maven-snapshots`. As of `2026-12-15`, that
+repository contains `103.0.0-SNAPSHOT` and `104.0.0-SNAPSHOT` published on `2026-10-29` from the
+unmerged `feat/remote-service` draft branch (Open PR `#16: Bump service interface to API 103`).
+Unlike client-only UI library snapshots (such as MIUIX), `libxposed` defines the ABI contract
+between modules and the host LSPosed framework. Keep production builds pinned to Maven Central
+`102.0.0` until target LSPosed releases actually implement a newer API version.

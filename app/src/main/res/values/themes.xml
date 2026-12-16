@@ -8,6 +8,8 @@
         <item name="android:windowSplashScreenBehavior">icon_preferred</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
     </style>
     <style name="Theme.KeiHome.ThemeWindow" parent="Theme.KeiHome">
         <item name="android:windowBackground">@android:color/transparent</item>

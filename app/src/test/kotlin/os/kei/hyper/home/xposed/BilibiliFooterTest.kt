@@ -16,6 +16,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BilibiliFooterTest {
+  @Test fun addressSheetFillsOnlyAnExactGestureGap() {
+    fun gap(left: Int = 0, top: Int = 0, width: Int = 1220, height: Int = 2591,
+      bottom: Int = 65, tappable: Int = 0, mandatory: Int = 65, ime: Boolean = false) =
+      addressGestureGap(1220, 2656, left, top, width, height, bottom, tappable, mandatory, ime)
+    assertTrue(gap())
+    assertTrue(gap(top = 210, height = 2381))
+    assertFalse(gap(height = 2656))
+    assertFalse(gap(height = 2590))
+    assertFalse(gap(left = 1))
+    assertFalse(gap(width = 900))
+    assertFalse(gap(bottom = 0))
+    assertFalse(gap(tappable = 65))
+    assertFalse(gap(mandatory = 0))
+    assertFalse(gap(ime = true))
+  }
+
   private class PlainScope {
     var count = 0
     fun invalidate() { count++ }
@@ -178,6 +194,35 @@ class BilibiliFooterTest {
     assertFalse(isFooterAlignedToInset(0, 1220, 2595, decorWidth = 1220, insetTop = 2591))
     assertFalse(isFooterAlignedToInset(4, 1220, 2591, decorWidth = 1220, insetTop = 2591))
     assertNotNull(BilibiliHomeFooterRuntime.findLifecycleResume(android.app.Activity::class.java))
+  }
+
+  @Test fun composeEvictionNeverDisposesSynchronouslyInsideActiveComposition() {
+    // Live skin replacement (e.g. BBZQ CustomSkinApplier GARB_CHANGE) and detached skin-to-solid
+    // transitions must not dispose and recreate AbstractComposeView inline.
+    assertEquals(
+      ComposeEvictionAction.NONE,
+      composeEvictionAction(inComposition = true, evictComposition = false, hadBinding = true, composeObserved = true),
+    )
+    assertEquals(
+      ComposeEvictionAction.NONE,
+      composeEvictionAction(inComposition = false, evictComposition = false, hadBinding = true, composeObserved = true),
+    )
+    // Error/multi-match abort inside active composition defers eviction until after the frame.
+    assertEquals(
+      ComposeEvictionAction.DEFERRED,
+      composeEvictionAction(inComposition = true, evictComposition = true, hadBinding = true, composeObserved = true),
+    )
+    // Retirement / disable outside composition evicts immediately even if a prior skin switch
+    // already cleared the active binding (`hadBinding = false`, `composeObserved = true`).
+    assertEquals(
+      ComposeEvictionAction.IMMEDIATE,
+      composeEvictionAction(inComposition = false, evictComposition = true, hadBinding = false, composeObserved = true),
+    )
+    // Unobserved sessions do not trigger composition teardown.
+    assertEquals(
+      ComposeEvictionAction.NONE,
+      composeEvictionAction(inComposition = false, evictComposition = true, hadBinding = false, composeObserved = false),
+    )
   }
 
   @Test fun profileCacheRoundTripsComposeAndLegacyProfilesAndInvalidatesOnApkChange() {

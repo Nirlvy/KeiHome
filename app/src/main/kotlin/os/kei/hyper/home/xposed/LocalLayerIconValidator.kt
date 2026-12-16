@@ -8,6 +8,8 @@ import os.kei.hyper.home.iconpack.validNativeIconName
 
 /** Narrow admission for native layer modules. Does not extend the legacy fancy-icon policy. */
 internal object LocalLayerIconValidator {
+  // Static archives also carry resource IDs (e.g. sym_def_app_icon), never component aliases.
+  private val staticResourceId = Regex("[A-Za-z_][A-Za-z0-9_]{0,239}")
   private val limits = IconPackLimits(maxXmlBytes = 64 * 1024, maxMappings = 1024)
   private val geometry = setOf("x", "y", "w", "h", "rotation", "alpha", "scaleX", "scaleY",
     "pivotX", "pivotY", "pivotZ", "rotationX", "rotationY")
@@ -145,7 +147,7 @@ internal object LocalLayerIconValidator {
     }
     for (path in static) {
       val pieces = path.removePrefix("nightmode/").split('/')
-      require(pieces.size == 4 && validNativeIconName(pieces[2]) &&
+      require(pieces.size == 4 && (validNativeIconName(pieces[2]) || staticResourceId.matches(pieces[2])) &&
         pieces[3] in setOf("0.png", "1.png")) { "Unsupported static layer resource" }
       val prefix = path.substringBeforeLast('/')
       require("$prefix/0.png" in paths && "$prefix/1.png" in paths) { "Incomplete static layer pair" }
@@ -324,8 +326,9 @@ internal object LocalLayerIconValidator {
             }
           }
           "src" -> if (tag == "Lottie") {
-            require(value.matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\\.json")) &&
-              !value.contains("..") && base + value in paths) { "Missing or nonlocal Lottie JSON" }
+            val validLottieName = value.matches(Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\\.json")) ||
+              (value.endsWith(".json") && validNativeIconName(value.removeSuffix(".json")))
+            require(validLottieName && !value.contains("..") && base + value in paths) { "Missing or nonlocal Lottie JSON" }
           } else require(imagePath.matches(value)) { "Nonlocal layer image" }
           "srcid" -> require(value == "#date" && attrs["src"] == "num.png") { "Unsupported date image selector" }
           "type" -> require(if (tag == "VariableCommand") value in setOf("number", "string") else value in setOf("number", "float", "int"))

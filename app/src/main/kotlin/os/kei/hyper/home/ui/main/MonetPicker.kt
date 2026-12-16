@@ -12,7 +12,9 @@ import top.yukonga.miuix.kmp.glass.glassPress
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import os.kei.hyper.home.ui.components.LocalOs4GlassSurface
+import os.kei.hyper.home.ui.components.LocalOs4SheetHeaderPadding
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
+import os.kei.hyper.home.ui.components.os4SheetBottomSafeInsets
 import top.yukonga.miuix.kmp.glass.GlassCard
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -439,7 +442,13 @@ internal fun MonetPicker(
       scrollOffset = { sheetScroll.value.toFloat() },
       modifier = Modifier.testTag("monet.panel.${sheet.name}")) {
       sheetState.SaveableStateProvider(sheet.name) {
-        Column(Modifier.fillMaxWidth().verticalScroll(sheetScroll)) {
+        Column(
+          Modifier.fillMaxWidth()
+            .verticalScroll(sheetScroll)
+            .padding(LocalOs4SheetHeaderPadding.current)
+            .windowInsetsPadding(os4SheetBottomSafeInsets())
+            .padding(bottom = 16.dp),
+        ) {
           renderSection(sheet)
         }
       }

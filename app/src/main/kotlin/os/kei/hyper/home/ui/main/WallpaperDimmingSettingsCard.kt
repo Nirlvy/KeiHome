@@ -63,6 +63,7 @@ import os.kei.hyper.home.data.WallpaperDimStrengths
 import os.kei.hyper.home.data.WallpaperDimStyle
 import os.kei.hyper.home.ui.components.Os4AnimatedVisibility
 import os.kei.hyper.home.ui.components.Os4DetailsSheet
+import os.kei.hyper.home.ui.components.os4SheetHeaderTabHorizontalPadding
 import os.kei.hyper.home.ui.components.Os4DropdownPreference
 import os.kei.hyper.home.ui.components.Os4RefreshIconButton
 import os.kei.hyper.home.ui.components.Os4TrailingChevron
@@ -195,7 +196,7 @@ private fun WallpaperDimmingStrengthSheet(
         Os4ViewTabs(
           tabs,
           selectedTab, { selected = it },
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = os4SheetHeaderTabHorizontalPadding(24.dp), vertical = 4.dp),
         )
       }
     }) {
