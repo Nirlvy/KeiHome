@@ -21,6 +21,11 @@ internal data class SystemIconFallback private constructor(val name: String) {
         .substringBefore(":system-fallback-v4:")
         .substringBefore(":system-fallback-v5:")
         .substringBefore(SOURCE_SUFFIX)
+    fun fromSourceId(id: String): SystemIconFallback? {
+      val index = id.indexOf(SOURCE_SUFFIX)
+      if (index < 0) return null
+      return runCatching { valueOf(id.substring(index + SOURCE_SUFFIX.length)) }.getOrNull()
+    }
     fun perfect(style: String): SystemIconFallback {
       require(style.length in 1..128 && style.isNotBlank() && style != "common" &&
         !style.startsWith('.') && style !in setOf(".", "..") &&

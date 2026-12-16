@@ -6,7 +6,7 @@ import os.kei.hyper.home.data.RecommendedIconMappings
 
 class IconGenerationManifestTest {
   @Test fun schema34RoundTripsWithTheSameDecisionRowsAsSchema33() {
-    val current = IconGenerationManifest(schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+    val current = IconGenerationManifest(schemaVersion = 34,
       monetUnadaptedIcons = true, dynamicIconIdleRate = true)
     assertEquals(34, current.schemaVersion)
     val previous = current.copy(schemaVersion = 33)
@@ -14,6 +14,42 @@ class IconGenerationManifestTest {
       "KeiHomeIconGeneration33\n", "KeiHomeIconGeneration34\n").encodeToByteArray()
     assertArrayEquals(expected, current.encode())
     assertEquals(current, IconGenerationManifest.decode(expected))
+  }
+
+  @Test fun schema35RoundTripsSourceAppearanceFlattenableAndLayerProgramsAndRejectsInSchema34() {
+    assertEquals(35, IconGenerationManifest.CURRENT_SCHEMA)
+    for (appearance in listOf(null, os.kei.hyper.home.data.IconPackAppearance.SYSTEM,
+      os.kei.hyper.home.data.IconPackAppearance.LIGHT, os.kei.hyper.home.data.IconPackAppearance.DARK)) {
+      for (flattenable in listOf(null, false, true)) {
+        for (layerPrograms in listOf(null, false, true)) {
+          val manifest = IconGenerationManifest(
+            schemaVersion = IconGenerationManifest.CURRENT_SCHEMA,
+            sourceAppearance = appearance,
+            flattenableSelectors = flattenable,
+            hasDynamicLayerPrograms = layerPrograms,
+          )
+          assertEquals(manifest, IconGenerationManifest.decode(manifest.encode()))
+        }
+      }
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      IconGenerationManifest(
+        schemaVersion = 34,
+        sourceAppearance = os.kei.hyper.home.data.IconPackAppearance.DARK,
+      ).encode()
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      IconGenerationManifest(
+        schemaVersion = 34,
+        flattenableSelectors = true,
+      ).encode()
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      IconGenerationManifest(
+        schemaVersion = 34,
+        hasDynamicLayerPrograms = false,
+      ).encode()
+    }
   }
 
   @Test fun forceHyperOs4IdentityRoundTripsInSchema33AndIsRejectedInSchema32() {

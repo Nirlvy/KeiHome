@@ -108,7 +108,7 @@ internal class AppearancePrimaryResolver(
 internal class MonetColorSynchronizer(
   private val retirementSnapshot: () -> RetirementSnapshot,
   private val iconTheme: ActiveIconTheme,
-  hasAppearanceVariants: () -> Boolean = { true },
+  private val hasAppearanceVariants: () -> Boolean = { true },
   private val systemClassLoader: () -> ClassLoader? = { null },
   private val nativeBrokerInstallFailure: () -> String? = { null },
   private val recentBrokerFailure: () -> String? = { NativeMonetSocketBroker.recentFailure() },
@@ -522,9 +522,14 @@ internal class MonetColorSynchronizer(
           val nightOverride = s?.primaryNightCount?.takeIf {
             s.mode == SystemIconThemeReport.StaticAppearanceMode.DARK && it >= 0
           }
+          val fallbackMode = if (hasAppearanceVariants()) {
+            SystemIconThemeReport.StaticAppearanceMode.UNKNOWN
+          } else {
+            SystemIconThemeReport.StaticAppearanceMode.NONE
+          }
           return iconTheme.describe(
             primaryIdentity = primarySha,
-            staticAppearanceMode = s?.mode ?: SystemIconThemeReport.StaticAppearanceMode.NONE,
+            staticAppearanceMode = s?.mode ?: fallbackMode,
             nightResourceCountOverride = nightOverride,
             appliedAtMillisOverride = s?.appliedAtMillis?.takeIf { it > 0L },
           )

@@ -129,11 +129,24 @@ internal object IconPackHandoffs {
     val extraIconStyle = withContext(Dispatchers.IO) {
       ExtraIcons.snapshotStyle(context)
     }
-    val effectiveExtraIcons = extraIcons - preserved - custom.packages
+    val policy = os.kei.hyper.home.iconpack.EffectivePackBuildPolicy.resolve(
+      pack = pack,
+      rawAppearance = appearance,
+      includePalette = includePalette,
+      fallback = systemFallback,
+      darkIconDimming = darkIconDimming,
+      staticAppearanceIcons = false,
+      systemAppNameMatching = systemAppNameMatching,
+      colorOsForOtherPacks = colorOsForOtherPacks,
+      preservedPackages = preserved,
+      customizedPackages = custom.packages,
+      extraIconPackages = extraIcons,
+    )
+    val effectiveExtraIcons = policy.effectiveExtraIcons
     val exportTargets = targets.filterNot { it.packageName in preserved }
-    val isNative = pack.format == IconPackFormat.MIUI_MTZ || pack.format == IconPackFormat.MIUI_ICONS
-    val effectiveDimming = effectiveDarkIconDimming(pack, appearance, darkIconDimming, includePalette)
-    val sourceAppearance = if (isNative) IconPackAppearance.SYSTEM else appearance.normalized()
+    val isNative = policy.isNative
+    val effectiveDimming = policy.effectiveDimming
+    val sourceAppearance = policy.sourceAppearance
     val hasColorOsLive = pack.colorOsProfile?.let { profile ->
       exportTargets.any { profile.source(it)?.requiresLiveIcon == true }
     } == true
@@ -361,8 +374,7 @@ internal object IconPackHandoffs {
           (pack.source as? IconPackSource.Installed)?.versionName,
         )
         try {
-          val replaceExtraIcons = if (!isNative && sourceAppearance == IconPackAppearance.LIGHT)
-            emptySet() else effectiveExtraIcons
+          val replaceExtraIcons = effectiveExtraIcons
           val runMonet = monetUnadaptedIcons || monetFullBleedIconPadding
           val prepareStartNs = System.nanoTime()
           var maskMs = 0L
@@ -527,6 +539,7 @@ internal object IconPackHandoffs {
                 darkIconDimming = effectiveDimming.enabled,
                 darkIconDimmingScope = effectiveDimming.scope,
                 dynamicIconIdleRate = dynamicIconIdleRate,
+                sourceAppearance = sourceAppearance,
               )
               caller.ensureActive()
               onProgress(ColorOsGenerationProgress(ColorOsGenerationStage.STAMPING))
@@ -894,6 +907,27 @@ internal object IconPackHandoffs {
                   "MAML paths aliased=${mamlPaths.aliasedCount} unresolvedSample=${mamlPaths.unresolved.size}",
                 )
               }
+              // Stamp exact post-stage archive capabilities (flattenable static selectors and
+              // layer_animating_icons presence) using the same planner as NativeAppearanceVariants.
+              val finalPaths = overlay.paths()
+              val hasLayerPrograms = finalPaths.any(os.kei.hyper.home.iconpack.LayerProgramIdleRate::isProgramPath)
+              val finalSystemNames = overlay.read(SystemIconFallbackManifest.PATH, SystemIconFallbackManifest.MAX_BYTES) {
+                caller.ensureActive()
+              }?.let { runCatching { SystemIconFallbackManifest.decode(it).names }.getOrNull() }.orEmpty()
+              val hasFlattenable = os.kei.hyper.home.iconpack.NativeAppearanceVariants.hasFlattenableSelectors(
+                paths = finalPaths,
+                read = { path, limit -> overlay.read(path, limit) { caller.ensureActive() } },
+                systemNames = finalSystemNames,
+                generation = generation,
+                check = { caller.ensureActive() },
+              )
+              overlay.putInMemory(
+                IconGenerationManifest.PATH,
+                generation.copy(
+                  flattenableSelectors = hasFlattenable,
+                  hasDynamicLayerPrograms = hasLayerPrograms,
+                ).encode(),
+              )
               overlay
             }
             val writeProgress = progress(writeStage)

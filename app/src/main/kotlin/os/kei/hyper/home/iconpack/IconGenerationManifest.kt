@@ -1,6 +1,7 @@
 package os.kei.hyper.home.iconpack
 
 import os.kei.hyper.home.data.DarkIconDimmingScope
+import os.kei.hyper.home.data.IconPackAppearance
 import os.kei.hyper.home.data.RecommendedIconMappings
 
 /** Applied generation decisions, independent of preview additions and catalog size. */
@@ -29,6 +30,9 @@ internal data class IconGenerationManifest(
   val darkIconDimming: Boolean = false,
   val darkIconDimmingScope: DarkIconDimmingScope = DarkIconDimmingScope.UNADAPTED_ONLY,
   val dynamicIconIdleRate: Boolean = false,
+  val sourceAppearance: IconPackAppearance? = null,
+  val flattenableSelectors: Boolean? = null,
+  val hasDynamicLayerPrograms: Boolean? = null,
 ) {
   fun encode(): ByteArray {
     require(schemaVersion in 1..CURRENT_SCHEMA && (schemaVersion != 1 || !installedOnly) &&
@@ -54,13 +58,21 @@ internal data class IconGenerationManifest(
     require(schemaVersion >= EXTRA_ICON_STYLE_SCHEMA || extraIconStyle == ExtraIconStyle.CLASSIC_ADAPTIVE)
     require(schemaVersion >= DARK_ICON_DIMMING_SCHEMA || !darkIconDimming)
     require(schemaVersion >= DYNAMIC_ICON_IDLE_RATE_SCHEMA || !dynamicIconIdleRate)
+    require(schemaVersion >= UPDATE_CONTRACT_SCHEMA ||
+      (sourceAppearance == null && flattenableSelectors == null && hasDynamicLayerPrograms == null))
+    require(sourceAppearance == null || sourceAppearance in VALID_SOURCE_APPEARANCES)
     val darkDimToken = when {
       !darkIconDimming -> "off"
       darkIconDimmingScope == DarkIconDimmingScope.ALL -> "all"
       else -> "unadapted"
     }
     return (listOf("KeiHomeIconGeneration$schemaVersion") +
-    listOfNotNull(customIconIdentity?.let { "custom\t$it" }) +
+    listOfNotNull(
+      customIconIdentity?.let { "custom\t$it" },
+      sourceAppearance?.let { "appearance\t${it.name.lowercase()}" },
+      flattenableSelectors?.let { "flattenable\t${if (it) "on" else "off"}" },
+      hasDynamicLayerPrograms?.let { "layer-programs\t${if (it) "on" else "off"}" },
+    ) +
     (if (schemaVersion >= DYNAMIC_ICON_IDLE_RATE_SCHEMA) listOf("idle-rate\t${if (dynamicIconIdleRate) "on" else "off"}") else emptyList()) +
     (if (schemaVersion >= EXTRA_ICON_STYLE_SCHEMA) listOf("extra-style\t${extraIconStyle.storageValue}") else emptyList()) +
     (if (schemaVersion >= DARK_ICON_DIMMING_SCHEMA) listOf("dark-dim\t$darkDimToken") else emptyList()) +
@@ -81,7 +93,8 @@ internal data class IconGenerationManifest(
   }
 
   companion object {
-    const val CURRENT_SCHEMA = 34
+    const val CURRENT_SCHEMA = 35
+    const val UPDATE_CONTRACT_SCHEMA = 35
     const val COLOR_OS_TINTED_FALLBACK_SCHEMA = 34
     const val UNIFIED_MASK_POLICY_SCHEMA = 33
     const val COLOR_OS_NATIVE_DARK_SCHEMA = 32
@@ -136,6 +149,7 @@ internal data class IconGenerationManifest(
         "KeiHomeIconGeneration32" -> 32
         "KeiHomeIconGeneration33" -> 33
         "KeiHomeIconGeneration34" -> 34
+        "KeiHomeIconGeneration35" -> 35
         else -> error("Unknown generation schema")
       }
       require(lines.last().isEmpty() && lines.size <= maxLines(schema))
@@ -153,10 +167,32 @@ internal data class IconGenerationManifest(
       var darkDim: Pair<Boolean, DarkIconDimmingScope>? = null
       var extraStyle: ExtraIconStyle? = null
       var idleRate: Boolean? = null
+      var sourceAppearance: IconPackAppearance? = null
+      var flattenableSelectors: Boolean? = null
+      var hasDynamicLayerPrograms: Boolean? = null
       fun target(value: String) = IconPackComponent.parse(value)?.flattened == value
       lines.drop(1).dropLast(1).forEach { line ->
         val row = line.split('\t')
         when (row.first()) {
+          "appearance" -> {
+            require(schema >= UPDATE_CONTRACT_SCHEMA && row.size == 2 && sourceAppearance == null)
+            sourceAppearance = when (row[1]) {
+              "system" -> IconPackAppearance.SYSTEM
+              "light" -> IconPackAppearance.LIGHT
+              "dark" -> IconPackAppearance.DARK
+              else -> error("Unknown appearance value")
+            }
+          }
+          "flattenable" -> {
+            require(schema >= UPDATE_CONTRACT_SCHEMA && row.size == 2 && flattenableSelectors == null &&
+              row[1] in setOf("on", "off"))
+            flattenableSelectors = row[1] == "on"
+          }
+          "layer-programs" -> {
+            require(schema >= UPDATE_CONTRACT_SCHEMA && row.size == 2 && hasDynamicLayerPrograms == null &&
+              row[1] in setOf("on", "off"))
+            hasDynamicLayerPrograms = row[1] == "on"
+          }
           "idle-rate" -> {
             require(schema >= DYNAMIC_ICON_IDLE_RATE_SCHEMA && row.size == 2 && idleRate == null && row[1] in setOf("on", "off"))
             idleRate = row[1] == "on"
@@ -252,12 +288,21 @@ internal data class IconGenerationManifest(
         darkIconDimming = darkDim?.first == true,
         darkIconDimmingScope = darkDim?.second ?: DarkIconDimmingScope.UNADAPTED_ONLY,
         dynamicIconIdleRate = idleRate == true,
+        sourceAppearance = sourceAppearance,
+        flattenableSelectors = flattenableSelectors,
+        hasDynamicLayerPrograms = hasDynamicLayerPrograms,
       ).also {
         require(it.encode().contentEquals(bytes)) { "Noncanonical generation decisions" }
       }
     }
+    private val VALID_SOURCE_APPEARANCES = setOf(
+      IconPackAppearance.SYSTEM,
+      IconPackAppearance.LIGHT,
+      IconPackAppearance.DARK,
+    )
     // Active components can add one row per previously considered target.
-    private fun maxLines(schema: Int) = if (schema >= DYNAMIC_ICON_IDLE_RATE_SCHEMA) 60016 + ExtraIcon.entries.size
+    private fun maxLines(schema: Int) = if (schema >= UPDATE_CONTRACT_SCHEMA) 60019 + ExtraIcon.entries.size
+      else if (schema >= DYNAMIC_ICON_IDLE_RATE_SCHEMA) 60016 + ExtraIcon.entries.size
       else if (schema >= EXTRA_ICON_STYLE_SCHEMA) 60015 + ExtraIcon.entries.size
       else if (schema >= DARK_ICON_DIMMING_SCHEMA) 60014 + ExtraIcon.entries.size
       else if (schema >= 17) 60013 + ExtraIcon.entries.size
