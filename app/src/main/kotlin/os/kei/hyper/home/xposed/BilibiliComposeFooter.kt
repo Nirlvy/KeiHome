@@ -374,7 +374,7 @@ internal class BilibiliComposeFooter private constructor(
       val image = footer.invokes.filter {
         it.className == IMAGE && it.name == "BiliImage"
       }.distinctBy { it.descriptor }.single()
-      return bind(loader, footer.getMethodInstance(loader), image.getMethodInstance(loader))
+      return bind(loader, footer.reflectMethod(loader), image.reflectMethod(loader))
     }
 
     fun bind(loader: ClassLoader, footer: Method, image: Method): BilibiliComposeFooter {

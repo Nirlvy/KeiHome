@@ -825,7 +825,7 @@ internal class BilibiliHomeFooterRuntime(
         }
       }
       val home = if (byIntent.size == 1) {
-        byIntent.single().getMethodInstance(loader).declaringClass.asSubclass(Activity::class.java)
+        byIntent.single().reflectMethod(loader).declaringClass.asSubclass(Activity::class.java)
       } else {
         // Tier 2: Known home activity host carrying the tab-routing protocol.
         Class.forName("tv.danmaku.bili.MainActivityV2", false, loader).asSubclass(Activity::class.java)

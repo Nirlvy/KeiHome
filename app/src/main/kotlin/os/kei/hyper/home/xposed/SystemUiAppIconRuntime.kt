@@ -497,9 +497,9 @@ internal class SystemUiAppIconRuntime(
       check(consumer.usingStrings.containsAll(listOf("android.appInfo", "miui.appIcon")))
 
       val hostLoader = checkNotNull(owner.classLoader)
-      check(bitmap.getMethodInstance(hostLoader) == method)
+      check(bitmap.reflectMethod(hostLoader) == method)
       // The native notification consumer must resolve the very class being hooked.
-      val caller = consumer.getMethodInstance(hostLoader)
+      val caller = consumer.reflectMethod(hostLoader)
       check(Class.forName(OWNER, false, caller.declaringClass.classLoader) === owner) {
         "SystemUI notification consumer uses a different app icon class"
       }

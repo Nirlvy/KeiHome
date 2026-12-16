@@ -123,19 +123,17 @@ internal class SystemUiIslandAppIconProfile private constructor(
           snapshot(nativeCaller), MaterialField(field.descriptor, field.className, field.typeName, field.modifiers),
         ))
         // Reify the proven graph in this loader, not a second package-context copy of the plugin.
-        for (data in listOf(factory, load, cache, cacheBitmap, put)) {
-          check(data.getMethodInstance(loader).declaringClass === owner)
+        val method = factory.reflectMethod(loader, accessible = true)
+        check(method.declaringClass === owner)
+        for (data in listOf(load, cache, cacheBitmap, put)) {
+          check(data.reflectMethod(loader).declaringClass === owner)
         }
-        check(nativeCaller.getMethodInstance(loader).declaringClass === caller)
-        val reflectedField = field.getFieldInstance(loader)
+        check(nativeCaller.reflectMethod(loader).declaringClass === caller)
+        val reflectedField = field.reflectField(loader, accessible = true)
         check(reflectedField.declaringClass === owner && reflectedField.type == SparseArray::class.java)
-        val method = factory.getMethodInstance(loader)
         check(method.returnType == Drawable::class.java &&
           method.parameterTypes.map { it.name } == contract.PARAMETERS)
-        SystemUiIslandAppIconProfile(
-          method.apply { isAccessible = true },
-          reflectedField.apply { isAccessible = true },
-        )
+        SystemUiIslandAppIconProfile(method, reflectedField)
       }
     }
   }

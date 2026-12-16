@@ -236,13 +236,13 @@ internal class RecentTaskIconProfile private constructor(
       } else context.codeCacheDir
       val methods = SystemUiMaterialDexKit.open("/system/framework/services.jar", directory).use { dex ->
         dex.setThreadNum(1)
-        val create = dex.required(c.CREATE).getMethodInstance(loader)
-        val notify = dex.required(c.NOTIFY).getMethodInstance(loader)
-        val remove = dex.required(c.REMOVE).getMethodInstance(loader)
+        val create = dex.required(c.CREATE).reflectMethod(loader)
+        val notify = dex.required(c.NOTIFY).reflectMethod(loader)
+        val remove = dex.required(c.REMOVE).reflectMethod(loader)
         dex.required(c.FILL)
         dex.required(c.FILL_BODY)
         dex.required(c.GET_DESCRIPTION)
-        val update = dex.required(c.UPDATE).getMethodInstance(loader)
+        val update = dex.required(c.UPDATE).reflectMethod(loader)
         // A typed field alone is insufficient: constructors must bind the native controller.
         val controllerField = dex.findMethod { matcher { declaredClass = create.declaringClass.name; name = "<init>" } }
           .filter { ctor -> ctor.invokes.any {
@@ -252,7 +252,7 @@ internal class RecentTaskIconProfile private constructor(
           .filter { it.usingType == FieldUsingType.Write &&
             it.field.className == create.declaringClass.name &&
             it.field.typeName == notify.declaringClass.name }
-          .map { it.field.getFieldInstance(loader) }.distinct().single()
+          .map { it.field.reflectField(loader) }.distinct().single()
         listOf(create, notify, remove, update) to controllerField
       }
       SystemUiMaterialDexKit.open("/system/framework/framework.jar", directory).use { dex ->

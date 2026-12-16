@@ -147,25 +147,23 @@ internal class SystemUiNotificationAppIconProfile private constructor(
           val uses = if (write) writer.usingFields else candidate.usingFields
           val type = if (write) FieldUsingType.Write else FieldUsingType.Read
           val reflected = uses.first { it.usingType == type && it.field.descriptor == descriptor }
-            .field.getFieldInstance(actualLoader)
+            .field.reflectField(actualLoader, accessible = true)
           check(reflected.declaringClass === expanded && !Modifier.isStatic(reflected.modifiers))
-          return reflected.apply { isAccessible = true }
+          return reflected
         }
         val pkg = field(PACKAGE).also { check(it.type == String::class.java) }
         val uid = field(UID, write = true).also { check(it.type == Int::class.javaPrimitiveType) }
         val icon = field(ICON).also { check(it.type == Drawable::class.java) }
-        val method = candidate.getMethodInstance(actualLoader)
+        val method = candidate.reflectMethod(actualLoader, accessible = true)
         check(method.declaringClass === utility && method.returnType == Void.TYPE &&
           method.parameterTypes.contentEquals(arrayOf(Context::class.java, expanded,
             ImageView::class.java, Boolean::class.javaPrimitiveType)))
-        method.isAccessible = true
         val custom = candidate.invokes.filter {
           it.returnTypeName == Drawable::class.java.name &&
             it.paramTypeNames == listOf(Notification::class.java.name, Context::class.java.name) &&
             it.usingStrings.containsAll(listOf("miui.opPkg", "miui.appIcon"))
-        }.singleOrNull()?.getMethodInstance(actualLoader)?.also {
+        }.singleOrNull()?.reflectMethod(actualLoader, accessible = true)?.also {
           check(it.declaringClass === utility && Modifier.isStatic(it.modifiers))
-          it.isAccessible = true
         }
         val callers = (candidate.callers.filter { it.isMethod } + writer + candidate)
           .distinctBy { it.descriptor }
@@ -180,7 +178,7 @@ internal class SystemUiNotificationAppIconProfile private constructor(
         }.apply { isAccessible = true }
         val headerId = context.resources.getIdentifier("app_icon", "id", context.packageName)
         check(headerId != 0)
-        SystemUiNotificationAppIconProfile(method, custom, callers.map { it.getMethodInstance(actualLoader) },
+        SystemUiNotificationAppIconProfile(method, custom, callers.map { it.reflectMethod(actualLoader) },
           expanded, pkg, uid, icon, rowEntry, privateLayout, entryNotification, headerId)
       }
     }

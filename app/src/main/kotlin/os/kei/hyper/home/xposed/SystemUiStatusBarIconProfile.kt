@@ -370,13 +370,13 @@ internal data class SystemUiStatusBarIconProfile(
           Class.forName(f.owner, false, loader).getDeclaredField(f.id.substringAfter("->").substringBefore(':'))
             .also { check(DexSignUtil.getDescriptor(it) == f.id); it.isAccessible = true }
         val resolved = SystemUiStatusBarIconProfile(
-          consumer.getMethodInstance(loader).apply { isAccessible = true },
-          drawable.getMethodInstance(loader).apply { isAccessible = true },
-          update.getMethodInstance(loader).apply { isAccessible = true },
+          consumer.reflectMethod(loader, accessible = true),
+          drawable.reflectMethod(loader, accessible = true),
+          update.reflectMethod(loader, accessible = true),
           reflected(pack), cached.map(::reflected), reflected(icon), reflected(view), bitmapGetter(),
-          nativeLookup.getMethodInstance(loader).apply { isAccessible = true },
-          nativeFields.map { it.getFieldInstance(loader).apply { isAccessible = true } },
-          nativeReader.getMethodInstance(loader).apply { isAccessible = true },
+          nativeLookup.reflectMethod(loader, accessible = true),
+          nativeFields.map { it.reflectField(loader, accessible = true) },
+          nativeReader.reflectMethod(loader, accessible = true),
           Class.forName(contract.STATUS, false, loader).getDeclaredField("pkg").apply { isAccessible = true },
           Class.forName(contract.STATUS, false, loader).getDeclaredField("user").apply { isAccessible = true },
         )
@@ -390,8 +390,7 @@ internal data class SystemUiStatusBarIconProfile(
     ): SystemUiStatusBarEntryProfile? = try {
       fun reads(m: MethodData) = m.usingFields.filter { it.usingType == FieldUsingType.Read }
         .map { it.field }.distinctBy { it.descriptor }
-      fun handle(f: org.luckypray.dexkit.result.FieldData) = f.getFieldInstance(loader)
-        .apply { isAccessible = true }
+      fun handle(f: org.luckypray.dexkit.result.FieldData) = f.reflectField(loader, accessible = true)
       val registryClass = p.nativeManager!!.declaringClass
       val roots = reads(registry).map(::handle).filter { Modifier.isStatic(it.modifiers) &&
         (it.type === registryClass || Map::class.java.isAssignableFrom(it.type)) }
@@ -524,7 +523,7 @@ internal data class SystemUiStatusBarIconProfile(
       val views = p.entryPack.type.declaredFields.filter { !Modifier.isStatic(it.modifiers) &&
         p.drawable.declaringClass.isAssignableFrom(it.type) }.onEach { it.isAccessible = true }
       SystemUiStatusBarEntryProfile(roots, maps, rows, views,
-        safe.single().getMethodInstance(loader).apply { isAccessible = true },
+        safe.single().reflectMethod(loader, accessible = true),
         viewNotification, entryNotification, important, entryMaps, stores)
         .also { it.validate(p) }
     } catch (failure: Throwable) {
@@ -557,7 +556,7 @@ internal data class SystemUiStatusBarIconProfile(
           call.invokes.isEmpty() && call.opNames.none { it.startsWith("new-") || it.startsWith("aput") ||
             it.startsWith("sput") || it.startsWith("iput") })
       }) { "Conversation predicate contains an unverified call" }
-      return predicate.getMethodInstance(loader).apply { isAccessible = true }
+      return predicate.reflectMethod(loader, accessible = true)
     }
   }
 }

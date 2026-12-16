@@ -13,7 +13,6 @@ import org.luckypray.dexkit.annotations.DexKitExperimentalApi
 import org.luckypray.dexkit.result.FieldUsingType
 import org.luckypray.dexkit.result.MethodData
 import org.luckypray.dexkit.util.DexSignUtil
-import org.luckypray.dexkit.wrap.DexMethod
 
 /**
  * A verified material-only substitution. Resolving gates and callers does not
@@ -319,31 +318,8 @@ private fun parseBooleanFieldDescriptor(descriptor: String): Pair<String, String
 internal fun reflectMaterialCaller(loader: ClassLoader, descriptor: String, modifiers: Int): Method {
   // DexMethod is used only as a descriptor parser. Its reflection helpers can
   // fall back to JNI and initialize unrelated SystemUI classes on this worker.
-  val signature = DexMethod(descriptor)
-  require(signature.isMethod) { "Material caller is not a method: $descriptor" }
-  val owner = Class.forName(signature.className, false, loader)
-  val parameters = signature.paramTypeNames.map { materialCallerType(it, loader) }.toTypedArray()
-  val method = owner.getDeclaredMethod(signature.name, *parameters)
-  return requireExactMaterialCaller(method, loader, descriptor, modifiers).also {
-    it.isAccessible = true
-  }
-}
-
-private fun materialCallerType(name: String, loader: ClassLoader): Class<*> = when (name) {
-  "boolean" -> java.lang.Boolean.TYPE
-  "byte" -> java.lang.Byte.TYPE
-  "char" -> java.lang.Character.TYPE
-  "short" -> java.lang.Short.TYPE
-  "int" -> java.lang.Integer.TYPE
-  "long" -> java.lang.Long.TYPE
-  "float" -> java.lang.Float.TYPE
-  "double" -> java.lang.Double.TYPE
-  "void" -> Void.TYPE
-  else -> Class.forName(
-    if (name.endsWith("[]")) DexSignUtil.getTypeSign(name).replace('/', '.') else name,
-    false,
-    loader,
-  )
+  val method = HostDescriptorReflector.resolveMethod(descriptor, loader, accessible = true, exactOwner = true)
+  return requireExactMaterialCaller(method, loader, descriptor, modifiers)
 }
 
 internal fun requireExactMaterialCaller(

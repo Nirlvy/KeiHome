@@ -59,8 +59,8 @@ internal class SystemUiFoldedIconProfile private constructor(
         val nativeSend = checkNotNull(dex.getMethodData(SEND))
         check(nativeProducer.invokes.any { it.descriptor == LOAD })
         check(nativeSend.invokes.any { it.descriptor == INNER })
-        check(nativeProducer.getMethodInstance(loader) == producer &&
-          nativeSend.getMethodInstance(loader) == send)
+        check(nativeProducer.reflectMethod(loader) == producer &&
+          nativeSend.reflectMethod(loader) == send)
       }
       val configType = Class.forName("com.android.systemui.statusbar.policy.ConfigurationController", false, loader)
       val configImpl = Class.forName("com.android.systemui.statusbar.phone.ConfigurationControllerImpl", false, loader)
