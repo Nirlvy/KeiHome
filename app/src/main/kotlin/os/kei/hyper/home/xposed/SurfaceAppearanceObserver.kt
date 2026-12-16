@@ -154,16 +154,14 @@ internal class SurfaceAppearanceObserver(
 
     if (watchThemeArchive) {
       registry.register("stop theme archive observer", isActive) {
-        // Watch the directory so replacing the archive by rename keeps the watch alive.
-        val observer = object : FileObserver(
+        // Watch the directory through the generation-shared FileObserver multiplexer so multiple
+        // watchers on /data/system/theme in one process cannot clobber each other's inotify wfd.
+        SharedDirectoryObserver.process.watch(
           requireNotNull(themeFile.parentFile),
-          CLOSE_WRITE or MOVED_TO or MOVED_FROM or DELETE,
-        ) {
-          override fun onEvent(event: Int, path: String?) {
-            if (path == themeFile.name) onAppearanceChanged()
-          }
-        }.also { it.startWatching() }
-        return@register { observer.stopWatching() }
+          FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO or FileObserver.MOVED_FROM or FileObserver.DELETE,
+        ) { _, path ->
+          if (path == themeFile.name) onAppearanceChanged()
+        }
       }
     }
 

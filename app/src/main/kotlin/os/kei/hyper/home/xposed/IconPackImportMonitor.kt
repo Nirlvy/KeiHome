@@ -181,29 +181,6 @@ internal class IconPackImportMonitor(
       }, restoreToken, delays[attempt])
     }
 
-    /**
-     * Themes writes the applied archive before it sends its theme change. Swapping the copy in
-     * as soon as the write lands lets Home's own reload open the copy instead of the original.
-     */
-    private val themeDirectory = object : FileObserver(
-      File(ThemeAppearanceVariants.ACTIVE).parentFile!!,
-      CLOSE_WRITE or MOVED_TO,
-    ) {
-      override fun onEvent(event: Int, path: String?) {
-        if (closed || path != File(ThemeAppearanceVariants.ACTIVE).name) return
-        handler.post {
-          if (closed || !hasAppearanceVariants()) return@post
-          // Our own swaps (pre-dispatch rename, Themes sync) land on a key we already know. A
-          // sync now could still read the old night bit and swap back.
-          val key = try {
-            android.system.Os.lstat(ThemeAppearanceVariants.ACTIVE).let(AppearanceFileKey::of)
-          } catch (_: android.system.ErrnoException) { null }
-          if (key != null && key in ownKeys) return@post
-          requestAppearanceSync(APPLIED_ARCHIVE_SYNC_DELAY_MS)
-        }
-      }
-    }
-
     private val screenReceiver = object : BroadcastReceiver() {
       override fun onReceive(context: Context, intent: Intent) {
         if (closed) return
@@ -297,8 +274,27 @@ internal class IconPackImportMonitor(
           registrations.own { base.unregisterReceiver(screenReceiver) }
         } catch (failure: Exception) { if (!closed) onFailure(failure) }
         try {
-          themeDirectory.startWatching()
-          registrations.own { themeDirectory.stopWatching() }
+          // Themes writes the applied archive before sending its theme change. Share one
+          // process-wide FileObserver per directory so SurfaceAppearanceObserver cannot clobber
+          // this watch's inotify slot.
+          val activeFile = File(ThemeAppearanceVariants.ACTIVE)
+          val stopThemeWatch = SharedDirectoryObserver.process.watch(
+            activeFile.parentFile!!,
+            FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO,
+          ) { _, path ->
+            if (closed || path != activeFile.name) return@watch
+            handler.post {
+              if (closed || !hasAppearanceVariants()) return@post
+              // Our own swaps (pre-dispatch rename, Themes sync) land on a key we already know.
+              // A sync now could still read the old night bit and swap back.
+              val key = try {
+                android.system.Os.lstat(ThemeAppearanceVariants.ACTIVE).let(AppearanceFileKey::of)
+              } catch (_: android.system.ErrnoException) { null }
+              if (key != null && key in ownKeys) return@post
+              requestAppearanceSync(APPLIED_ARCHIVE_SYNC_DELAY_MS)
+            }
+          }
+          registrations.own(stopThemeWatch)
         } catch (failure: Exception) { if (!closed) onFailure(failure) }
       }
     }

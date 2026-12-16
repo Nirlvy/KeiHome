@@ -61,7 +61,8 @@ GROUPS = {
         "os.kei.hyper.home.iconpack.PhoneCompanionCompletionDeviceTest")),
     "icon-publication": ("jvm", "Adaptive edits, applied icon identity and Home rebuilds across sleep", (
         "AdaptivePublicationTest", "AppIconProvenanceTest", "IconMappingResolverTest",
-        "LauncherRebuildScheduleTest", "LauncherTaskReturnTest", "SystemServerProfileThemeFlagTest")),
+        "LauncherRebuildScheduleTest", "LauncherTaskReturnTest", "SharedDirectoryObserverTest",
+        "SystemServerProfileThemeFlagTest")),
     "icon-preservation": ("jvm", "Preserved packages, Telegram channels and applied generation notices", (
         "PreservedIconsTest", "TelegramChannelIconsTest", "PreservedIconResourcesTest",
         "IconGenerationManifestTest", "IconPackUpdateNoticeTest")),
