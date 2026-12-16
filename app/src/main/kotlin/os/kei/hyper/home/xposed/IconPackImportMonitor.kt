@@ -44,7 +44,7 @@ internal class IconPackImportMonitor(
   private val onAppearancePrepared: (AppearanceFastSwap.State?) -> Unit = {},
   /** Themes replaced the archive after the transition; Home must reload icons in place. */
   private val onAppearanceReplaced: () -> Unit = {},
-  /** Ends Home's process for a user so a new engine reads every icon; returns a status. */
+  /** Requests a Home-only icon configuration change for the current user. */
   private val onLauncherRebuild: (userId: Int, stillDue: () -> Boolean) -> String = { _, _ -> "unavailable" },
   /** Prunes stale system_server DRM registrations after Themes deletes superseded icon packs. */
   private val onPruneConvertedRegistrations: (
@@ -150,11 +150,12 @@ internal class IconPackImportMonitor(
         val status = onLauncherRebuild(user) {
           !closed && rebuild.due(interactive())
         }
-        if (!status.startsWith("restarted")) rebuild.retry()
-        else if (restore != null) {
-          scheduleHomeRestore(restore, user, RESTORE_DELAYS_MS, 0)
+        when {
+          status == "no-process" -> Unit // A cold start will read the new archive.
+          !status.startsWith("sent") -> rebuild.retry()
+          restore != null -> scheduleHomeRestore(restore, user, RESTORE_DELAYS_MS, 0)
         }
-        onAppearanceStatus("Launcher rebuild after the icon archive change: $status")
+        onAppearanceStatus("Launcher icon reload after the archive change: $status")
       } catch (failure: Exception) {
         rebuild.retry()
         if (failure is InterruptedException) Thread.currentThread().interrupt()

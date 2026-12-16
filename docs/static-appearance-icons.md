@@ -141,14 +141,16 @@ replaces an entry only when a mounted `IconDrawableWidget` for that key updates
 is rebuilt, and KeiHome has no code inside Home's process on a normal device.
 
 [LauncherRebuildSchedule](../app/src/main/kotlin/os/kei/hyper/home/xposed/LauncherRebuildSchedule.kt)
-therefore rebuilds Home through `ActivityManagerInternal.killProcess`, which records the exit
-and lets the system start Home again:
+requests a reload by sending `THEME_FLAG_ICON` (8) to the current user's Home process through
+`WindowProcessController.dispatchConfiguration`. This leaves lifecycle decisions to Home,
+which also hosts `TouchInteractionService`. KeiHome never kills the process for an icon swap.
+The normal archive poke and batch still run. A `sent` log confirms dispatch only. Verify
+the icons and gesture navigation on the target launcher.
 
 - **After a dark/light switch (`light <-> dark`):** at the next screen-off, once the screen has stayed off for
   3 s. A screen that turns on earlier cancels the attempt until the following screen-off.
   Both copies have the same MAML selector structure, so the workspace, Dock and folders already
-  changed cleanly through the batch; the rebuild only completes drawer-only icons. Home returns
-  to its first page, which the user does not see.
+  change through the batch. The additional request targets the drawer cache.
 - **After a structural `primary <-> light/dark` swap (post-apply, post-reboot recovery, Monet
   pause/resume, or opt-out unregistration):** at once, regardless of lock-screen or wake state.
   Replacing the primary archive with a flattened copy deletes hundreds of `fancy_icons/` MAML
@@ -166,7 +168,8 @@ and lets the system start Home again:
   ignored; a sync then could still read the old night bit.
 - A primary that the store placed for the live palette is remembered by identity in Themes'
   private directory. Turning the palette off is an ordinary switch, not an applied import.
-- A failed rebuild (no launcher uid or service) is retried at the next screen-off.
+- A missing launcher UID or service defers the request to the next screen-off. If Home has
+  no running process, its next launch reads the current archive.
 - On Home 1029 the old Home activity can finish without saved state. Its replacement
   starts behind the previously covered app. If the main display was on the desktop,
   the worker checks once after 600 ms for a new, unique launcher task. It restores
@@ -175,8 +178,8 @@ and lets the system start Home again:
   unknown task metadata or a changed stack prevents restoration. No Home intent is sent.
 - An import without the option that removes a pack's copies also removes them from the
   framework validator, so syncs stop once no pack uses copies.
-- After a real theme change, Home was observed to ignore later pokes until it restarted. The
-  rebuild also recovers from that state.
+- Earlier Home versions sometimes ignored ordinary pokes after a real theme change. Verify
+  drawer-only entries and transitions between dynamic and static icons after each apply.
 
 A *global* theme configuration change cannot replace the poke. Two drafts were
 tested:
@@ -361,6 +364,10 @@ Follow-up on 2026-11-25 with 115000805–115000808 on the same phone:
   screen-off the user reported both the home screen and the drawer correct.
 
 ## Remaining acceptance
+
+- Apply two different icon packs with static appearance enabled. Check swipe-up, Recents,
+  and edge back from another app after each apply and after a screen-off cycle. Compare
+  the Home PID and the reload log, then inspect the workspace and drawer for blank icons.
 
 - Classic (non-drawer) layout; drawer rows and folder pages first built after a
   switch (see *Icons not on screen*).

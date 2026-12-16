@@ -13,8 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
  * observed for the Launcher and the foreground app whatever the MIUI flags. A process-level
  * ConfigurationChangeItem is not turned into an activity relaunch by the server.
  *
- * The flag is outside MiuiConfiguration's restart set (framework | icon | font | launcher |
- * third-party app), so Home's own restart policy does not rebuild the Launcher either.
+ * Ordinary pokes use a flag outside MiuiConfiguration's restart set. For cache rebuilds,
+ * send the icon change to Home itself so it can manage its UI and gesture service together.
  * Home's process sequence then runs ahead of the global one; [poke] always increments past
  * both, and the caller repeats it after a real icon-theme change ([ahead]) so Home still sees that.
  */
@@ -64,12 +64,33 @@ internal object LauncherThemePoke {
     val flags = type.getField("themeChangedFlags")
   }
 
+  fun poke(launcherUid: Int): String = dispatch(launcherUid, NO_RESTART_FLAG)
+
+  /**
+   * Home also hosts TouchInteractionService. Killing its process to clear drawer or MAML caches
+   * can break gesture navigation. Request the launcher's own icon reload, scoped to this user.
+   * A missing controller means the next Home starts with the current archive.
+   */
+  fun requestIconReload(
+    launcherUid: Int,
+    userId: Int,
+    stillDue: () -> Boolean,
+    sendToHome: (Int, Long, () -> Boolean) -> String = ::dispatch,
+  ): String {
+    if (launcherUid < 0) return "no-launcher-uid"
+    if (userId < 0) return "no-current-user"
+    val uid = userId * PER_USER_RANGE + launcherUid % PER_USER_RANGE
+    return sendToHome(uid, SystemServerProfile.THEME_FLAG_ICON, stillDue)
+  }
+
   /** Takes the WM global lock. A caller may hold the UiModeManager lock (UiMode -> WM), no WM lock. */
-  fun poke(launcherUid: Int): String {
+  private fun dispatch(launcherUid: Int, themeFlags: Long, stillDue: () -> Boolean = { true }): String {
     if (launcherUid < 0) return "no-launcher-uid"
     val atms = service
       .invoke(null, "activity_task") ?: return "no-atms"
     val manager = managers[atms.javaClass] ?: managers.computeIfAbsent(atms.javaClass, ::Manager)
+    // Service lookup can overlap wake-up. Check power state before acquiring the WM lock.
+    if (!stillDue()) return "deferred-screen-transition"
     synchronized(manager.lock.get(atms)!!) {
       val process = manager.lookup.invoke(atms, LAUNCHER, launcherUid) ?: return "no-process"
       val controller = controllers[process.javaClass] ?: controllers.computeIfAbsent(process.javaClass, ::Controller)
@@ -82,36 +103,14 @@ internal object LauncherThemePoke {
       val last = synchronized(reported) { extraField.get(reported)?.let(sequence::getInt) } ?: 0
       val next = maxOf(sequence.getInt(extra), last, delivered) + 1
       sequence.setInt(extra, next)
-      flags.setLong(extra, NO_RESTART_FLAG)
+      flags.setLong(extra, themeFlags)
       controller.dispatch.invoke(process, config)
       delivered = next
       val state = runCatching {
         controller.state.invoke(process)
       }.getOrNull()
-      return "sent theme=$next procState=$state"
+      return "sent theme=$next flags=$themeFlags uid=$launcherUid procState=$state"
     }
-  }
-
-  /**
-   * Ends Home's process for [userId] so the system starts a new one, whose engine reads every
-   * icon from the current archive ([LauncherRebuildSchedule]). Uses
-   * `ActivityManagerInternal.killProcess`, which records the exit and allows the restart.
-   * Takes the ActivityManager lock; call it from a worker that holds no system lock.
-   */
-  fun restart(launcherUid: Int, userId: Int, reason: String, stillDue: () -> Boolean): String {
-    if (launcherUid < 0) return "no-launcher-uid"
-    val uid = userId * PER_USER_RANGE + launcherUid % PER_USER_RANGE
-    val ams = service
-      .invoke(null, "activity") ?: return "no-ams"
-    val loader = ams.javaClass.classLoader
-    val internal = Class.forName("android.app.ActivityManagerInternal", false, loader)
-    val service = Class.forName("com.android.server.LocalServices", false, loader)
-      .getMethod("getService", Class::class.java).invoke(null, internal) ?: return "no-ami"
-    val kill = internal.getMethod("killProcess", String::class.java, Int::class.javaPrimitiveType, String::class.java)
-    // Service lookups can overlap wake-up. Check immediately before dispatch.
-    if (!stillDue()) return "deferred-screen-transition"
-    kill.invoke(service, LAUNCHER, uid, reason)
-    return "restarted uid=$uid"
   }
 
   private const val PER_USER_RANGE = 100_000

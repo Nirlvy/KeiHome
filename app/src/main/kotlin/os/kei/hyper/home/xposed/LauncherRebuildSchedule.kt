@@ -1,7 +1,7 @@
 package os.kei.hyper.home.xposed
 
 /**
- * Decides when HyperOS Home is rebuilt after its icon archive was replaced.
+ * Decides when to request a Home-only icon theme reload after an archive replacement.
  *
  * Ordinary `light <-> dark` swaps keep the exact same MAML selector set: the batched package
  * refresh redraws mounted workspace/dock/folder icons cleanly, while Home's drawer keeps its
@@ -10,8 +10,8 @@ package os.kei.hyper.home.xposed
  *
  * Structural `primary <-> light/dark` swaps add or remove hundreds of flattened `fancy_icons/`
  * MAML selectors. Home's running engine keeps its earlier `MamlIconWidget` classification and
- * renders removed selectors completely blank until Home restarts. Structural swaps therefore
- * rebuild immediately regardless of lock-screen or wake state (including behind Keyguard right
+ * can render removed selectors blank until the UI reloads. Structural swaps therefore
+ * request a reload immediately regardless of lock-screen or wake state (including behind Keyguard right
  * after boot), and are never dropped by a subsequent ordinary switch or screen transition.
  *
  * Not thread-safe; the owner calls it from one worker.

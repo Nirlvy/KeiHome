@@ -118,7 +118,7 @@ internal class SystemServerReceiverHost(
     onAppearancePrepared = onAppearancePrepared,
     onAppearanceReplaced = onArchiveReplaced,
     onLauncherRebuild = { user, stillDue ->
-      LauncherThemePoke.restart(launcherUid(), user, "KeiHome fixed-appearance icons", stillDue)
+      LauncherThemePoke.requestIconReload(launcherUid(), user, stillDue)
     },
     onPruneConvertedRegistrations = { deletedLocalIds, existingLocalIds, protectedLocalIds ->
       lifecycle.withActiveRuntime {
