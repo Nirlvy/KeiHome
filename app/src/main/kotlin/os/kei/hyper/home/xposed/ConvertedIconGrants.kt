@@ -62,6 +62,81 @@ internal class ConvertedIconGrants(
 
   fun retire() = approvals.retire()
 
+  /**
+   * Inspects local native Icon resources reported by `IThemePCService.getLocalResources("Icon")`.
+   * Only opens `.mrc` archives for items with zero store IDs and verified KeiHome ownership.
+   */
+  fun inspectLocalIcons(context: Context, icons: List<NativeLocalIconRef>): List<LocalIconSnapshot> {
+    requireWorker()
+    checkHost(context)
+    approvals.load { read(context) }
+    val ctx = iconContext()
+    return icons.map { ref ->
+      if (Thread.currentThread().isInterrupted) throw InterruptedException("Icon cleanup inspection interrupted")
+      val resource = lookupOrNull(ctx, ref.localId)
+      if (resource == null) {
+        LocalIconSnapshot(
+          localId = ref.localId,
+          name = ref.name,
+          hash = ref.hash,
+          hasNoStoreId = false,
+          inGrants = false,
+          keiHomeDescription = false,
+          buildSource = null,
+          lastModifiedMs = 0L,
+        )
+      } else {
+        val snap = runCatching { snapshot(resource) }.getOrNull()
+        val hasNoStoreId = snap?.hasNoStoreId == true
+        val inGrants = approvals.entry(ref.localId) != null
+        val contentFile = if (hasNoStoreId) contentOrNull(resource, ctx) else null
+        val metaFile = if (hasNoStoreId) metaOrNull(resource, ctx, contentFile, ref.localId) else null
+        val mrmText = if (hasNoStoreId) ThemeSupersededIconPruner.readMrmText(metaFile) else null
+        val keiHomeDescription = mrmText != null && ThemeSupersededIconPruner.hasKeiHomeMrmDescription(mrmText)
+        val buildSource = if (hasNoStoreId && (inGrants || keiHomeDescription)) {
+          ThemeSupersededIconPruner.readBuildSourceFromArchive(contentFile)
+        } else null
+        val resolvedName = ref.name ?: mrmText?.let(ThemeSupersededIconPruner::readMrmTitle)
+        val lastModified = contentFile?.lastModified()?.takeIf { it > 0L }
+          ?: metaFile?.lastModified()?.takeIf { it > 0L }
+          ?: 0L
+        LocalIconSnapshot(
+          localId = ref.localId,
+          name = resolvedName,
+          hash = snap?.hash ?: ref.hash,
+          hasNoStoreId = hasNoStoreId,
+          inGrants = inGrants,
+          keiHomeDescription = keiHomeDescription,
+          buildSource = buildSource,
+          lastModifiedMs = lastModified,
+        )
+      }
+    }
+  }
+
+  /**
+   * Prunes deleted and orphaned grant rows from `grants-v1.json`, strictly preserving every
+   * grant in [protectedLocalIds] and every surviving grant present in [existingLocalIds].
+   */
+  fun prune(
+    context: Context,
+    deletedLocalIds: Set<String>,
+    existingLocalIds: Set<String>,
+    protectedLocalIds: Set<String>,
+  ): Int {
+    requireWorker()
+    checkHost(context)
+    return approvals.prune(
+      keep = { grant ->
+        if (grant.localId in protectedLocalIds) true
+        else if (grant.localId in deletedLocalIds) false
+        else existingLocalIds.isEmpty() || grant.localId in existingLocalIds
+      },
+      read = { read(context) },
+      persist = { write(context, it) },
+    )
+  }
+
   /** Fixed-appearance copies that may stand in for a granted icons archive at the active path. */
   @Volatile var appearanceSiblings: (ConvertedIconArchive.Digests) -> Set<ConvertedIconArchive.Digests> = { emptySet() }
 
@@ -195,11 +270,15 @@ internal class ConvertedIconGrants(
   }
 
   private fun lookup(ctx: Any, localId: String): Any {
-    val controller = controllerConstructor.newInstance(ctx)
-    val manager = profile["controllerManager"].invoke(controller)
-    return requireNotNull(profile["lookup"].invoke(manager, localId)) {
+    return requireNotNull(lookupOrNull(ctx, localId)) {
       "Imported Icon is no longer in the native library"
     }
+  }
+
+  private fun lookupOrNull(ctx: Any, localId: String): Any? {
+    val controller = controllerConstructor.newInstance(ctx)
+    val manager = profile["controllerManager"].invoke(controller)
+    return profile["lookup"].invoke(manager, localId)
   }
 
   private fun parent(resource: Any, ctx: Any): Any? = parentMethod.invoke(null, resource,
@@ -212,6 +291,24 @@ internal class ConvertedIconGrants(
     // The native resolver can use /sdcard or /data/user/0 aliases. This path is native metadata,
     // not a caller handoff; canonicalize it and bind approval to the complete content digest.
     return file.canonicalFile.also { require(it.isFile) { "Native Icon content is not a regular file" } }
+  }
+
+  private fun contentOrNull(resource: Any, ctx: Any): File? = runCatching { content(resource, ctx) }.getOrNull()
+
+  private fun metaOrNull(resource: Any, ctx: Any, contentFile: File?, localId: String): File? {
+    val resolver = runCatching { resolverConstructor.newInstance(resource, ctx) }.getOrNull()
+    val fromResolver = resolver?.let { runCatching { string(it, "getMetaPath") }.getOrNull() }
+    val fromResource = runCatching { resourceGetters.getValue("getMetaPath").invoke(resource) as? String }.getOrNull()
+    val candidates = buildList {
+      fromResolver?.takeIf { it.isNotBlank() }?.let { add(File(it)) }
+      fromResource?.takeIf { it.isNotBlank() && it.startsWith("/") }?.let { add(File(it)) }
+      contentFile?.parentFile?.parentFile?.parentFile?.let { root ->
+        add(File(File(File(root, "meta"), "icons"), "$localId.mrm"))
+      }
+    }
+    return candidates.firstNotNullOfOrNull { candidate ->
+      runCatching { candidate.takeIf { it.isAbsolute }?.canonicalFile?.takeIf { it.isFile } }.getOrNull()
+    }
   }
 
   private fun snapshot(resource: Any): ConvertedIconResource {
@@ -356,6 +453,30 @@ internal class ConvertedIconApprovals {
         if (state.compareAndSet(before, State(before.entries.orEmpty() + (grant.localId to entry)))) {
           return true
         }
+      }
+    }
+  }
+
+  fun prune(
+    keep: (ConvertedIconGrant) -> Boolean,
+    read: () -> Map<String, ConvertedIconGrant>,
+    persist: (Map<String, ConvertedIconGrant>) -> Unit,
+  ): Int {
+    synchronized(writer) {
+      load(read)
+      val current = state.get().entries.orEmpty()
+      val keptGrants = LinkedHashMap<String, ConvertedIconGrant>(current.size)
+      for ((id, entry) in current) {
+        if (keep(entry.grant)) keptGrants[id] = entry.grant
+      }
+      val removed = current.size - keptGrants.size
+      if (removed <= 0) return 0
+      persist(keptGrants)
+      while (true) {
+        val before = state.get()
+        if (before.retired) return removed
+        val updated = before.entries.orEmpty().filterKeys { it in keptGrants }
+        if (state.compareAndSet(before, State(updated))) return removed
       }
     }
   }

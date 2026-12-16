@@ -46,6 +46,12 @@ internal class IconPackImportMonitor(
   private val onAppearanceReplaced: () -> Unit = {},
   /** Ends Home's process for a user so a new engine reads every icon; returns a status. */
   private val onLauncherRebuild: (userId: Int, stillDue: () -> Boolean) -> String = { _, _ -> "unavailable" },
+  /** Prunes stale system_server DRM registrations after Themes deletes superseded icon packs. */
+  private val onPruneConvertedRegistrations: (
+    deletedLocalIds: Set<String>,
+    existingLocalIds: Set<String>,
+    protectedLocalIds: Set<String>,
+  ) -> Int = { _, _, _ -> 0 },
 ) {
   private val importLifecycle = RestartableMonitor<Context>(::ImportWatch, onFailure)
   private val appearanceLifecycle = RestartableMonitor<Context>(::AppearanceWatch, onFailure)
@@ -77,6 +83,9 @@ internal class IconPackImportMonitor(
 
   private fun requestAppearanceSyncUnconditional() =
     appearanceLifecycle.withWorker { (it as AppearanceWatch).requestAppearanceSync() }
+
+  private fun requestPostApplyPrune(delayMs: Long = POST_APPLY_PRUNE_DELAY_MS) =
+    importLifecycle.withWorker { (it as ImportWatch).requestPostApplyPrune(delayMs) }
 
   fun stop() {
     importLifecycle.stop()
@@ -263,6 +272,7 @@ internal class IconPackImportMonitor(
         }
         // Startup, hot reload and reboot: reconcile the active archive with registered copies.
         requestAppearanceSync()
+        requestPostApplyPrune(POST_APPLY_PRUNE_DELAY_MS)
         try {
           base.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -281,13 +291,15 @@ internal class IconPackImportMonitor(
           ) { _, path ->
             if (closed || path != activeFile.name) return@watch
             handler.post {
-              if (closed || !hasAppearanceVariants()) return@post
+              if (closed) return@post
               // Our own swaps (pre-dispatch rename, Themes sync) land on a key we already know.
               // A sync now could still read the old night bit and swap back.
               val key = try {
                 android.system.Os.lstat(ThemeAppearanceVariants.ACTIVE).let(AppearanceFileKey::of)
               } catch (_: android.system.ErrnoException) { null }
               if (key != null && key in ownKeys) return@post
+              requestPostApplyPrune(POST_APPLY_PRUNE_DELAY_MS)
+              if (!hasAppearanceVariants()) return@post
               requestAppearanceSync(APPLIED_ARCHIVE_SYNC_DELAY_MS)
             }
           }
@@ -323,6 +335,8 @@ internal class IconPackImportMonitor(
     private var authorization: IconAutoApplyAuthorization? = null
     private var deliveryRetryToken: String? = null
     private var deliveryRetries = 0
+    private val pendingPruneFile = File("/data/system/keihome-icon-imports/pending-prune-v1.json")
+    private var pendingPruneRetries = 0
     private val retryDelivery = Runnable { if (!closed) request() }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> request() }
 
@@ -331,6 +345,138 @@ internal class IconPackImportMonitor(
       handler.removeCallbacks(retryDelivery)
       handler.removeCallbacks(import)
       handler.postDelayed(import, 100)
+    }
+
+    fun requestPostApplyPrune(delayMs: Long = POST_APPLY_PRUNE_DELAY_MS, retry: Boolean = false) {
+      if (closed) return
+      handler.post {
+        if (closed) return@post
+        if (!retry) pendingPruneRetries = 0
+        handler.removeCallbacks(postApplyPrune)
+        handler.postDelayed(postApplyPrune, delayMs)
+      }
+    }
+
+    /**
+     * Phase 1 (post-import) cleanup: removes superseded non-active KeiHome copies immediately
+     * while strictly protecting both [importedLocalId] and the currently active pack. If the
+     * active pack is not yet [importedLocalId], records a durable pending marker so Phase 2
+     * cleans up the previous active copy right after the user (or auto-apply) applies it.
+     */
+    private fun pruneAfterImport(context: Context, importedLocalId: String) {
+      try {
+        val currentIdentity = NativeIconPackManager.identity(context)
+        val activeLocalId = currentIdentity?.localId
+        val keepLocalIds = linkedSetOf(importedLocalId).apply {
+          if (!activeLocalId.isNullOrBlank()) add(activeLocalId)
+        }
+        if (activeLocalId != importedLocalId) {
+          val _ = runCatching {
+            PendingPostApplyPrune.writeFile(
+              pendingPruneFile,
+              PendingPostApplyPrune(
+                targetLocalId = importedLocalId,
+                previousActiveLocalId = activeLocalId,
+                createdAtMs = System.currentTimeMillis(),
+              ),
+            )
+          }
+        } else {
+          PendingPostApplyPrune.deleteFile(pendingPruneFile)
+        }
+        val pruned = NativeIconPackManager.pruneSupersededIcons(
+          context = context,
+          keepLocalIds = keepLocalIds,
+          activeLocalId = activeLocalId,
+          activeHash = currentIdentity?.hash,
+        )
+        val systemPruned = onPruneConvertedRegistrations(
+          pruned.deletedLocalIds,
+          pruned.remainingExistingLocalIds,
+          keepLocalIds,
+        )
+        if (pruned.deletedLocalIds.isNotEmpty() || pruned.prunedGrants > 0 ||
+          pruned.prunedVariants > 0 || systemPruned > 0
+        ) {
+          onAppearanceStatus(
+            "Superseded icon cleanup (post-import): deleted=${pruned.deletedLocalIds.size}, " +
+              "grants=${pruned.prunedGrants}, variants=${pruned.prunedVariants}, system=$systemPruned",
+          )
+        }
+      } catch (failure: Exception) {
+        if (failure is InterruptedException) Thread.currentThread().interrupt()
+        else if (!closed) {
+          onAppearanceStatus("Superseded icon cleanup skipped after import: ${failure.message ?: failure.javaClass.simpleName}".take(320))
+        }
+      }
+    }
+
+    /**
+     * Phase 2 (post-apply) cleanup: runs after `/data/system/theme/icons` changes and removes
+     * the now-inactive superseded copy once Themes reports `targetLocalId` as active.
+     */
+    private val postApplyPrune = Runnable {
+      if (closed) return@Runnable
+      val pending = PendingPostApplyPrune.readFile(pendingPruneFile) ?: return@Runnable
+      try {
+        val user = NativeMonetPlatformMembers.currentUser.invoke(null) as Int
+        val context = userContext(base, user)
+        if (context.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return@Runnable
+        val identity = NativeIconPackManager.identity(context)
+        if (identity == null) {
+          if (pendingPruneRetries < POST_APPLY_PRUNE_MAX_RETRIES) {
+            pendingPruneRetries++
+            requestPostApplyPrune(POST_APPLY_PRUNE_RETRY_DELAY_MS, retry = true)
+          }
+          return@Runnable
+        }
+        val now = System.currentTimeMillis()
+        when {
+          identity.localId == pending.targetLocalId -> {
+            val keepLocalIds = setOf(pending.targetLocalId)
+            val pruned = NativeIconPackManager.pruneSupersededIcons(
+              context = context,
+              keepLocalIds = keepLocalIds,
+              activeLocalId = pending.targetLocalId,
+              activeHash = identity.hash,
+            )
+            val systemPruned = onPruneConvertedRegistrations(
+              pruned.deletedLocalIds,
+              pruned.remainingExistingLocalIds,
+              keepLocalIds,
+            )
+            PendingPostApplyPrune.deleteFile(pendingPruneFile)
+            onAppearanceStatus(
+              "Superseded icon cleanup (post-apply): deleted=${pruned.deletedLocalIds.size}, " +
+                "grants=${pruned.prunedGrants}, variants=${pruned.prunedVariants}, system=$systemPruned",
+            )
+          }
+          now - pending.createdAtMs > PENDING_PRUNE_TTL_MS ||
+            (!identity.default && identity.localId != null && identity.localId != pending.previousActiveLocalId) -> {
+            PendingPostApplyPrune.deleteFile(pendingPruneFile)
+          }
+          else -> {
+            // ThemeRuntimeDataProvider may commit the new localId slightly after /data/system/theme/icons
+            // is written; recheck a few times before going idle until the next apply event.
+            if (pendingPruneRetries < POST_APPLY_PRUNE_MAX_RETRIES) {
+              pendingPruneRetries++
+              requestPostApplyPrune(POST_APPLY_PRUNE_RETRY_DELAY_MS, retry = true)
+            }
+          }
+        }
+      } catch (failure: Exception) {
+        if (failure is InterruptedException) Thread.currentThread().interrupt()
+        else if (!closed) {
+          if (failure is ThemePcBridge.UnsupportedContract && failure.retryable &&
+            pendingPruneRetries < POST_APPLY_PRUNE_MAX_RETRIES
+          ) {
+            pendingPruneRetries++
+            requestPostApplyPrune(POST_APPLY_PRUNE_RETRY_DELAY_MS, retry = true)
+          } else {
+            onAppearanceStatus("Superseded icon cleanup deferred after apply: ${failure.message ?: failure.javaClass.simpleName}".take(320))
+          }
+        }
+      }
     }
 
     /**
@@ -517,6 +663,7 @@ internal class IconPackImportMonitor(
             } else null
             if (approved != null && approved.imported && approved.convertedReady != false && isCurrent()) {
               registerAppearanceVariants(context, input, request, result)
+              approved.localId?.let { pruneAfterImport(context, it) }
             }
           } else if (stored.imported && retainedStage != null) {
             NativeIconPackManager.cleanupConfirmedImport(input.path, retainedStage)
@@ -576,6 +723,7 @@ internal class IconPackImportMonitor(
         } else null
         if (approved != null && approved.imported && approved.convertedReady != false && isCurrent()) {
           registerAppearanceVariants(context, input, request, result)
+          approved.localId?.let { pruneAfterImport(context, it) }
         }
         if (deliver(report, allowRetry = true)) handled = request
       } catch (failure: Exception) {
@@ -832,6 +980,10 @@ private const val APPEARANCE_SYNC_DELAY_MS = 300L
 private const val APPLIED_ARCHIVE_SYNC_DELAY_MS = 50L
 private const val APPEARANCE_RETRY_DELAY_MS = 1_500L
 private const val APPEARANCE_MAX_RETRIES = 3
+private const val POST_APPLY_PRUNE_DELAY_MS = 1_500L
+private const val POST_APPLY_PRUNE_RETRY_DELAY_MS = 2_500L
+private const val POST_APPLY_PRUNE_MAX_RETRIES = 3
+private const val PENDING_PRUNE_TTL_MS = 7L * 24L * 60L * 60L * 1_000L
 private val RESTORE_DELAYS_MS = longArrayOf(600L, 600L, 800L)
 
 /** Retries transient Themes bridge unavailability while Themes restarts or reloads alongside system_server. */

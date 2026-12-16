@@ -256,6 +256,59 @@ internal object NativeIconPackManager {
     }
   }
 
+  /**
+   * Asks Themes' guarded bridge to delete superseded KeiHome-owned icon packs while strictly
+   * protecting [keepLocalIds], [activeLocalId], [activeHash], and all non-KeiHome themes.
+   */
+  fun pruneSupersededIcons(
+    context: Context,
+    keepLocalIds: Set<String>,
+    activeLocalId: String?,
+    activeHash: String?,
+  ): SupersededPruneResult {
+    if (!importing.compareAndSet(false, true)) return SupersededPruneResult()
+    try {
+      return asSystemWorker {
+        ThemePcBridge.verifyInstalledContract(context)
+        val boundedKeep = keepLocalIds.filter { it.isNotBlank() && it.length <= 128 }.take(64)
+        ThemePcBridge.withNativeImporter(context) { pc ->
+          ThemePcBridge.grantTransact(
+            binder = pc,
+            code = ThemeIconImportRuntime.PRUNE_SUPERSEDED_ICONS,
+            unsupportedMessage = "Superseded icon cleanup bridge unavailable",
+            write = { data ->
+              data.writeInt(boundedKeep.size)
+              for (id in boundedKeep) data.writeString(id)
+              data.writeString(activeLocalId?.take(128).orEmpty())
+              data.writeString(activeHash?.take(128).orEmpty())
+            },
+            read = { reply ->
+              if (reply.readInt() != 1) {
+                throw IOException(reply.readString() ?: "Themes rejected superseded icon cleanup")
+              }
+              val deletedCount = reply.readInt().coerceIn(0, 700)
+              val deleted = LinkedHashSet<String>(deletedCount)
+              repeat(deletedCount) { reply.readString()?.takeIf { it.isNotBlank() }?.let(deleted::add) }
+              val prunedGrants = reply.readInt()
+              val prunedVariants = reply.readInt()
+              val existingCount = reply.readInt().coerceIn(0, 700)
+              val existing = LinkedHashSet<String>(existingCount)
+              repeat(existingCount) { reply.readString()?.takeIf { it.isNotBlank() }?.let(existing::add) }
+              SupersededPruneResult(
+                deletedLocalIds = deleted,
+                prunedGrants = prunedGrants,
+                prunedVariants = prunedVariants,
+                remainingExistingLocalIds = existing,
+              )
+            },
+          )
+        }
+      }
+    } finally {
+      importing.set(false)
+    }
+  }
+
   data class AppearanceVariants(val digests: ConvertedAppearanceVariants, val flattened: Int, val paletteFlattened: Int)
 
   /**

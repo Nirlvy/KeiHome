@@ -120,6 +120,11 @@ internal class SystemServerReceiverHost(
     onLauncherRebuild = { user, stillDue ->
       LauncherThemePoke.restart(launcherUid(), user, "KeiHome fixed-appearance icons", stillDue)
     },
+    onPruneConvertedRegistrations = { deletedLocalIds, existingLocalIds, protectedLocalIds ->
+      lifecycle.withActiveRuntime {
+        convertedIconRuntime?.pruneStaleRegistrations(deletedLocalIds, existingLocalIds, protectedLocalIds) ?: 0
+      }
+    },
   )
 
   val monetColorMonitor = MonetColorMonitor(

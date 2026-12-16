@@ -83,6 +83,41 @@ internal class ThemeAppearanceVariants(private val context: Context) {
     ) = size > 8
   }
 
+  /** Returns the localId of the record currently applied at [ACTIVE], if any. */
+  fun activeRecordLocalId(): String? = synchronized(lock) {
+    activeRecord(records())?.localId
+  }
+
+  /**
+   * Removes fixed-appearance records for superseded or deleted local icon packs while strictly
+   * preserving the currently active record and any [protectedLocalIds].
+   */
+  fun pruneLocalIds(
+    deletedLocalIds: Set<String>,
+    existingLocalIds: Set<String>,
+    protectedLocalIds: Set<String>,
+  ): Int = synchronized(lock) {
+    sweepTemporaries()
+    val previous = records()
+    if (previous.isEmpty()) return 0
+    val applied = activeRecord(previous)
+    val kept = previous.filter { record ->
+      val isProtected = record == applied || record.localId in protectedLocalIds
+      if (isProtected) return@filter true
+      if (record.localId in deletedLocalIds) return@filter false
+      if (existingLocalIds.isNotEmpty() && record.localId !in existingLocalIds && !File(record.primaryContent).isFile) {
+        return@filter false
+      }
+      true
+    }
+    val removed = previous.size - kept.size
+    if (removed > 0) {
+      persist(kept)
+      removeUnreferencedCopies(kept)
+    }
+    removed
+  }
+
   /** Fixed copies that inherit a primary grant's approval. Empty when unavailable. */
   fun siblings(primary: ConvertedIconArchive.Digests): Set<ConvertedIconArchive.Digests> = try {
     synchronized(lock) { records() }.filter { it.primary == primary }.flatMapTo(HashSet()) { listOf(it.light, it.dark) }
