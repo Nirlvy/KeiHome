@@ -30,6 +30,7 @@ class LauncherRebuildScheduleTest {
   @Test fun noChangeMeansNoRebuild() {
     val schedule = LauncherRebuildSchedule()
     assertNull(schedule.screenOff())
+    assertNull(schedule.screenOn())
     assertFalse(schedule.due(interactive = false))
   }
 
@@ -41,66 +42,61 @@ class LauncherRebuildScheduleTest {
     assertEquals(100L, schedule.screenOff())
   }
 
-  @Test fun anAppliedImportRebuildsAtOnceEvenWhileHomeIsInView() {
-    // Themes' apply has just reloaded Home; completing it now is part of the same apply.
+  @Test fun structuralPrimaryToStaticSwapRebuildsImmediatelyWhenUnlockedOrOnLockScreen() {
+    // Post-apply and post-reboot primary -> static swaps remove flattened MAML selectors;
+    // Home must rebuild immediately even when interactive or behind keyguard so icons never blank.
     val schedule = LauncherRebuildSchedule(delayMs = 100)
-    assertEquals(0L, schedule.archiveReplaced(interactive = true, urgent = true))
+    assertEquals(0L, schedule.archiveReplaced(interactive = true, structural = true))
+    assertTrue(schedule.structuralPending)
+    assertTrue(schedule.due(interactive = true))
+    assertFalse(schedule.pending)
+    assertFalse(schedule.structuralPending)
+  }
+
+  @Test fun structuralSwapWhileAsleepRebuildsImmediatelyAndSurvivesScreenWake() {
+    val schedule = LauncherRebuildSchedule(delayMs = 100)
+    assertEquals(0L, schedule.archiveReplaced(interactive = false, structural = true))
+    assertEquals(0L, schedule.screenOn())
+    assertTrue(schedule.due(interactive = true))
+    assertFalse(schedule.pending)
+  }
+
+  @Test fun structuralSwapSurvivesScreenOffBeforeRunning() {
+    val schedule = LauncherRebuildSchedule(delayMs = 100)
+    assertEquals(0L, schedule.archiveReplaced(interactive = true, structural = true))
+    assertEquals(0L, schedule.screenOff())
+    assertTrue(schedule.due(interactive = false))
+    assertFalse(schedule.pending)
+  }
+
+  @Test fun ordinarySwitchCannotDowngradePendingStructuralRebuild() {
+    val schedule = LauncherRebuildSchedule(delayMs = 100)
+    assertEquals(0L, schedule.archiveReplaced(interactive = true, structural = true))
+    assertEquals(0L, schedule.archiveReplaced(interactive = true, structural = false))
+    assertTrue(schedule.structuralPending)
     assertTrue(schedule.due(interactive = true))
   }
 
-  @Test fun anUrgentRebuildCanceledByTheScreenWaitsForTheNextScreenOff() {
+  @Test fun failedStructuralRebuildFallsBackToNextScreenOffWithoutSpinning() {
     val schedule = LauncherRebuildSchedule(delayMs = 100)
-    schedule.archiveReplaced(interactive = true, urgent = true)
-    schedule.screenOn()
+    assertEquals(0L, schedule.archiveReplaced(interactive = true, structural = true))
+    assertTrue(schedule.due(interactive = true))
+    schedule.retry()
+    assertTrue(schedule.pending)
+    assertFalse(schedule.structuralPending)
     assertFalse(schedule.due(interactive = true))
+    assertNull(schedule.screenOn())
     assertEquals(100L, schedule.screenOff())
     assertTrue(schedule.due(interactive = false))
   }
 
-  @Test fun delayedApplyCannotRestartHomeDuringWakeBeforeScreenOnBroadcast() {
+  @Test fun ordinarySwitchCanceledByScreenOnWaitsForNextScreenOff() {
     val schedule = LauncherRebuildSchedule(delayMs = 100)
-    assertEquals(0L, schedule.archiveReplaced(interactive = true, urgent = true))
-    assertEquals(100L, schedule.screenOff())
+    assertEquals(100L, schedule.archiveReplaced(interactive = false, structural = false))
+    assertNull(schedule.screenOn())
     assertFalse(schedule.due(interactive = true))
     assertTrue(schedule.pending)
-    schedule.screenOn()
     assertEquals(100L, schedule.screenOff())
     assertTrue(schedule.due(interactive = false))
-    assertFalse(schedule.due(interactive = false))
-  }
-
-  @Test fun fallingAsleepBeforeTheBroadcastDoesNotConsumeAnImmediateApply() {
-    val schedule = LauncherRebuildSchedule(delayMs = 100)
-    schedule.archiveReplaced(interactive = true, urgent = true)
-    assertFalse(schedule.due(interactive = false))
-    assertEquals(100L, schedule.screenOff())
-    assertTrue(schedule.due(interactive = false))
-  }
-
-  @Test fun importWhileAsleepWaitsAndCannotFollowTheUserOntoTheDesktop() {
-    val schedule = LauncherRebuildSchedule(delayMs = 100)
-    assertEquals(100L, schedule.archiveReplaced(interactive = false, urgent = true))
-    assertFalse(schedule.due(interactive = true))
-    assertTrue(schedule.pending)
-  }
-
-  @Test fun supersededOrFailedApplyLosesTheInteractiveException() {
-    val schedule = LauncherRebuildSchedule(delayMs = 100)
-    schedule.archiveReplaced(interactive = true, urgent = true)
-    assertNull(schedule.archiveReplaced(interactive = true))
-    assertFalse(schedule.due(interactive = true))
-    schedule.archiveReplaced(interactive = true, urgent = true)
-    schedule.retry()
-    assertFalse(schedule.due(interactive = true))
-  }
-
-  @Test fun litLockScreenIsNotAnInteractiveApplyTarget() {
-    val schedule = LauncherRebuildSchedule(delayMs = 100)
-    schedule.archiveReplaced(interactive = true, urgent = true)
-    assertFalse(schedule.due(interactive = true, keyguardShowing = true))
-    schedule.retry()
-    assertFalse(schedule.due(interactive = true, keyguardShowing = false))
-    assertEquals(100L, schedule.screenOff())
-    assertTrue(schedule.due(interactive = false, keyguardShowing = true))
   }
 }

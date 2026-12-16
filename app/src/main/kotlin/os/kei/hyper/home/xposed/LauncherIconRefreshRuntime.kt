@@ -48,7 +48,12 @@ internal class LauncherIconRefreshRuntime(
     lifecycle = lifecycle,
     iconTheme = iconTheme,
     isHooksReady = { dispatcher.isHooksReady },
-    launcherUid = { dispatcher.launcherUid },
+    launcherUid = {
+      if (dispatcher.launcherUid < 0) {
+        dispatcher.resolveActiveContext()?.let(dispatcher::ensureLauncherUid)
+      }
+      dispatcher.launcherUid
+    },
     refreshReceipt = { dispatcher.lastRefreshReceipt },
     onPokeLauncher = dispatcher::pokeLauncher,
     onArchiveReplaced = ::onArchiveReplaced,

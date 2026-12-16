@@ -1,7 +1,6 @@
 package os.kei.hyper.home.xposed
 
 import os.kei.hyper.home.iconpack.IconPackBudgets
-import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -71,10 +70,10 @@ internal class IconPackImportMonitor(
   }
 
   /** The active icons archive changed; rebuild Home at the next screen-off ([LauncherRebuildSchedule]). */
-  fun requestLauncherRebuild() = requestLauncherRebuild(urgent = false)
+  fun requestLauncherRebuild() = requestLauncherRebuild(structural = false)
 
-  private fun requestLauncherRebuild(urgent: Boolean) =
-    appearanceLifecycle.withWorker { (it as AppearanceWatch).requestLauncherRebuild(urgent) }
+  private fun requestLauncherRebuild(structural: Boolean) =
+    appearanceLifecycle.withWorker { (it as AppearanceWatch).requestLauncherRebuild(structural) }
 
   private fun requestAppearanceSyncUnconditional() =
     appearanceLifecycle.withWorker { (it as AppearanceWatch).requestAppearanceSync() }
@@ -115,13 +114,11 @@ internal class IconPackImportMonitor(
 
     private fun interactive(): Boolean = base.getSystemService(PowerManager::class.java)?.isInteractive != false
 
-    private fun unlocked() = base.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
-
-    fun requestLauncherRebuild(urgent: Boolean) {
+    fun requestLauncherRebuild(structural: Boolean) {
       if (closed) return
       handler.post {
         if (closed) return@post
-        val delay = rebuild.archiveReplaced(interactive(), urgent && unlocked())
+        val delay = rebuild.archiveReplaced(interactive(), structural)
         if (delay == null) handler.removeCallbacks(rebuildLauncher) else scheduleRebuild(delay)
       }
     }
@@ -142,8 +139,7 @@ internal class IconPackImportMonitor(
           null
         }
         val status = onLauncherRebuild(user) {
-          val awake = interactive()
-          !closed && rebuild.due(awake, keyguardShowing = awake && !unlocked())
+          !closed && rebuild.due(interactive())
         }
         if (!status.startsWith("restarted")) rebuild.retry()
         else if (restore != null) {
@@ -186,11 +182,12 @@ internal class IconPackImportMonitor(
         if (closed) return
         when (intent.action) {
           Intent.ACTION_SCREEN_OFF -> rebuild.screenOff()?.let(::scheduleRebuild)
-          // Never rebuild in front of the user; the change waits for the next screen-off.
+          // Never reorder tasks or run ordinary drawer rebuilds in front of the user; structural
+          // MAML <-> static rebuilds stay due so Home cannot render blank icons.
           Intent.ACTION_SCREEN_ON -> {
             handler.removeCallbacksAndMessages(restoreToken)
-            handler.removeCallbacks(rebuildLauncher)
-            rebuild.screenOn()
+            val delay = rebuild.screenOn()
+            if (delay == null) handler.removeCallbacks(rebuildLauncher) else scheduleRebuild(delay)
           }
         }
       }
@@ -224,7 +221,7 @@ internal class IconPackImportMonitor(
         onAppearancePrepared(result.prepared)
         if (result.replaced) {
           onAppearanceReplaced()
-          requestLauncherRebuild(urgent = result.afterApply)
+          requestLauncherRebuild(structural = result.structural)
         }
         // Themes replaced the archive while the copy was written, typically during its own apply.
         // Its configuration change may already have been coalesced into this run, so try again.
@@ -380,7 +377,7 @@ internal class IconPackImportMonitor(
         onAppearanceStatus("Fixed-appearance icons removed for $localId: ${result.status}")
         if (result.replaced) {
           onAppearanceReplaced()
-          requestLauncherRebuild(urgent = result.afterApply)
+          requestLauncherRebuild(structural = result.structural)
         }
         // Publish the staging state of whatever archive is applied now.
         requestAppearanceSyncUnconditional()

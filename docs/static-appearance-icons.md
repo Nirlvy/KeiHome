@@ -144,20 +144,24 @@ is rebuilt, and KeiHome has no code inside Home's process on a normal device.
 therefore rebuilds Home through `ActivityManagerInternal.killProcess`, which records the exit
 and lets the system start Home again:
 
-- **After a dark/light switch:** at the next screen-off, once the screen has stayed off for
+- **After a dark/light switch (`light <-> dark`):** at the next screen-off, once the screen has stayed off for
   3 s. A screen that turns on earlier cancels the attempt until the following screen-off.
-  The workspace, Dock and folders already changed through the batch; the rebuild completes
-  the drawer. Home returns to its first page, which the user does not see.
-- **After an import is applied on an unlocked, interactive display:** at once. Themes' own theme change has just reloaded Home
-  with the system-following original. A sync that replaces that original
-  (`applied … after apply`) or restores it during an opt-out reimport is urgent.
-  With keyguard showing, the import waits for screen-off. An import while asleep starts
-  a fresh 3 s delay. A screen-off event, a newer ordinary switch or a failed dispatch
-  clears the earlier permission to rebuild immediately. After service lookup and before
-  requesting the restart, the worker rechecks the live power state and, when awake,
-  keyguard visibility. This also covers wake-up before the screen-on broadcast arrives.
-- system_server watches `/data/system/theme` (`CLOSE_WRITE`, `MOVED_TO` on `icons`) and syncs
-  50 ms after Themes writes the archive, instead of waiting for a later event. Events whose
+  Both copies have the same MAML selector structure, so the workspace, Dock and folders already
+  changed cleanly through the batch; the rebuild only completes drawer-only icons. Home returns
+  to its first page, which the user does not see.
+- **After a structural `primary <-> light/dark` swap (post-apply, post-reboot recovery, Monet
+  pause/resume, or opt-out unregistration):** at once, regardless of lock-screen or wake state.
+  Replacing the primary archive with a flattened copy deletes hundreds of `fancy_icons/` MAML
+  directories while Home's running engine still classifies those entries as `MamlIconWidget`s;
+  deferring the rebuild (including behind Keyguard right after boot) leaves those icons completely
+  blank until Home restarts. A failed rebuild still falls back to the next screen-off so it cannot
+  spin-loop.
+- `system_server` shares a single generation-scoped `FileObserver` (`SharedDirectoryObserver`) on
+  `/data/system/theme` across `IconPackImportMonitor` and `RecentTaskAppIconRuntime` (Android's
+  `FileObserver.ObserverThread` maps `wfd -> WeakReference`, so two raw observers on the same
+  directory in one process clobber each other). `IconPackImportMonitor` syncs 50 ms after Themes
+  writes the archive, and `LauncherActivityConfigHook` resolves `MiuiConfiguration.themeChangedFlags`
+  past the `IMiuiConfiguration` interface type as a second trigger on `CONFIG_THEME`. Events whose
   archive identity matches the last sync's active or staged copy are our own swaps and are
   ignored; a sync then could still read the old night bit.
 - A primary that the store placed for the live palette is remembered by identity in Themes'

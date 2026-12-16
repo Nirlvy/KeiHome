@@ -377,9 +377,17 @@ internal object NativeIconPackManager {
   data class AppearanceSync(val status: String, val prepared: AppearanceFastSwap.State?) {
     /** Themes replaced the archive itself, after Home may already have reloaded its icons. */
     val replaced get() = status.startsWith("applied")
-    /** The copy replaced an archive Themes had just applied; Home is not showing it to the user yet. */
-    val afterApply get() = replaced && status.contains(ThemeAppearanceVariants.FROM_PRIMARY) ||
-      status.startsWith("applied primary; unregistered")
+    /**
+     * The swap added or removed flattened MAML selectors (`primary <-> light/dark`, including
+     * post-apply replacement, post-reboot recovery, Monet pause/resume, and opt-out unregistration).
+     * Home's running engine cannot switch MAML widgets to static PNGs in place and would render
+     * flattened icons blank until it rebuilds.
+     */
+    val structural get() = replaced && (
+      status.contains(ThemeAppearanceVariants.FROM_PRIMARY) ||
+        status.contains(ThemeAppearanceVariants.STRUCTURAL_CHANGE) ||
+        status.startsWith("applied primary")
+      )
   }
 
   /**

@@ -3,16 +3,16 @@ package os.kei.hyper.home.xposed
 /**
  * Decides when HyperOS Home is rebuilt after its icon archive was replaced.
  *
- * The batched package refresh redraws icons that are mounted on the workspace. Home's drawer
- * keeps its grid items alive with the images they were built with, and `IconCacheV2` replaces
- * an entry only while a mounted widget for that key updates. Drawer-only apps therefore keep
- * the previous artwork; only a new Home engine reads every icon again. A rebuild returns Home
- * to its first page, so it waits until the screen has been off for [delayMs]. A screen that
- * turns on again before then cancels the attempt until the next screen-off.
+ * Ordinary `light <-> dark` swaps keep the exact same MAML selector set: the batched package
+ * refresh redraws mounted workspace/dock/folder icons cleanly, while Home's drawer keeps its
+ * grid items alive with the images they were built with. Those ordinary swaps therefore wait
+ * until the screen has been off for [delayMs], cancelling if the screen wakes before then.
  *
- * Right after an import is applied, Themes' own theme change has already reloaded Home and
- * Home keeps the original it opened then. Only an interactive apply may rebuild in view.
- * Once the screen goes off, even a queued apply must respect the full screen-off delay.
+ * Structural `primary <-> light/dark` swaps add or remove hundreds of flattened `fancy_icons/`
+ * MAML selectors. Home's running engine keeps its earlier `MamlIconWidget` classification and
+ * renders removed selectors completely blank until Home restarts. Structural swaps therefore
+ * rebuild immediately regardless of lock-screen or wake state (including behind Keyguard right
+ * after boot), and are never dropped by a subsequent ordinary switch or screen transition.
  *
  * Not thread-safe; the owner calls it from one worker.
  */
@@ -21,40 +21,47 @@ internal class LauncherRebuildSchedule(val delayMs: Long = DELAY_MS) {
   var pending = false
     private set
 
+  /** A structural `primary <-> static` replacement requires an immediate Home rebuild. */
+  var structuralPending = false
+    private set
+
   /** Returns the delay to wait, or null to wait for the next screen-off. */
-  fun archiveReplaced(interactive: Boolean, urgent: Boolean = false): Long? {
+  fun archiveReplaced(interactive: Boolean, structural: Boolean = false): Long? {
     pending = true
-    urgentPending = urgent && interactive
-    if (urgentPending) return 0
+    if (structural) {
+      structuralPending = true
+      return 0L
+    }
+    // Never downgrade an already-pending structural rebuild to a deferred screen-off wait.
+    if (structuralPending) return 0L
     return if (interactive) null else delayMs
   }
 
-  private var urgentPending = false
-
   /** Returns the delay to wait, or null when Home needs no rebuild. */
   fun screenOff(): Long? {
-    urgentPending = false
-    return if (pending) delayMs else null
+    if (!pending) return null
+    return if (structuralPending) 0L else delayMs
   }
 
   /** PowerManager may report a transition before the broadcast reaches this worker. */
-  fun due(interactive: Boolean, keyguardShowing: Boolean = false): Boolean {
+  fun due(interactive: Boolean): Boolean {
     if (!pending) return false
-    if (interactive != urgentPending || (interactive && keyguardShowing)) return false
+    if (!structuralPending && interactive) return false
     pending = false
-    urgentPending = false
+    structuralPending = false
     return true
   }
 
-  /** The rebuild did not happen; try again at the next screen-off. */
+  /** The rebuild did not happen; retry at the next screen-off without spinning. */
   fun retry() {
-    urgentPending = false
+    structuralPending = false
     pending = true
   }
 
-  /** The user is back; anything still pending waits for the next screen-off. */
-  fun screenOn() {
-    urgentPending = false
+  /** The user is back; ordinary drawer rebuilds wait for screen-off while structural rebuilds stay due. */
+  fun screenOn(): Long? {
+    if (!pending) return null
+    return if (structuralPending) 0L else null
   }
 
   companion object {
