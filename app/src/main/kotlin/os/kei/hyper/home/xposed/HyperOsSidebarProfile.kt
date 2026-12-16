@@ -92,7 +92,7 @@ internal data class HyperOsSidebarProfile(
       return SystemUiMaterialDexKit.open(context.applicationInfo.sourceDir, context.codeCacheDir).use { dex ->
         dex.setThreadNum(1)
         val seeds = dex.findMethod {
-          matcher { returnType = "void"; usingStrings("pkg_icon://", "pkg_icon_xspace://") }
+          matcher { returnType = "void"; usingEqStrings("pkg_icon://", "pkg_icon_xspace://") }
         }
         check(seeds.size <= 128) { "Sidebar binder candidate budget exceeded" }
         val grid = seeds.filter { method ->
@@ -131,13 +131,12 @@ internal data class HyperOsSidebarProfile(
             .map { it.className }.distinct().singleRole("native image loader")
         }.distinct()
         val nativeOwner = nativeOwners.singleRole("shared native image loader")
-        val cancelCandidates = dex.findMethod {
-          matcher { declaredClass = requestOwner; returnType = "void"; paramTypes(IMAGE) }
-        }.filter { candidate ->
-          Modifier.isStatic(candidate.modifiers) && candidate.invokes.any {
-            it.className == nativeOwner && it.returnTypeName == "void" &&
-              it.paramTypeNames == listOf(IMAGE)
-          }
+        val cancelCandidates = dex.getClassData(requestOwner)?.methods.orEmpty().filter { candidate ->
+          candidate.returnTypeName == "void" && candidate.paramTypeNames == listOf(IMAGE) &&
+            Modifier.isStatic(candidate.modifiers) && candidate.invokes.any {
+              it.className == nativeOwner && it.returnTypeName == "void" &&
+                it.paramTypeNames == listOf(IMAGE)
+            }
         }
         check(cancelCandidates.size <= 1) { "Ambiguous sidebar cancellation" }
 

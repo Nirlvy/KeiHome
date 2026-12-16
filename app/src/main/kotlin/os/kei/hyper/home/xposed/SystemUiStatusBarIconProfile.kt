@@ -305,8 +305,8 @@ internal data class SystemUiStatusBarIconProfile(
         check(loaders.size <= 64)
         val drawable = loaders.filter { c -> c.invokes.any { it.descriptor == contract.LOAD } }
           .singleOrNull() ?: error("Status-bar user drawable role absent or ambiguous")
-        val updates = dex.findMethod {
-          matcher { declaredClass = drawable.className; returnType = "boolean"; paramTypes("boolean") }
+        val updates = dex.getClassData(drawable.className)?.methods.orEmpty().filter {
+          it.returnTypeName == "boolean" && it.paramTypeNames == listOf("boolean")
         }
         check(updates.size <= 32)
         val update = updates.filter { c -> c.invokes.any { it.descriptor == drawable.descriptor } &&
@@ -340,9 +340,9 @@ internal data class SystemUiStatusBarIconProfile(
           Modifier.isStatic(it.modifiers) && it.paramTypeNames == listOf(Class::class.java.name) &&
             it.returnTypeName == Any::class.java.name
         }
-        val nativeReaders = dex.findMethod {
-          matcher { declaredClass = "com.miui.systemui.graphics.AppIconsManager"
-            returnType = Bitmap::class.java.name; paramTypes("java.lang.String", "int", "boolean") }
+        val nativeReaders = dex.getClassData("com.miui.systemui.graphics.AppIconsManager")?.methods.orEmpty().filter {
+          it.returnTypeName == Bitmap::class.java.name &&
+            it.paramTypeNames == listOf("java.lang.String", "int", "boolean")
         }
         check(nativeReaders.size <= 16)
         val nativeReader = nativeReaders.single { m ->
@@ -428,18 +428,21 @@ internal data class SystemUiStatusBarIconProfile(
       }
       val rows = paths.distinct()
       check(rows.size <= 8)
-      val pairReaders = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; paramTypes(entry.name) }
-      }.filter { m -> m.invokes.any { it.descriptor == DexSignUtil.getDescriptor(p.consumer) } }
-      val updates = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; returnType = "void";
-          paramTypes(entry.name, "boolean") }
-      }.filter { m -> p.cached.all { cached -> m.usingFields.any {
-        it.usingType == FieldUsingType.Write && it.field.descriptor == DexSignUtil.getDescriptor(cached)
-      } } && m.invokes.any { called -> pairReaders.any { it.descriptor == called.descriptor } } }
-      val safe = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; returnType = "void"; paramTypes(entry.name) }
-      }.filter { m -> m.invokes.any { called -> updates.any { it.descriptor == called.descriptor } } }
+      val consumerMethods = dex.getClassData(p.consumer.declaringClass.name)?.methods.orEmpty()
+      val pairReaders = consumerMethods.filter { m ->
+        m.paramTypeNames == listOf(entry.name) &&
+          m.invokes.any { it.descriptor == DexSignUtil.getDescriptor(p.consumer) }
+      }
+      val updates = consumerMethods.filter { m ->
+        m.returnTypeName == "void" && m.paramTypeNames == listOf(entry.name, "boolean") &&
+          p.cached.all { cached -> m.usingFields.any {
+            it.usingType == FieldUsingType.Write && it.field.descriptor == DexSignUtil.getDescriptor(cached)
+          } } && m.invokes.any { called -> pairReaders.any { it.descriptor == called.descriptor } }
+      }
+      val safe = consumerMethods.filter { m ->
+        m.returnTypeName == "void" && m.paramTypeNames == listOf(entry.name) &&
+          m.invokes.any { called -> updates.any { it.descriptor == called.descriptor } }
+      }
       val localCalls = setOf(
         "Landroid/service/notification/NotificationListenerService\$Ranking;->getChannel()Landroid/app/NotificationChannel;",
         "Landroid/service/notification/NotificationListenerService\$Ranking;->getConversationShortcutInfo()Landroid/content/pm/ShortcutInfo;",
@@ -534,11 +537,8 @@ internal data class SystemUiStatusBarIconProfile(
       localCalls: Set<String>,
     ): Method {
       val entry = p.consumer.parameterTypes.first()
-      val consumers = dex.findMethod {
-        matcher { declaredClass = p.consumer.declaringClass.name; name = p.consumer.name
-          paramTypes(entry.name, "boolean") }
-      }
-      val candidates = consumers.single().invokes.filter {
+      val consumerMethod = checkNotNull(dex.getMethodData(DexSignUtil.getDescriptor(p.consumer)))
+      val candidates = consumerMethod.invokes.filter {
         it.className == p.consumer.declaringClass.name && it.returnTypeName == "boolean" &&
           it.paramTypeNames == listOf(entry.name) &&
           it.invokes.any { call -> call.descriptor == "Landroid/app/NotificationChannel;->isImportantConversation()Z" }

@@ -232,7 +232,7 @@ private fun resolveVolumeRefresh(dex: DexKitBridge, loader: ClassLoader): Volume
   val shows = dex.findMethod { matcher { name = "showH"; returnType = "void"; paramTypes("int") } }
   check(shows.size <= 8) { "Volume show candidates exceed budget" }
   val candidates = shows.flatMap { show ->
-    val members = dex.findMethod { matcher { declaredClass = show.className } }
+    val members = dex.getClassData(show.className)?.methods.orEmpty()
     check(members.size <= 256) { "Volume controller exceeds method budget" }
     fun member(name: String, parameters: List<String>): MethodData? = members.singleOrNull {
       it.name == name && it.paramTypeNames == parameters && it.returnTypeName == "void"
@@ -245,8 +245,8 @@ private fun resolveVolumeRefresh(dex: DexKitBridge, loader: ClassLoader): Volume
     }.distinctBy { it.descriptor }
     check(dispatchers.size <= 8) { "Volume handler candidates exceed budget" }
     dispatchers.mapNotNull { dispatcher ->
-      val constructors = dex.findMethod {
-        matcher { declaredClass = dispatcher.className; name = "<init>"; paramTypes(show.className) }
+      val constructors = dex.getClassData(dispatcher.className)?.methods.orEmpty().filter {
+        it.name == "<init>" && it.paramTypeNames == listOf(show.className)
       }
       val constructor = constructors.singleOrNull() ?: return@mapNotNull null
       val fields = linkedMapOf<String, MaterialField>()
@@ -424,7 +424,7 @@ private fun readMaterialGraph(dex: DexKitBridge): MaterialGraph {
   }.map { it.className }.distinct()
   check(themeOwners.size <= MAX_MATERIAL_OWNERS) { "Too many material theme owners: $themeOwners" }
   (owners + themeOwners).distinct().forEach { owner ->
-    val members = dex.findMethod { matcher { declaredClass = owner } }
+    val members = dex.getClassData(owner)?.methods.orEmpty()
     check(members.size <= MAX_OWNER_METHODS) { "Material owner graph exceeds budget: $owner" }
     members.forEach(::snapshot)
   }

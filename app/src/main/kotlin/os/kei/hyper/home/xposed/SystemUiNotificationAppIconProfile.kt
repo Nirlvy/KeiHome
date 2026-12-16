@@ -175,12 +175,9 @@ internal class SystemUiNotificationAppIconProfile private constructor(
         if (restored != null) return restored
       }
       return SystemUiDexKitSession.useBridge(dexSession, info.sourceDir, context.codeCacheDir) { dex ->
-        val seeds = dex.findMethod {
-          matcher {
-            declaredClass = UTILITY
-            returnType = "void"
-            paramTypes("android.content.Context", EXPANDED, "android.widget.ImageView", "boolean")
-          }
+        val seeds = dex.getClassData(UTILITY)?.methods.orEmpty().filter {
+          it.returnTypeName == "void" &&
+            it.paramTypeNames == listOf("android.content.Context", EXPANDED, "android.widget.ImageView", "boolean")
         }
         check(seeds.size <= 16) { "Notification app-icon candidate budget exceeded" }
         val candidate = checkNotNull(seeds.filter {
@@ -192,7 +189,7 @@ internal class SystemUiNotificationAppIconProfile private constructor(
         }.singleOrNull()) { "Notification app-icon cached Drawable consumer is absent or ambiguous" }
 
         // Authenticate the UID's role through the native app-info producer, not its type/name alone.
-        val writers = dex.findMethod { matcher { declaredClass = INITIALIZER; returnType = "void" } }
+        val writers = dex.getClassData(INITIALIZER)?.methods.orEmpty().filter { it.returnTypeName == "void" }
         check(writers.size <= 64) { "Notification app-info producer budget exceeded" }
         val writer = checkNotNull(writers.filter {
           val writes = it.usingFields.filter { use -> use.usingType == FieldUsingType.Write }

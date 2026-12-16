@@ -756,7 +756,7 @@ private class ControlCenterGraphReader(private val dex: DexKitBridge) {
 
   private fun members(owner: String): List<MethodData> = memberCache.getOrPut(owner) {
     check(memberCache.size < 48) { "Control center owner budget exceeded" }
-    dex.findMethod { matcher { declaredClass = owner } }.also {
+    dex.getClassData(owner)?.methods.orEmpty().also {
       check(it.size <= 256) { "Control center member budget exceeded: $owner" }
     }
   }

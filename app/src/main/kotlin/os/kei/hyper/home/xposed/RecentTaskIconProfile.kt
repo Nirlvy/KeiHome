@@ -244,7 +244,8 @@ internal class RecentTaskIconProfile private constructor(
         dex.required(c.GET_DESCRIPTION)
         val update = dex.required(c.UPDATE).reflectMethod(loader)
         // A typed field alone is insufficient: constructors must bind the native controller.
-        val controllerField = dex.findMethod { matcher { declaredClass = create.declaringClass.name; name = "<init>" } }
+        val controllerField = dex.getClassData(create.declaringClass.name)?.methods.orEmpty()
+          .filter { it.name == "<init>" }
           .filter { ctor -> ctor.invokes.any {
             it.returnTypeName == notify.declaringClass.name && it.paramCount == 0
           } }
