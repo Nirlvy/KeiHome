@@ -4,8 +4,6 @@ import android.util.AtomicFile
 import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Method
-import java.security.MessageDigest
-import java.util.zip.ZipFile
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -26,8 +24,9 @@ internal object SystemUiProfilesCache {
     apkPath: String,
     directory: File?,
     fresh: (() -> Profiles)? = null,
+    dexSession: SystemUiDexKitSession? = null,
   ): Profiles {
-    val identity = identity(apkPath)
+    val identity = SystemUiDexKitSession.apkSourceFingerprint(apkPath)
     val file = directory?.let { AtomicFile(File(it, "keihome-systemui-profiles.json")) }
     if (file != null) {
       val _ = runCatching {
@@ -40,8 +39,12 @@ internal object SystemUiProfilesCache {
       }
     }
     val resolved = fresh?.invoke() ?: run {
-      val material = SystemUiMaterialProfile.resolve(loader, apkPath, directory)
-      Profiles(material, SystemUiControlCenterRefreshProfile.resolve(loader, apkPath, material, directory), false)
+      val material = SystemUiMaterialProfile.resolve(loader, apkPath, directory, dexSession = dexSession)
+      Profiles(
+        material,
+        SystemUiControlCenterRefreshProfile.resolve(loader, apkPath, material, directory, dexSession = dexSession),
+        false,
+      )
     }
     val material = resolved.material
     val center = resolved.controlCenter
@@ -57,18 +60,6 @@ internal object SystemUiProfilesCache {
       }
     }
     return Profiles(material, center, false)
-  }
-
-  private fun identity(path: String): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    digest.update(File(path).canonicalPath.toByteArray())
-    ZipFile(path).use { zip ->
-      zip.entries().asSequence().filter { it.name == "AndroidManifest.xml" ||
-        Regex("classes(?:[0-9]+)?\\.dex").matches(it.name) }.sortedBy { it.name }.forEach {
-        digest.update("\n${it.name}:${it.size}:${it.crc}".toByteArray())
-      }
-    }
-    return digest.digest().joinToString("") { "%02x".format(it) }
   }
 
   private fun type(name: String, loader: ClassLoader): Class<*> = when (name) {

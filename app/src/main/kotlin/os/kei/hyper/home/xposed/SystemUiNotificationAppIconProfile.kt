@@ -93,7 +93,12 @@ internal class SystemUiNotificationAppIconProfile private constructor(
       "Lcom/miui/systemui/graphics/AppIconsManager;->getAppIconInner(Ljava/lang/String;ILandroid/content/pm/ApplicationInfo;Landroid/content/pm/PackageManager;)Landroid/graphics/drawable/Drawable;"
 
     @OptIn(DexKitExperimentalApi::class)
-    fun resolve(context: Context, loader: ClassLoader): SystemUiNotificationAppIconProfile {
+    fun resolve(
+      context: Context,
+      loader: ClassLoader,
+      dexSession: SystemUiDexKitSession? = null,
+      profileCache: SystemUiAppIconProfilesCache.Session? = null,
+    ): SystemUiNotificationAppIconProfile {
       val application = context.applicationContext ?: context
       val hostLoader = application.classLoader
       fun existing(name: String, candidate: ClassLoader): Class<*>? =
@@ -115,8 +120,61 @@ internal class SystemUiNotificationAppIconProfile private constructor(
       check(info.packageName == "com.android.systemui") {
         "Notification app-icon profile requires the existing SystemUI application context"
       }
-      return SystemUiMaterialDexKit.open(info.sourceDir, context.codeCacheDir).use { dex ->
-        dex.setThreadNum(1)
+      fun assemble(
+        method: Method,
+        custom: Method?,
+        callers: List<Method>,
+        pkg: Field,
+        uid: Field,
+        icon: Field,
+      ): SystemUiNotificationAppIconProfile {
+        val row = Class.forName("com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
+          false, actualLoader).asSubclass(View::class.java)
+        val rowEntry = row.getMethod("getEntry")
+        val privateLayout = row.getMethod("getPrivateLayout")
+        check(View::class.java.isAssignableFrom(privateLayout.returnType))
+        val entryNotification = rowEntry.returnType.declaredFields.single {
+          it.type === expanded && !Modifier.isStatic(it.modifiers)
+        }.apply { isAccessible = true }
+        val headerId = context.resources.getIdentifier("app_icon", "id", context.packageName)
+        check(headerId != 0)
+        return SystemUiNotificationAppIconProfile(method, custom, callers,
+          expanded, pkg, uid, icon, rowEntry, privateLayout, entryNotification, headerId)
+      }
+      profileCache?.cachedNotification()?.let { cached ->
+        val restored = runCatching {
+          check(cached.callers.size <= 16)
+          val method = HostDescriptorReflector.resolveMethod(
+            cached.method, actualLoader, accessible = true, exactOwner = true,
+          )
+          check(method.declaringClass === utility && Modifier.isPublic(method.modifiers) &&
+            Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
+            !Modifier.isNative(method.modifiers) && method.returnType == Void.TYPE &&
+            method.parameterTypes.contentEquals(arrayOf(Context::class.java, expanded,
+              ImageView::class.java, Boolean::class.javaPrimitiveType)))
+          val custom = cached.custom?.let { descriptor ->
+            HostDescriptorReflector.resolveMethod(
+              descriptor, actualLoader, accessible = true, exactOwner = true,
+            ).also {
+              check(it.declaringClass === utility && Modifier.isStatic(it.modifiers) &&
+                it.returnType == Drawable::class.java &&
+                it.parameterTypes.contentEquals(arrayOf(Notification::class.java, Context::class.java)))
+            }
+          }
+          val pkg = HostDescriptorReflector.resolveField(cached.pkg, actualLoader, accessible = true, exactOwner = true)
+            .also { check(it.declaringClass === expanded && !Modifier.isStatic(it.modifiers) && it.type == String::class.java) }
+          val uid = HostDescriptorReflector.resolveField(cached.uid, actualLoader, accessible = true, exactOwner = true)
+            .also { check(it.declaringClass === expanded && !Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType) }
+          val icon = HostDescriptorReflector.resolveField(cached.icon, actualLoader, accessible = true, exactOwner = true)
+            .also { check(it.declaringClass === expanded && !Modifier.isStatic(it.modifiers) && it.type == Drawable::class.java) }
+          val reflectedCallers = cached.callers.map {
+            HostDescriptorReflector.resolveMethod(it, actualLoader, exactOwner = true)
+          }
+          assemble(method, custom, reflectedCallers, pkg, uid, icon)
+        }.getOrNull()
+        if (restored != null) return restored
+      }
+      return SystemUiDexKitSession.useBridge(dexSession, info.sourceDir, context.codeCacheDir) { dex ->
         val seeds = dex.findMethod {
           matcher {
             declaredClass = UTILITY
@@ -168,18 +226,10 @@ internal class SystemUiNotificationAppIconProfile private constructor(
         val callers = (candidate.callers.filter { it.isMethod } + writer + candidate)
           .distinctBy { it.descriptor }
         check(callers.size <= 16) { "Notification app-icon caller budget exceeded" }
-        val row = Class.forName("com.android.systemui.statusbar.notification.row.ExpandableNotificationRow",
-          false, actualLoader).asSubclass(View::class.java)
-        val rowEntry = row.getMethod("getEntry")
-        val privateLayout = row.getMethod("getPrivateLayout")
-        check(View::class.java.isAssignableFrom(privateLayout.returnType))
-        val entryNotification = rowEntry.returnType.declaredFields.single {
-          it.type === expanded && !Modifier.isStatic(it.modifiers)
-        }.apply { isAccessible = true }
-        val headerId = context.resources.getIdentifier("app_icon", "id", context.packageName)
-        check(headerId != 0)
-        SystemUiNotificationAppIconProfile(method, custom, callers.map { it.reflectMethod(actualLoader) },
-          expanded, pkg, uid, icon, rowEntry, privateLayout, entryNotification, headerId)
+        val reflectedCallers = callers.map { it.reflectMethod(actualLoader) }
+        val resolved = assemble(method, custom, reflectedCallers, pkg, uid, icon)
+        profileCache?.recordNotification(method, custom, reflectedCallers, pkg, uid, icon)
+        resolved
       }
     }
   }

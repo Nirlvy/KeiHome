@@ -89,7 +89,12 @@ internal class SystemUiIslandAppIconProfile private constructor(
 ) {
   companion object {
     @OptIn(DexKitExperimentalApi::class)
-    fun resolve(context: Context, loader: ClassLoader): SystemUiIslandAppIconProfile {
+    fun resolve(
+      context: Context,
+      loader: ClassLoader,
+      dexSession: SystemUiDexKitSession? = null,
+      profileCache: SystemUiAppIconProfilesCache.Session? = null,
+    ): SystemUiIslandAppIconProfile {
       val contract = SystemUiIslandAppIconContract
       val owner = Class.forName(contract.OWNER, false, loader)
       val caller = Class.forName(contract.CALLER_OWNER, false, loader)
@@ -98,8 +103,23 @@ internal class SystemUiIslandAppIconProfile private constructor(
       }
       val info = context.packageManager.getApplicationInfo("miui.systemui.plugin", 0)
       check(info.packageName == "miui.systemui.plugin")
-      return SystemUiMaterialDexKit.open(info.sourceDir, context.codeCacheDir).use { dex ->
-        dex.setThreadNum(1)
+      profileCache?.cachedIsland(info.sourceDir)?.let { cached ->
+        val restored = runCatching {
+          val method = HostDescriptorReflector.resolveMethod(cached.factory, loader, accessible = true, exactOwner = true)
+          val field = HostDescriptorReflector.resolveField(cached.cacheField, loader, accessible = true, exactOwner = true)
+          check(method.declaringClass === owner &&
+            Modifier.isPublic(method.modifiers) && Modifier.isFinal(method.modifiers) &&
+            !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
+            !Modifier.isNative(method.modifiers) &&
+            method.returnType == Drawable::class.java &&
+            method.parameterTypes.map { it.name } == contract.PARAMETERS)
+          check(field.declaringClass === owner && field.type == SparseArray::class.java &&
+            Modifier.isStatic(field.modifiers) && Modifier.isFinal(field.modifiers))
+          SystemUiIslandAppIconProfile(method, field)
+        }.getOrNull()
+        if (restored != null) return restored
+      }
+      return SystemUiDexKitSession.useBridge(dexSession, info.sourceDir, context.codeCacheDir) { dex ->
         fun required(id: String): MethodData = checkNotNull(dex.getMethodData(id)) {
           "Missing Super Island application-icon contract: $id"
         }
@@ -133,6 +153,7 @@ internal class SystemUiIslandAppIconProfile private constructor(
         check(reflectedField.declaringClass === owner && reflectedField.type == SparseArray::class.java)
         check(method.returnType == Drawable::class.java &&
           method.parameterTypes.map { it.name } == contract.PARAMETERS)
+        profileCache?.recordIsland(info.sourceDir, method, reflectedField)
         SystemUiIslandAppIconProfile(method, reflectedField)
       }
     }

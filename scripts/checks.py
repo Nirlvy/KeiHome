@@ -26,8 +26,9 @@ GROUPS = {
         "AppleRequestSchedulingTest", "AppleSystemMappingsTest", "AppleMappingTransferTest")),
     "apple-matching-device": ("device", "Persisted matching history and cached retries", (
         "os.kei.hyper.home.iconpack.apple.AppleBatchMatchingDeviceTest",)),
-    "hook-initialization": ("jvm", "Independent startup stages, coalesced work, host loader and reflection guards", (
-        "HostDescriptorReflectorTest", "SystemUiInitializationTest", "CoalescingInitializationWorkTest",
+    "hook-initialization": ("jvm", "Independent startup stages, coalesced work, host loader, reflection and DexKit session", (
+        "HostDescriptorReflectorTest", "SystemUiDexKitSessionTest", "SystemUiAppIconProfilesCacheTest",
+        "SystemUiInitializationTest", "CoalescingInitializationWorkTest",
         "SystemUiHostClassLoaderTest", "SystemUiHookGuardTest", "SystemUiThemeCompatibilityTest")),
     "perfect-night": ("jvm", "Perfect dark resource roles, selectors, caches and local date-frame admission", (
         "PerfectDynamicNightTest", "PerfectDynamicNightSwitchTest", "PerfectIconRepositoryTest",

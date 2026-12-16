@@ -55,8 +55,9 @@ internal data class SystemUiMaterialProfile(
       loader: ClassLoader,
       apkPath: String,
       nativeLibraryCacheDir: File? = null,
+      dexSession: SystemUiDexKitSession? = null,
     ): SystemUiMaterialProfile {
-      return SystemUiMaterialDexKit.open(apkPath, nativeLibraryCacheDir).use { dex ->
+      return SystemUiDexKitSession.useBridge(dexSession, apkPath, nativeLibraryCacheDir) { dex ->
         val graph = readMaterialGraph(dex)
         val match = SystemUiMaterialContract.resolve(graph)
         val themed = reflectGate(loader, graph.methods.getValue(match.themedGate))

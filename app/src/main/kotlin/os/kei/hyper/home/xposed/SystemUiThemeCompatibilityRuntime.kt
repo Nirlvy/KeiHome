@@ -187,27 +187,41 @@ internal class SystemUiThemeCompatibilityRuntime(
         context != null
       }
       splashFeature.scheduleArtwork()
-      // Notification icons do not depend on material profiles or their preferences.
-      hostInitialization.run("notification icons") {
-        val context = hostContext ?: return@run false
-        appIconRuntime?.let {
-          check(it.stop(System.nanoTime() + TimeUnit.SECONDS.toNanos(6))) {
-            "Previous notification icon initialization still owns resources: ${it.retirementStatus()}"
-          }
-          appIconRuntime = null
-        }
-        SystemUiAppIconRuntime(
-          context, loader, lifecycle, hookRegistry::replace, { xposed.deoptimize(it) },
-          ::reportOptionalFailure,
-          sharedStore = themeIconStore,
-          report = { priority, tag, message -> xposed.log(priority, tag, message) },
-        ).also { appIconRuntime = it }.start()
-        true
-      }
       val stages = initialization.stages
-      stages.run("material profile resolution") {
-        initialization.profiles = SystemUiProfilesCache.resolve(loader, apkPath, hostContext?.codeCacheDir)
-        true
+      var ranDexKitStage = false
+      SystemUiDexKitSession(hostContext?.codeCacheDir).use { dexSession ->
+        // Notification icons do not depend on material profiles or their preferences.
+        hostInitialization.run("notification icons") {
+          val context = hostContext ?: return@run false
+          ranDexKitStage = true
+          appIconRuntime?.let {
+            check(it.stop(System.nanoTime() + TimeUnit.SECONDS.toNanos(6))) {
+              "Previous notification icon initialization still owns resources: ${it.retirementStatus()}"
+            }
+            appIconRuntime = null
+          }
+          SystemUiAppIconRuntime(
+            context, loader, lifecycle, hookRegistry::replace, { xposed.deoptimize(it) },
+            ::reportOptionalFailure,
+            sharedStore = themeIconStore,
+            report = { priority, tag, message -> xposed.log(priority, tag, message) },
+          ).also { appIconRuntime = it }.start(dexSession)
+          true
+        }
+        stages.run("material profile resolution") {
+          ranDexKitStage = true
+          initialization.profiles = SystemUiProfilesCache.resolve(
+            loader, apkPath, hostContext?.codeCacheDir, dexSession = dexSession,
+          )
+          true
+        }
+        if (ranDexKitStage) {
+          xposed.log(
+            Log.INFO,
+            TAG,
+            "SystemUI DexKit session completed: bridges=${dexSession.openedCount}",
+          )
+        }
       }
       val profiles = initialization.profiles ?: return@submit
       materialControlCenter.installPluginProfiles(stages, profiles)

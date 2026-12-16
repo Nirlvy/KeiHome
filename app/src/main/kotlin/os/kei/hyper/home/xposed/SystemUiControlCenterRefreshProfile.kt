@@ -43,12 +43,12 @@ internal data class SystemUiControlCenterRefreshProfile(
       apkPath: String,
       materialProfile: SystemUiMaterialProfile,
       nativeLibraryCacheDir: File? = null,
+      dexSession: SystemUiDexKitSession? = null,
     ): OptionalControlCenterRefresh = optionalControlCenterRefresh {
       check(DexSignUtil.getDescriptor(materialProfile.themedGate) == materialProfile.proof.themedGate)
       check(Class.forName(materialProfile.themedGate.declaringClass.name, false, loader) ===
         materialProfile.themedGate.declaringClass) { "Control center/core loader mismatch" }
-      SystemUiMaterialDexKit.open(apkPath, nativeLibraryCacheDir).use { dex ->
-        dex.setThreadNum(1)
+      SystemUiDexKitSession.useBridge(dexSession, apkPath, nativeLibraryCacheDir) { dex ->
         val reader = ControlCenterGraphReader(dex)
         val roots = reader.roots(materialProfile.proof.themedGate)
         val root = ControlCenterRefreshContract.resolve(roots, materialProfile.proof.themedGate, reader.rootFailures)

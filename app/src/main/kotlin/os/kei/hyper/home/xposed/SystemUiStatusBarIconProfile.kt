@@ -14,8 +14,6 @@ import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.security.MessageDigest
-import java.util.zip.ZipFile
 import org.json.JSONArray
 import org.json.JSONObject
 import org.luckypray.dexkit.annotations.DexKitExperimentalApi
@@ -110,7 +108,11 @@ internal data class SystemUiStatusBarIconProfile(
     private const val SCHEMA = 5
     private const val MAX_BYTES = 16 * 1024
 
-    fun resolve(context: Context, loader: ClassLoader): SystemUiStatusBarIconProfile {
+    fun resolve(
+      context: Context,
+      loader: ClassLoader,
+      dexSession: SystemUiDexKitSession? = null,
+    ): SystemUiStatusBarIconProfile {
       val application = context.applicationContext ?: context
       check(application.applicationInfo.packageName == "com.android.systemui")
       val producer = "com.miui.systemui.graphics.AppIconsManager"
@@ -118,12 +120,13 @@ internal data class SystemUiStatusBarIconProfile(
         "Status-bar app-icon producer/supplied loader mismatch"
       }
       val apk = application.packageManager.getApplicationInfo("com.android.systemui", 0).sourceDir
-      return resolve(loader, apk, context.codeCacheDir)
+      return resolve(loader, apk, context.codeCacheDir, dexSession = dexSession)
     }
 
     fun resolve(
       loader: ClassLoader, apkPath: String, directory: File?,
       fresh: (() -> SystemUiStatusBarIconProfile)? = null,
+      dexSession: SystemUiDexKitSession? = null,
     ): SystemUiStatusBarIconProfile {
       val source = sourceFingerprint(apkPath)
       val file = directory?.let { AtomicFile(File(it, "keihome-statusbar-icon-profile.json")) }
@@ -137,7 +140,7 @@ internal data class SystemUiStatusBarIconProfile(
           return restore(j, loader).also(::validate)
         } catch (failure: Throwable) { recoverableSystemUiFailure(failure) }
       }
-      val p = (fresh?.invoke() ?: discover(loader, apkPath, directory)).also(::validate)
+      val p = (fresh?.invoke() ?: discover(loader, apkPath, directory, dexSession)).also(::validate)
       if (file != null) {
         try {
           val j = JSONObject().put("schema", SCHEMA).put("source", source)
@@ -171,18 +174,8 @@ internal data class SystemUiStatusBarIconProfile(
       return p
     }
 
-    internal fun sourceFingerprint(path: String): String {
-      val digest = MessageDigest.getInstance("SHA-256")
-      digest.update(File(path).canonicalPath.toByteArray(Charsets.UTF_8))
-      ZipFile(path).use { zip ->
-        zip.entries().asSequence().filter {
-          it.name == "AndroidManifest.xml" || Regex("classes(?:[0-9]+)?\\.dex").matches(it.name)
-        }.sortedBy { it.name }.forEach {
-          digest.update("\n${it.name}:${it.size}:${it.crc}".toByteArray(Charsets.UTF_8))
-        }
-      }
-      return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    internal fun sourceFingerprint(path: String): String =
+      SystemUiDexKitSession.apkSourceFingerprint(path)
 
     // These framework fields are accessed only inside LSPosed-injected SystemUI.
     @SuppressLint("SoonBlockedPrivateApi")
@@ -292,9 +285,13 @@ internal data class SystemUiStatusBarIconProfile(
 
     @OptIn(DexKitExperimentalApi::class)
     @SuppressLint("SoonBlockedPrivateApi")
-    private fun discover(loader: ClassLoader, path: String, directory: File?): SystemUiStatusBarIconProfile =
-      SystemUiMaterialDexKit.open(path, directory).use { dex ->
-        dex.setThreadNum(1)
+    private fun discover(
+      loader: ClassLoader,
+      path: String,
+      directory: File?,
+      dexSession: SystemUiDexKitSession? = null,
+    ): SystemUiStatusBarIconProfile =
+      SystemUiDexKitSession.useBridge(dexSession, path, directory) { dex ->
         val contract = SystemUiStatusBarIconContract
         val consumers = dex.findMethod { matcher { returnType = contract.STATUS } }
         check(consumers.size <= 64)

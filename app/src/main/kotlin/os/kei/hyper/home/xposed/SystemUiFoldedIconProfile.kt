@@ -42,7 +42,12 @@ internal class SystemUiFoldedIconProfile private constructor(
 
     @OptIn(DexKitExperimentalApi::class)
     @SuppressLint("SoonBlockedPrivateApi") // Injected SystemUI only; ordinary callers use the native-send fallback.
-    fun resolve(context: Context, owner: Class<*>): SystemUiFoldedIconProfile {
+    fun resolve(
+      context: Context,
+      owner: Class<*>,
+      dexSession: SystemUiDexKitSession? = null,
+      profileCache: SystemUiAppIconProfilesCache.Session? = null,
+    ): SystemUiFoldedIconProfile {
       val loader = owner.classLoader!!
       val fold = Class.forName(FOLD, false, loader)
       val reason = Class.forName("$FOLD\$CreateFoldNotifReason", false, loader)
@@ -52,15 +57,17 @@ internal class SystemUiFoldedIconProfile private constructor(
       val send = fold.getDeclaredMethod("sendFoldNotification", UserHandle::class.java, reason)
       val theme = fold.getDeclaredMethod("onMiuiThemeChanged", Boolean::class.javaPrimitiveType)
       check(send.returnType == Void.TYPE && theme.returnType == Void.TYPE)
-      val source = context.packageManager.getApplicationInfo("com.android.systemui", 0).sourceDir
-      SystemUiMaterialDexKit.open(source, context.codeCacheDir).use { dex ->
-        dex.setThreadNum(1)
-        val nativeProducer = checkNotNull(dex.getMethodData(INNER))
-        val nativeSend = checkNotNull(dex.getMethodData(SEND))
-        check(nativeProducer.invokes.any { it.descriptor == LOAD })
-        check(nativeSend.invokes.any { it.descriptor == INNER })
-        check(nativeProducer.reflectMethod(loader) == producer &&
-          nativeSend.reflectMethod(loader) == send)
+      if (profileCache?.isFoldedVerified() != true) {
+        val source = context.packageManager.getApplicationInfo("com.android.systemui", 0).sourceDir
+        SystemUiDexKitSession.useBridge(dexSession, source, context.codeCacheDir) { dex ->
+          val nativeProducer = checkNotNull(dex.getMethodData(INNER))
+          val nativeSend = checkNotNull(dex.getMethodData(SEND))
+          check(nativeProducer.invokes.any { it.descriptor == LOAD })
+          check(nativeSend.invokes.any { it.descriptor == INNER })
+          check(nativeProducer.reflectMethod(loader) == producer &&
+            nativeSend.reflectMethod(loader) == send)
+        }
+        profileCache?.recordFoldedVerified()
       }
       val configType = Class.forName("com.android.systemui.statusbar.policy.ConfigurationController", false, loader)
       val configImpl = Class.forName("com.android.systemui.statusbar.phone.ConfigurationControllerImpl", false, loader)

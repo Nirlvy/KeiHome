@@ -126,10 +126,26 @@ internal class SystemUiAppIconRuntime(
 
   // Injected SystemUI hooks require LSPosed hidden-API access; the app UI does not call this path.
   @SuppressLint("BlockedPrivateApi", "SoonBlockedPrivateApi")
-  fun start() {
+  fun start(dexSession: SystemUiDexKitSession? = null) {
     check(Looper.myLooper() != Looper.getMainLooper())
     check(cache == null && !stopped) { "SystemUI app icon runtime already started or stopped" }
-    val profile = resolveProfile()
+    val hostApkPath = runCatching {
+      context.packageManager.getApplicationInfo(HOST_PACKAGE, 0).sourceDir
+    }.getOrNull()
+    val profileCache = SystemUiAppIconProfilesCache.Session(context.codeCacheDir, hostApkPath)
+    try {
+      startWithProfiles(dexSession, profileCache)
+    } finally {
+      profileCache.flushIfDirty()
+    }
+  }
+
+  @SuppressLint("BlockedPrivateApi", "SoonBlockedPrivateApi")
+  private fun startWithProfiles(
+    dexSession: SystemUiDexKitSession?,
+    profileCache: SystemUiAppIconProfilesCache.Session,
+  ) {
+    val profile = resolveProfile(dexSession, profileCache)
     // Match the tracked-view bound so replay cannot churn a smaller wanted set.
     val iconCache = CrossSurfaceIconCache(context, maxEntries = 64,
       systemPaletteEvents = true, refreshOnMinute = true, notifyOnMiss = true, watchThemeArchive = true,
@@ -144,7 +160,7 @@ internal class SystemUiAppIconRuntime(
     cache = iconCache
     replace(profile.bitmap, HOOK_ID) { chain -> intercept(chain) }
     foldGuard.run(Unit) {
-      val native = SystemUiFoldedIconProfile.resolve(context, profile.bitmap.declaringClass)
+      val native = SystemUiFoldedIconProfile.resolve(context, profile.bitmap.declaringClass, dexSession, profileCache)
       report(Log.INFO, TAG, "Native folded icon graph verified; existing-owner lookup=${native.discoversExisting}")
       folded = SystemUiFoldedIconReplay(replayGate.handler) {
         if (!stopped && lifecycle.enter()) try {
@@ -198,7 +214,7 @@ internal class SystemUiAppIconRuntime(
     replace(profile.consumer, "$HOOK_ID.consumer", ::consume)
     val cachedProfile = SystemUiHookGuard { reportFailure("notification app-icon profile", it) }
       .run<SystemUiNotificationAppIconProfile?>(null) {
-        SystemUiNotificationAppIconProfile.resolve(context, loader)
+        SystemUiNotificationAppIconProfile.resolve(context, loader, dexSession, profileCache)
       }
     if (cachedProfile != null) {
       val failedCallers = cachedProfile.callers.filterNot(deoptimize)
@@ -246,7 +262,7 @@ internal class SystemUiAppIconRuntime(
     }
     try {
       val statusLoader = requireNotNull(profile.bitmap.declaringClass.classLoader)
-      val statusProfile = SystemUiStatusBarIconProfile.resolve(context, statusLoader)
+      val statusProfile = SystemUiStatusBarIconProfile.resolve(context, statusLoader, dexSession)
       val nativeManager = requireNotNull(statusProfile.nativeManager).invoke(null,
         statusProfile.nativeCaches.first().declaringClass)
       val descriptorType = statusProfile.descriptorIcon.declaringClass
@@ -357,7 +373,7 @@ internal class SystemUiAppIconRuntime(
     // Optional plugin capability. Its custom picture/media paths never enter this factory.
     var islandAdapter: SystemUiIslandAppIconAdapter? = null
     try {
-      val islandProfile = SystemUiIslandAppIconProfile.resolve(context, loader)
+      val islandProfile = SystemUiIslandAppIconProfile.resolve(context, loader, dexSession, profileCache)
       val adapter = SystemUiIslandAppIconAdapter(currentUser, lifecycle,
         snapshot = { name -> cache?.get(name) },
         remember = { drawable, name -> bindings.remember(drawable, name) },
@@ -420,7 +436,10 @@ internal class SystemUiAppIconRuntime(
   }
 
   @OptIn(DexKitExperimentalApi::class)
-  private fun resolveProfile(): Profile {
+  private fun resolveProfile(
+    dexSession: SystemUiDexKitSession? = null,
+    profileCache: SystemUiAppIconProfilesCache.Session? = null,
+  ): Profile {
     // Reuse the running application's loader. createPackageContext(INCLUDE_CODE) can
     // resolve a second, unused copy of AppIconsManager with a different class identity.
     val hostLoader = context.applicationContext?.classLoader ?: context.classLoader
@@ -443,13 +462,33 @@ internal class SystemUiAppIconRuntime(
         it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType, String::class.java))
     }) { "SystemUI app icon bitmap signature unavailable" }
     checkInstanceMethod(method.modifiers)
+    val actualHostLoader = checkNotNull(owner.classLoader)
+
+    profileCache?.cachedCore()?.let { cached ->
+      val restored = runCatching {
+        val cachedBitmap = HostDescriptorReflector.resolveMethod(
+          cached.bitmap, actualHostLoader, accessible = true, exactOwner = true,
+        )
+        check(cachedBitmap == method)
+        val cachedConsumer = HostDescriptorReflector.resolveMethod(
+          cached.consumer, actualHostLoader, accessible = true, exactOwner = true,
+        )
+        check(Modifier.isPublic(cachedConsumer.modifiers) && Modifier.isStatic(cachedConsumer.modifiers) &&
+          !Modifier.isNative(cachedConsumer.modifiers) && !Modifier.isAbstract(cachedConsumer.modifiers))
+        check(Class.forName(OWNER, false, cachedConsumer.declaringClass.classLoader) === owner) {
+          "SystemUI notification consumer uses a different app icon class"
+        }
+        method.isAccessible = true
+        Profile(method, cachedConsumer)
+      }.getOrNull()
+      if (restored != null) return restored
+    }
 
     // Authenticate the installed APK's app-icon role, not just the familiar name.
     // All DEX, package-manager and reflection work stays on the startup worker.
     val apkPath = context.packageManager.getApplicationInfo(HOST_PACKAGE, 0).sourceDir
     lateinit var consumerMethod: Method
-    SystemUiMaterialDexKit.open(apkPath, context.codeCacheDir).use { dex ->
-      dex.setThreadNum(1)
+    SystemUiDexKitSession.useBridge(dexSession, apkPath, context.codeCacheDir) { dex ->
       fun required(id: String): MethodData = checkNotNull(dex.getMethodData(id)) {
         "Missing SystemUI app icon contract: $id"
       }
@@ -496,10 +535,9 @@ internal class SystemUiAppIconRuntime(
         "Landroid/content/pm/ApplicationInfo;->packageName:Ljava/lang/String;")
       check(consumer.usingStrings.containsAll(listOf("android.appInfo", "miui.appIcon")))
 
-      val hostLoader = checkNotNull(owner.classLoader)
-      check(bitmap.reflectMethod(hostLoader) == method)
+      check(bitmap.reflectMethod(actualHostLoader) == method)
       // The native notification consumer must resolve the very class being hooked.
-      val caller = consumer.reflectMethod(hostLoader)
+      val caller = consumer.reflectMethod(actualHostLoader)
       check(Class.forName(OWNER, false, caller.declaringClass.classLoader) === owner) {
         "SystemUI notification consumer uses a different app icon class"
       }
@@ -507,6 +545,7 @@ internal class SystemUiAppIconRuntime(
       consumerMethod = caller
     }
     method.isAccessible = true
+    profileCache?.recordCore(method, consumerMethod)
     return Profile(method, consumerMethod)
   }
 
